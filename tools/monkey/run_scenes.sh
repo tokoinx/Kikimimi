@@ -15,7 +15,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 WORK="${1:?usage: run_scenes.sh <work folder> [scene ...]}"; shift
 BIN="$REPO/build/Kikimimi.app/Contents/MacOS/Kikimimi"
-ALL="baseline huge-duration huge-time backwards same-id empty long-line many odd-title empty-title
+ALL="baseline huge-duration huge-time backwards same-id empty long-line line-at-limit many odd-title empty-title
 source-dev-zero source-directory source-missing source-not-audio real-audio future-format odd-language covers-ring
 odd-dates broken-version truncated empty-file not-utf8 array deep key-control key-not-utf8 key-bad-escape
 key-lone-surrogate odd-notes"

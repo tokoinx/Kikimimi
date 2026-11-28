@@ -53,7 +53,7 @@ public struct LibraryStore: Sendable {
 
     // MARK: 読む
 
-    /// 全部の結果を読む (作った日時の新しい順)。document.json が読めないフォルダは、そのファイルを
+    /// 全部の結果を読む (作った日時の新しい順)。document.json が読めない (区間の文か訳が上限を超える時も) フォルダは、そのファイルを
     /// `document.unreadable-<日時>.json` に名前を変えてとっておき、setAside に入れて飛ばす。
     /// document.json の無いフォルダは見ない。版のファイルが無い版は、一覧から外す
     public func loadAll(date: Date = Date()) -> (documents: [SavedDocument], setAside: [URL]) {
@@ -66,8 +66,11 @@ public struct LibraryStore: Sendable {
             guard let folderID = UUID(uuidString: name) else { continue }
             let url = documentURL(for: folderID)
             guard fm.fileExists(atPath: url.path) else { continue }
+            // 区間の文・訳が上限 (`SegmentTextLimit`) を超える結果も、読めないファイルと同じに扱う
+            // (選ぶと、文字を並べる所でメインスレッドが長く止まるため)
             if let data = try? Data(contentsOf: url),
-               var document = try? JSONInput.decode(SavedDocument.self, from: data, with: Self.decoder()) {
+               var document = try? JSONInput.decode(SavedDocument.self, from: data, with: Self.decoder()),
+               !SegmentTextLimit.refuses(document.transcript) {
                 // フォルダの名前のほうを正とする (フォルダごと写したときも、同じ所に保存し直せるように)
                 document.id = folderID
                 // 保存ファイルの時刻は、ここで 1 度だけ使える範囲に直す (ファイルは書き換えない)。
@@ -86,11 +89,12 @@ public struct LibraryStore: Sendable {
         return (documents, setAside)
     }
 
-    /// 結果 1 件を読む (無い・読めなければ nil。読めないファイルの名前は変えない)
+    /// 結果 1 件を読む (無い・読めない・区間の文か訳が上限を超える時は nil。読めないファイルの名前は変えない)
     public func load(id: UUID) -> SavedDocument? {
         let fm = FileManager.default
         guard let data = try? Data(contentsOf: documentURL(for: id)),
-              var document = try? JSONInput.decode(SavedDocument.self, from: data, with: Self.decoder()) else { return nil }
+              var document = try? JSONInput.decode(SavedDocument.self, from: data, with: Self.decoder()),
+              !SegmentTextLimit.refuses(document.transcript) else { return nil }
         document.id = id
         document.transcript = document.transcript.timesClamped().idsMadeUnique()
         document.notes = readNotes(id: id)
@@ -178,10 +182,11 @@ public struct LibraryStore: Sendable {
         return updated
     }
 
-    /// 版 1 つの中身を読む
+    /// 版 1 つの中身を読む (区間の文か訳が上限を超える版は、読めない JSON と同じ種類の誤りを投げる)
     public func loadVersion(documentID: UUID, versionID: UUID) throws -> DocumentVersion {
         let data = try Data(contentsOf: versionURL(documentID: documentID, versionID: versionID))
         var version = try JSONInput.decode(DocumentVersion.self, from: data, with: Self.decoder())
+        if SegmentTextLimit.refuses(version.transcript) { throw SegmentTextLimit.refusal() }
         // 同じ ID の区間も、ここで 1 度だけ別の ID にする (区間の ID は 1 つずつ違う事を、画面が前に置いている)
         version.transcript = version.transcript.timesClamped().idsMadeUnique()
         return version

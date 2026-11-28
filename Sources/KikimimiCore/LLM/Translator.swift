@@ -795,6 +795,8 @@ extension Transcript {
     @discardableResult
     public mutating func apply(_ result: TranslationResult, sources: [UUID: String]) -> Bool {
         if result.isRejection { return recordRejection(result, sources: sources) }
+        // 区間の訳の上限 (`SegmentTextLimit`) を超える訳は、置かない (次の読み込みで断られないように)
+        guard SegmentTextLimit.fits(result.text) else { return false }
         let ids = [result.head] + result.covers
         if translationReview?.isEmpty == false {
             let protected = userTranslatedIDs

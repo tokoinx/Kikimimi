@@ -399,6 +399,8 @@ enum MonkeyRun {
             if let s = t.segments.first(where: { bad($0.start) || bad($0.end) || $0.end < $0.start }) {
                 return "\(show(job.name)) has a segment \(s.start)-\(s.end)"
             }
+            // 区間の文と訳は、上限の内 (読む所で断り、行を直す・訳を直す所で止める。上限を超えると、次の読み込みで断られる)
+            if SegmentTextLimit.refuses(t) { return "\(show(job.name)) has a text over \(SegmentTextLimit.maxLength) characters" }
         }
         return nil
     }

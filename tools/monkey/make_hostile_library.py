@@ -73,8 +73,10 @@ scenes = {
     "same-id": doc("same id", [dict(seg(0, 1, "first"), id=same_id), dict(seg(1, 2, "second"), id=same_id)]),
     # 区間が無い
     "empty": doc("empty", []),
-    # 1 つの区間に、とても長い文 (1 MB)
+    # 1 つの区間に、とても長い文 (1 MB)。区間の文の上限 (SegmentTextLimit.maxLength) を超えるので、とっておかれるはず
     "long-line": doc("long line", [seg(0, 1, "word " * 200000)]),
+    # 1 つの区間に、上限ちょうど (10,000 字) の文。読めて、選んでも止まらないはず
+    "line-at-limit": doc("line at limit", [seg(0, 1, "word " * 2000), seg(1, 2, "next")]),
     # 区間がとても多い (5 万)
     "many": doc("many", [seg(i * 0.5, i * 0.5 + 0.5, "line %d" % i) for i in range(50000)]),
     # 題名に、改行・向きを変える印・斜線・長い文

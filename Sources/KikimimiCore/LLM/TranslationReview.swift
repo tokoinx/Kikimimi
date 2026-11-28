@@ -144,13 +144,14 @@ extension Transcript {
     }
 
     /// 利用者の訳を置く (対訳の行の「訳を直す…」)。id は、その行のどの区間でもよい (その区間を含む訳のまとまりに置く)。
-    /// まとまりの区切り (どの区間を含めるか) は変えない。訳は前後の空白を外し、改行は空白にする。
+    /// まとまりの区切り (どの区間を含めるか) は変えない。訳は前後の空白を外し、改行は空白にし、上限の字の数までにする。
     /// 置いたら、その覚えを返す。何もしなかった (区間が無い・空の訳・今の訳と同じ) 時は nil。
     /// 直した訳を、直す前の機械の訳と同じに戻した時は、機械の訳に戻す (覚えを捨てる) ので nil
     @discardableResult
     public mutating func setUserTranslation(_ text: String, for id: UUID) -> TranslationNote? {
-        let cleaned = text.components(separatedBy: .newlines).joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // 区間の訳の上限 (`SegmentTextLimit.maxLength`) を超える分は、入れない (次の読み込みで断られないように)
+        let cleaned = SegmentTextLimit.clipped(text.components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines))
         guard !cleaned.isEmpty, let head = Translator.translationGroupIDs(of: id, in: segments).first,
               let index = segments.firstIndex(where: { $0.id == head }) else { return nil }
         let existing = translationNote(for: head)

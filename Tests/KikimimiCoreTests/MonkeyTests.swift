@@ -470,6 +470,54 @@ final class MonkeyTests: XCTestCase {
                })
     }
 
+    // 形 1「落ちない」: 保存ファイルの区間の文・訳が、どんな長さ (上限の前後) でも、読めた結果は、どの区間も上限の内。
+    // 上限を超える区間の在る結果は、読まずに「とっておく」(読み込む所で 1 度だけ断る。LibraryStore.loadAll・load・loadVersion)。
+    // 1 MB の 1 行の結果を選ぶと、メインスレッドが 20 秒を超えて止まった (2026-11-29、--selftest-monkey の種 1〜4 で見つけた)
+    func testLibraryStoreReadsOnlySegmentsWithinTheLimit() throws {
+        let root = try Self.temporaryLibrary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LibraryStore(root: root)
+        let max = SegmentTextLimit.maxLength
+        monkey("library segment text limit", rounds: 6,
+               make: { rng -> [(text: Int, translation: Int?)] in
+                   (0..<rng.int(1...3)).map { _ in
+                       (text: rng.int((max - 2)...(max + 2)), translation: rng.int(0...1) == 1 ? rng.int((max - 2)...(max + 2)) : nil)
+                   }
+               },
+               describe: { items in items.map { "text \($0.text) translation \($0.translation.map(String.init) ?? "none")" }
+                   .joined(separator: ", ") },
+               check: { items in
+                   let segments = items.enumerated().map { i, item in
+                       TranscriptSegment(start: Double(i), end: Double(i + 1), text: String(repeating: "a", count: item.text),
+                                         translation: item.translation.map { String(repeating: "あ", count: $0) })
+                   }
+                   let doc = SavedDocument(title: "m", createdAt: Date(timeIntervalSinceReferenceDate: 800_000_000),
+                                           transcript: Transcript(sourceName: "m.wav", segments: segments, duration: 9, elapsed: 1))
+                   let saved = try store.addVersion(to: doc, label: "v", origin: .manual)
+                   defer { try? FileManager.default.removeItem(at: store.folder(for: doc.id)) }
+                   let fits = items.allSatisfy { $0.text <= max && ($0.translation ?? 0) <= max }
+                   let one = store.load(id: doc.id)
+                   let version = try? store.loadVersion(documentID: doc.id, versionID: saved.versions[0].id)
+                   let all = store.loadAll()
+                   let read = all.documents.filter { $0.id == doc.id }
+                   let aside = all.setAside.filter { $0.deletingLastPathComponent().lastPathComponent == doc.id.uuidString }
+                   for t in [one?.transcript, version?.transcript] + read.map(\.transcript) {
+                       guard let t else { continue }
+                       if SegmentTextLimit.refuses(t) { return "a read result has a segment over the limit" }
+                   }
+                   if fits {
+                       if one == nil || version == nil || read.count != 1 || !aside.isEmpty {
+                           return "a result within the limit was not read (load \(one != nil), version \(version != nil), "
+                               + "loadAll \(read.count), set aside \(aside.count))"
+                       }
+                   } else if one != nil || version != nil || !read.isEmpty || aside.count != 1 {
+                       return "a result over the limit was read (load \(one != nil), version \(version != nil), "
+                           + "loadAll \(read.count), set aside \(aside.count))"
+                   }
+                   return nil
+               })
+    }
+
     // 形 1「落ちない」: ファイルから読む JSON は、見張り (JSONInput) を通せば、どんな壊れ方でも落ちずに、読めるか投げるか。
     // macOS 14 の JSONDecoder は、名前の中のそのままの制御文字 (`{"<0x01>":0}`) で、投げずに落ちる (2026-11-28 に見つけた)
     func testJSONInputTakesAnyBytes() {
