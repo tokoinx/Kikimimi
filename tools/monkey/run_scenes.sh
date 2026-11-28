@@ -7,6 +7,7 @@
 # 出力: 場面ごとに 1 行 (終了コード | 報告の最後の行 | 名前を変えてとっておかれたファイルの数 | 落ちた時の行)。
 #   終わりに、本物の設定が変わっていないかを 1 行で出す (0 lines でなければ、README の「後片付け」を読む)。
 # 読み方: exit 0 と「LAUNCH SELFTEST OK」が、ふつう。exit 133 など (報告が空) は、アプリが落ちた。exit 3 は、止まった。
+# 道具の終了コード: どれかの場面の終了コードが 0 でなければ 1、全部 0 なら 0 (飛ばした場面は数えない)。
 #
 # 守る事: アプリは、`--selftest-launch` と一時のライブラリ (KIKIMIMI_LIBRARY_DIR) でだけ起こす。
 # 動いているアプリが在る時は、その場面を飛ばす (止めない)。
@@ -24,6 +25,8 @@ mkdir -p "$WORK/scenes" "$WORK/models-empty"
 defaults read local.kikimimi.app > "$WORK/defaults-before.txt" 2>&1
 # 回ごとに、新しいライブラリのフォルダを使う (前の回の「とっておいたファイル」を数えないように)
 RUN="$(date +%Y%m%d-%H%M%S)"
+# 終了コードが 0 でなかった場面の数 (道具の終了コードにする)
+FAILED=0
 
 for scene in "$@"; do
   LIB="$WORK/scenes/$RUN/lib-$scene"
@@ -37,7 +40,9 @@ for scene in "$@"; do
   aside="$(find "$LIB" -name 'document.unreadable-*' | wc -l | tr -d ' ')"
   crash="$(grep -a -m1 -E "Fatal error|EXC_" "$WORK/scenes/$scene.log" | cut -c1-140)"
   echo "$scene: exit $code | $last | set aside $aside | $crash"
+  [ "$code" -eq 0 ] || FAILED=$((FAILED + 1))
 done
 
 defaults read local.kikimimi.app > "$WORK/defaults-after.txt" 2>&1
 echo "REAL SETTINGS DIFF: $(diff "$WORK/defaults-before.txt" "$WORK/defaults-after.txt" | wc -l | tr -d ' ') lines"
+[ "$FAILED" -eq 0 ] || exit 1

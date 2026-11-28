@@ -2,6 +2,7 @@
 // 確認用の起動が保存先を変える 2 つの関数 (useTranslationMemory・useLibrary) もここに置き、private(set) の値に入れる所をこのファイルに限る。
 // 役目ごとの関数は、AppModel+〜.swift の拡張に在る。
 
+import AppKit
 import Foundation
 import KikimimiCore
 import KikimimiWhisper
@@ -15,10 +16,22 @@ final class AppModel {
     var selectedJobID: Job.ID?
     var installedModelIDs: Set<String> = []
     var downloads: [String: Double] = [:]
+    /// 知らせの窓の文。入れると、前の知らせに関わるファイル (`noticeFiles`) は空になる
+    /// (ファイルと一緒に入れる時は `appendNotice(_:files:)` を使う)
     var errorMessage: String? {
-        // 確認用の起動の時だけ、変わり方を小さい履歴に残す (ふつうの起動では、NoticeHistory が何もしない)
-        didSet { NoticeHistory.shared.noteMessage(errorMessage) }
+        get { notice.message }
+        set {
+            notice.set(newValue)
+            // 確認用の起動の時だけ、変わり方を小さい履歴に残す (ふつうの起動では、NoticeHistory が何もしない)
+            NoticeHistory.shared.noteMessage(newValue)
+        }
     }
+    /// 知らせの窓の中身 (文と、関わるファイル。いつも一緒に変える)
+    private(set) var notice = Notice()
+    /// 今の知らせに関わるファイル (知らせの窓の「Finder で見せる」で見せる。空なら、そのボタンを出さない)
+    var noticeFiles: [URL] { notice.files }
+    /// 確認用の起動の時に、「Finder で見せる」が見せようとしたファイル (Finder は開かない。まだ押していなければ nil)
+    @ObservationIgnored private(set) var selfTestRevealedFiles: [URL]?
     var showTimestamps = true
     var searchText = ""
     /// 設定で開いているタブ (保存しない。LLM の案内の「設定で選ぶ…」で「監査・翻訳」に切り替える)
@@ -290,5 +303,25 @@ final class AppModel {
     /// 確認用 (--selftest-ui-load): この場所に保存する (前の結果は読まない)
     func useLibrary(at root: URL) {
         library = LibraryWriter(store: LibraryStore(root: root))
+    }
+
+    // MARK: 知らせ
+
+    /// 今の知らせの後ろに、段を分けて文を足し、その文に関わるファイルも、知らせと一緒に覚える
+    func appendNotice(_ text: String, files: [URL]) {
+        notice.append(text, files: files)
+        NoticeHistory.shared.noteMessage(notice.message)
+    }
+
+    /// 知らせの窓の「Finder で見せる」: 知らせに関わるファイルを Finder で選んで見せ、知らせを閉じる。
+    /// 確認用の起動の時は、Finder を開かずに、見せようとしたファイルを覚えるだけにする
+    func revealNoticeFiles() {
+        let files = noticeFiles
+        if LaunchMode.current.isSelfTest {
+            selfTestRevealedFiles = files
+        } else if !files.isEmpty {
+            NSWorkspace.shared.activateFileViewerSelecting(files)
+        }
+        errorMessage = nil
     }
 }

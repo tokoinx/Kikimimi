@@ -104,6 +104,8 @@ extension L10nTables {
         "The recording is too short (under 0.5 seconds).": "บันทึกเสียงสั้นเกินไป (ไม่ถึง 0.5 วินาที)",
         "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.": "อ่านผลที่บันทึกไว้ %d รายการไม่ได้ จึงไม่อยู่ในรายการ ไฟล์เดิมถูกเก็บไว้ในโฟลเดอร์ของแต่ละรายการในชื่อ “document.unreadable-…”",
         "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.": "อ่านผลที่บันทึกไว้ %d รายการไม่ได้ จึงไม่อยู่ในรายการ ไฟล์เดิมถูกเก็บไว้ในโฟลเดอร์ของแต่ละรายการในชื่อ “document.unreadable-…”",
+        "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "ผลที่บันทึกไว้ %d รายการสร้างด้วย Kikimimi รุ่นที่ใหม่กว่า จึงไม่อยู่ในรายการ ไฟล์ยังคงอยู่ตามเดิม",
+        "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "ผลที่บันทึกไว้ %d รายการสร้างด้วย Kikimimi รุ่นที่ใหม่กว่า จึงไม่อยู่ในรายการ ไฟล์ยังคงอยู่ตามเดิม",
         "Could not save “%1$@” (it stays in the list): %2$@": "บันทึก “%1$@” ไม่ได้ (ยังอยู่ในรายการ): %2$@",
         "Could not delete “%1$@”: %2$@": "ลบ “%1$@” ไม่ได้: %2$@",
         "Could not save the version: %@": "บันทึกเวอร์ชันไม่ได้: %@",

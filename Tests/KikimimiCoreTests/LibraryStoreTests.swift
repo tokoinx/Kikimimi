@@ -163,6 +163,45 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(again.setAside.isEmpty)
     }
 
+    /// 新しい版のアプリが書いたファイル (書き方の番号が今より大きい) は、一覧に入れず、newer に入れ、ファイルに触れない。
+    /// 番号が今と同じファイルと、番号の無い古いファイルは、今までどおり読める
+    func testNewerFormatIsLeftAloneAndOthersLoad() throws {
+        let current = document(title: "current")
+        try store.save(current)
+        // 番号の無い古いファイル
+        let old = document(title: "old")
+        try store.save(old)
+        let oldURL = store.documentURL(for: old.id)
+        var oldJSON = try String(contentsOf: oldURL, encoding: .utf8)
+        oldJSON = oldJSON.replacingOccurrences(of: "\"formatVersion\" : 1,", with: "")
+        XCTAssertFalse(oldJSON.contains("formatVersion"))
+        try Data(oldJSON.utf8).write(to: oldURL)
+        // 新しい版が書いたファイル (今の形では読めない項目も在る)
+        let id = UUID()
+        let newerJSON = """
+        { "formatVersion" : 2, "id" : "\(id.uuidString)", "transcript" : "a new shape", "createdAt" : 5 }
+        """
+        try FileManager.default.createDirectory(at: store.folder(for: id), withIntermediateDirectories: true)
+        let newerURL = store.documentURL(for: id)
+        try Data(newerJSON.utf8).write(to: newerURL)
+        let before = try Data(contentsOf: newerURL)
+        let folderBefore = try FileManager.default.contentsOfDirectory(atPath: store.folder(for: id).path)
+
+        let loaded = store.loadAll()
+        XCTAssertEqual(Set(loaded.documents.map(\.title)), ["current", "old"])
+        XCTAssertTrue(loaded.setAside.isEmpty)
+        XCTAssertEqual(loaded.newer.map(\.standardizedFileURL), [newerURL.standardizedFileURL])
+        XCTAssertNil(store.load(id: id))
+        XCTAssertEqual(store.load(id: old.id)?.title, "old")
+        XCTAssertEqual(store.load(id: current.id)?.title, "current")
+        // ファイルは、読む前と後で同じバイト。名前も変えず、ほかのファイルも作らない
+        XCTAssertEqual(try Data(contentsOf: newerURL), before)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.folder(for: id).path), folderBefore)
+        // 2 回目も同じ
+        XCTAssertEqual(store.loadAll().newer.count, 1)
+        XCTAssertEqual(try Data(contentsOf: newerURL), before)
+    }
+
     func testUnknownKeysAndMissingOptionalKeysLoad() throws {
         let id = UUID()
         let segID = UUID()

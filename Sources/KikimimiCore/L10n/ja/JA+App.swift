@@ -118,6 +118,8 @@ extension JA {
         "The recording is too short (under 0.5 seconds).": "録音が短すぎます (0.5 秒未満)。",
         "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.": "保存した結果のうち %d 件を読めなかったので、一覧に出していません。元のファイルは、それぞれのフォルダに「document.unreadable-…」という名前でとってあります。",
         "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.": "保存した結果のうち %d 件を読めなかったので、一覧に出していません。元のファイルは、それぞれのフォルダに「document.unreadable-…」という名前でとってあります。",
+        "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "%d 件の保存した結果は、新しい版のききみみで作られているため、一覧に入れていません。ファイルは、そのまま残してあります。",
+        "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "%d 件の保存した結果は、新しい版のききみみで作られているため、一覧に入れていません。ファイルは、そのまま残してあります。",
         "Could not save “%1$@” (it stays in the list): %2$@": "「%1$@」を保存できませんでした (一覧には残しています): %2$@",
         "Could not delete “%1$@”: %2$@": "「%1$@」を消せませんでした: %2$@",
         "Could not save the version: %@": "版を保存できませんでした: %@",

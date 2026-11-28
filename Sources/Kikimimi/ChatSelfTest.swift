@@ -270,6 +270,27 @@ enum ChatCheck {
         let onFinished = await waitUntil(5) { !chat.isAnswering }
         step("research on: one page fetch (fake fetcher)", onFinished && chat.fetchCount == 1 && fetcher.count == 1,
              "fetches \(chat.fetchCount)")
+        // 7a. ページを受け取っている途中の「止める」: 10 秒かかる受け取りの代わり (cancel で止まる。ネットワークは使わない) を入れ、
+        // 0.3 秒後に止める。1 秒の内に待っていない状態に戻り、失敗の知らせも「読めなかった」の知らせも出ない
+        chat.fetcher = SlowFetcher()
+        chat.draft = "Please read https://www.apple.com/ and tell me about it"
+        chat.send()
+        await pause(0.3)
+        let readingWhenStopped = chat.phase == .readingPages
+        let stopStarted = Date()
+        chat.stop()
+        let stopIdle = await waitUntil(1) { chat.phase == .idle }
+        let stopMs = Int(Date().timeIntervalSince(stopStarted) * 1000)
+        let stopLast = chat.messages.last
+        let stopExtras = stopLast.flatMap { chat.extras[$0.id] }
+        let stopNotices = stopExtras?.notices ?? []
+        let unreadPrefix = L("Could not read %1$@: %2$@", "https://www.apple.com/", "")
+        step("stop while a page is being read",
+             readingWhenStopped && stopIdle && stopExtras?.stopped == true
+                && !stopNotices.contains { $0.kind == .error || $0.text.hasPrefix(unreadPrefix) },
+             "reading pages when stopped \(readingWhenStopped), idle after \(stopMs) ms (expected within 1000), "
+                + "stopped \(stopExtras?.stopped == true), notices \(stopNotices.map(\.text))")
+        chat.fetcher = fetcher
         chat.turnResearchOff()
 
         // 7b. 答えが空 (止めても失敗してもいない・ほかの知らせも無い): 何も返らなかった訳を、発言に知らせる
@@ -397,6 +418,14 @@ enum ChatCheck {
         func fetch(_ url: URL) async throws -> ChatWebPage {
             increment()
             return ChatWebPage(url: url, title: "Test page", text: "This is a test page.")
+        }
+    }
+
+    /// 10 秒かかる受け取りの代わり (ネットワークを使わない)。Task を cancel すると、すぐに投げて終わる
+    final class SlowFetcher: ChatPageFetching, @unchecked Sendable {
+        func fetch(_ url: URL) async throws -> ChatWebPage {
+            try await Task.sleep(nanoseconds: 10_000_000_000)
+            return ChatWebPage(url: url, title: "Slow page", text: "This page took ten seconds.")
         }
     }
 

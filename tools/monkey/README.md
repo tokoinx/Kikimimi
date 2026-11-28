@@ -12,7 +12,10 @@
 | 3. 命令の引数 | 確認用の起動に、変な引数・変なファイルを渡す | `run_cli_cases.sh` | 1〜10 分 |
 | 4. 開いた後の画面 | 変な保存ファイルの結果を開いて、画面の操作 (行・再生・書き出し・履歴・行を直す・メモ・練習・言語) を、でたらめな順に行う | `run_monkey.sh` (`--selftest-monkey`) | 種ごとに数分 |
 
-層 2〜4 は、アプリを作ってから (`make app`) 走らせます。`swift test` と CI は、層 1 だけを走らせます。
+層 2〜4 は、アプリを作ってから (`make app`) 走らせます。`swift test` は、層 1 だけを走らせます。
+
+CI (`.github/workflows/build.yml` の段「Monkey tools …」) は、層 1 に加えて、層 2 の一部の場面 (`baseline huge-duration same-id long-line line-at-limit key-control future-format real-audio`) と、層 4 の種 1・2 (150 回) を、参考に走らせます (失敗しても、ビルドは失敗にしない。macOS 15 で落ちる・止まる所を見つけるため)。
+`run_scenes.sh`・`run_monkey.sh` は、どれかの場面・種が 0 で終わらなければ、最後に 1 で終わります。CI の行は `tools/ci-watch/watch-build.sh` が拾います。
 
 ## 層 1: 関数に入れる (`MonkeyTests.swift`)
 
@@ -70,7 +73,7 @@ tools/monkey/run_scenes.sh "$TMPDIR/kikimimi-monkey" huge-duration same-id
 
 場面は `make_hostile_library.py` の `scenes` に在ります (とても大きい時刻、終わりが始まりより前、同じ ID の区間、5 万区間、1 MB の 1 行 (区間の文の上限を超えるので、とっておかれる)、上限ちょうど (10,000 字) の 1 行、変な題名、元の音声が `/dev/zero`、本当に鳴る試験の音声と訳の在る行 (層 4 で再生・練習・訳を直すシートを試すため)、新しすぎる版の番号、壊れた版のファイル、読めない JSON、文字として読めないメモ、など)。場面を足す時は、`scenes` に 1 行足し、`run_scenes.sh` の `ALL` に名前を足します。
 
-読み方: `exit 0 | LAUNCH SELFTEST OK` が、ふつう。読めないファイルは `set aside 1` (名前を変えて、とっておかれる)。区間の文か訳が上限 (`SegmentTextLimit.maxLength`、10,000 字) を超えるファイル (`long-line`) も、読めないファイルと同じに `set aside 1` になる。`exit 133` で報告が空なら、アプリが落ちた。`exit 3` は、メインスレッドが止まった。
+読み方: `exit 0 | LAUNCH SELFTEST OK` が、ふつう。読めないファイルは `set aside 1` (名前を変えて、とっておかれる)。区間の文か訳が上限 (`SegmentTextLimit.maxLength`、10,000 字) を超えるファイル (`long-line`) も、読めないファイルと同じに `set aside 1` になる。`exit 133` で報告が空なら、アプリが落ちた。`exit 3` は、メインスレッドが止まった。新しい版のアプリが書いたファイル (`future-format`) は、一覧に入れず、名前も変えずに残すので `set aside 0` (ファイルの中身は変わらない)。道具は、どれかの場面が `exit 0` でなければ、最後に 1 で終わる (全部 0 なら 0)。
 
 分かっている限り: 起動は、結果を選ばない。だから、この層が試すのは「読み込み」と「横の一覧」まで。結果を開いた後の画面は、層 4 が試す。
 
@@ -104,7 +107,7 @@ KIKIMIMI_MONKEY_STEPS=1000 tools/monkey/run_monkey.sh "$TMPDIR/kikimimi-monkey" 
 - 同じ種・同じライブラリなら、同じ順で同じ操作になる (結果は題名の順から選ぶ)。ただし、裏で終わる仕事 (版の保存・音声の長さの読み込み) の速さで、行える操作が変わり、途中から違う順になる事は在る。
 - 行わない操作: 結果を消す (macOS のゴミ箱に入る)、文字起こし・監査・翻訳・チャット (LLM を呼ばない)、ネットワーク、ファイルを選ぶ画面、利用者の答えを待つ窓。
 
-読み方: `seed N: exit 0 | MONKEY OK (seed N, steps 300, <操作ごとの回数>)` が、ふつう。`exit 3 | MONKEY FAILED: stuck at step N: …` は、メインスレッドが 20 秒止まった (か、1 つの操作が 60 秒終わらない)。`exit 10 | MONKEY FAILED: <訳> at step N: …` は、いつも成り立つ事が破れた。`exit 133` などで最後の行が `MONKEY: step …` なら、その操作で落ちた (`~/Library/Logs/DiagnosticReports/` を見る)。`exit 2` は、一時のライブラリが無い・本物の置き場を指す・引数が数でない (始めない)。
+読み方: `seed N: exit 0 | MONKEY OK (seed N, steps 300, <操作ごとの回数>)` が、ふつう。`exit 3 | MONKEY FAILED: stuck at step N: …` は、メインスレッドが 20 秒止まった (か、1 つの操作が 60 秒終わらない)。`exit 10 | MONKEY FAILED: <訳> at step N: …` は、いつも成り立つ事が破れた。`exit 133` などで最後の行が `MONKEY: step …` なら、その操作で落ちた (`~/Library/Logs/DiagnosticReports/` を見る)。`exit 2` は、一時のライブラリが無い・本物の置き場を指す・引数が数でない (始めない)。道具は、どれかの種が `exit 0` でなければ、最後に 1 で終わる (全部 0 なら 0)。
 
 止まると分かっている場面を外して先を試す時は、`KIKIMIMI_MONKEY_SKIP="many odd-notes"` のように、外す場面の名前を空白で区切って渡します (出力の頭に `SCENES LEFT OUT: …` が出る。外した事は、必ず報告に書く)。
 

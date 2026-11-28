@@ -55,20 +55,29 @@ public struct LibraryStore: Sendable {
 
     /// 全部の結果を読む (作った日時の新しい順)。document.json が読めない (区間の文か訳が上限を超える時も) フォルダは、そのファイルを
     /// `document.unreadable-<日時>.json` に名前を変えてとっておき、setAside に入れて飛ばす。
+    /// 新しい版のアプリが書いたファイル (書き方の番号が `SavedDocument.currentFormatVersion` より大きい) は、
+    /// 一覧に入れず、ファイルにも触れずに (名前も変えない・書かない)、newer に入れて飛ばす
+    /// (読んで保存し直すと、この版が知らない項目を消してしまうため)。
     /// document.json の無いフォルダは見ない。版のファイルが無い版は、一覧から外す
-    public func loadAll(date: Date = Date()) -> (documents: [SavedDocument], setAside: [URL]) {
+    public func loadAll(date: Date = Date()) -> (documents: [SavedDocument], setAside: [URL], newer: [URL]) {
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return ([], []) }
+        guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return ([], [], []) }
         var documents: [SavedDocument] = []
         var setAside: [URL] = []
+        var newer: [URL] = []
         for name in names.sorted() {
             // ID の名前でないフォルダは、この保存先のものではない
             guard let folderID = UUID(uuidString: name) else { continue }
             let url = documentURL(for: folderID)
             guard fm.fileExists(atPath: url.path) else { continue }
+            let data = try? Data(contentsOf: url)
+            if let data, Self.isNewerFormat(data) {
+                newer.append(url)
+                continue
+            }
             // 区間の文・訳が上限 (`SegmentTextLimit`) を超える結果も、読めないファイルと同じに扱う
             // (選ぶと、文字を並べる所でメインスレッドが長く止まるため)
-            if let data = try? Data(contentsOf: url),
+            if let data,
                var document = try? JSONInput.decode(SavedDocument.self, from: data, with: Self.decoder()),
                !SegmentTextLimit.refuses(document.transcript) {
                 // フォルダの名前のほうを正とする (フォルダごと写したときも、同じ所に保存し直せるように)
@@ -86,13 +95,15 @@ public struct LibraryStore: Sendable {
             }
         }
         documents.sort { $0.createdAt > $1.createdAt }
-        return (documents, setAside)
+        return (documents, setAside, newer)
     }
 
-    /// 結果 1 件を読む (無い・読めない・区間の文か訳が上限を超える時は nil。読めないファイルの名前は変えない)
+    /// 結果 1 件を読む (無い・読めない・区間の文か訳が上限を超える・新しい版のアプリが書いた時は nil。
+    /// 読めないファイルの名前は変えない)
     public func load(id: UUID) -> SavedDocument? {
         let fm = FileManager.default
         guard let data = try? Data(contentsOf: documentURL(for: id)),
+              !Self.isNewerFormat(data),
               var document = try? JSONInput.decode(SavedDocument.self, from: data, with: Self.decoder()),
               !SegmentTextLimit.refuses(document.transcript) else { return nil }
         document.id = id
@@ -102,6 +113,19 @@ public struct LibraryStore: Sendable {
             fm.fileExists(atPath: versionURL(documentID: id, versionID: $0.id).path)
         }
         return document
+    }
+
+    /// 書き方の番号だけを読む型 (ほかの項目が、今の形で読めなくてもよいように)
+    private struct FormatProbe: Decodable {
+        let formatVersion: Int?
+    }
+
+    /// 新しい版のアプリが書いたファイルか (書き方の番号が、今の番号より大きい)。
+    /// JSON として読めない・番号が数でない時は false (ふつうの読む道が、読めないファイルとして扱う)
+    static func isNewerFormat(_ data: Data) -> Bool {
+        guard let probe = try? JSONInput.decode(FormatProbe.self, from: data, with: decoder()),
+              let version = probe.formatVersion else { return false }
+        return version > SavedDocument.currentFormatVersion
     }
 
     private func readNotes(id: UUID) -> String {

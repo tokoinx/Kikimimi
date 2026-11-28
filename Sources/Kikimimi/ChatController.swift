@@ -92,6 +92,8 @@ final class ChatController {
     /// 確認用: selfTestReply の答えを、この訳で出すのをやめた事にする (nil は、書き終えた扱い)
     @ObservationIgnored var selfTestFinish: LlamaEngine.Finish?
     @ObservationIgnored private var cancelFlag: CancelFlag?
+    /// 今のやり取りを進めている Task (「止める」で cancel し、ページを受け取っている途中でも、すぐに止める)
+    @ObservationIgnored private var turnTask: Task<Void, Never>?
     /// 何回目のやり取りか (「新しいチャット」の後に、前の答えが入らないように)
     @ObservationIgnored private var serial = 0
 
@@ -128,6 +130,7 @@ final class ChatController {
     /// 「新しいチャット」: 会話を空にする (答えの途中なら止める)
     func newChat() {
         stop()
+        turnTask = nil
         serial += 1
         messages = []
         extras = [:]
@@ -157,12 +160,14 @@ final class ChatController {
         let turn = serial
         streamingText = ""
         phase = .waitingForLLM
-        Task { await runTurn(userID: user.id, text: text, history: history, flag: flag, turn: turn) }
+        turnTask = Task { await runTurn(userID: user.id, text: text, history: history, flag: flag, turn: turn) }
     }
 
-    /// 「止める」: そこまでの見える文を答えとして残す
+    /// 「止める」: そこまでの見える文を答えとして残す。
+    /// 旗を立て (LLM が答えている間は、これを見て止まる)、Task も cancel する (ページの受け取りは、これで、すぐに終わる)
     func stop() {
         cancelFlag?.set()
+        turnTask?.cancel()
     }
 
     private func runTurn(userID: UUID, text: String, history: [ChatMessage], flag: CancelFlag, turn: Int) async {
@@ -219,6 +224,11 @@ final class ChatController {
             finish(reply: latest.value ?? "", pagesRead: !pages.isEmpty, notices: notices, stopped: true, userID: userID)
         } catch {
             guard turn == serial else { return }
+            // 利用者が止めた (Task の cancel で投げられた物も): 失敗の知らせを付けず、止めた答えにする
+            if flag.isSet {
+                finish(reply: latest.value ?? "", pagesRead: !pages.isEmpty, notices: notices, stopped: true, userID: userID)
+                return
+            }
             notices.append(ChatNotice(kind: .error, text: error.localizedDescription))
             finish(reply: "", pagesRead: !pages.isEmpty, notices: notices, stopped: false, userID: userID)
         }
@@ -260,6 +270,8 @@ final class ChatController {
                                           ? L("Read %@", url.absoluteString)
                                           : L("Read “%1$@” (%2$@)", page.title, url.absoluteString)))
             } catch {
+                // 利用者が止めた (Task の cancel で受け取りが終わった): 「読めなかった」とは知らせない
+                if flag.isSet || turn != serial { break }
                 notices.append(ChatNotice(kind: .warning, text: L("Could not read %1$@: %2$@", url.absoluteString,
                                                                   error.localizedDescription)))
             }
@@ -326,6 +338,7 @@ final class ChatController {
         streamingText = ""
         phase = .idle
         cancelFlag = nil
+        turnTask = nil
         receive(reply: reply, pagesRead: pagesRead, notices: notices, stopped: stopped)
     }
 

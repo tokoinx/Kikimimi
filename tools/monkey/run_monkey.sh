@@ -8,6 +8,7 @@
 #   終わりに、本物の設定が変わっていないかを 1 行で出す (0 lines でなければ、README の「後片付け」を読む)。
 # 読み方: exit 0 と「MONKEY OK」が、ふつう。exit 3 は止まった、exit 10 はいつも成り立つ事が破れた、
 #   exit 133 など (最後の行が「MONKEY: step …」) は、その操作でアプリが落ちた。
+# 道具の終了コード: どれかの種の終了コードが 0 でなければ 1、全部 0 なら 0 (飛ばした種は数えない)。
 #
 # 守る事: アプリは、`--selftest-monkey` と一時のライブラリ (KIKIMIMI_LIBRARY_DIR) でだけ起こす。
 # 動いているアプリが在る時は、その種を飛ばす (止めない)。
@@ -26,6 +27,8 @@ mkdir -p "$WORK/monkey" "$WORK/models-empty"
 defaults read local.kikimimi.app > "$WORK/defaults-before.txt" 2>&1
 # 回ごとに、新しいフォルダを使う (前の回の直し・版・とっておいたファイルを持ち込まないように)
 RUN="$(date +%Y%m%d-%H%M%S)"
+# 終了コードが 0 でなかった種の数 (道具の終了コードにする)
+FAILED=0
 
 for seed in "$@"; do
   # 種ごとに、新しいライブラリ (前の種が直した結果を、次の種に持ち込まない)
@@ -40,7 +43,9 @@ for seed in "$@"; do
   last="$(grep -a '^MONKEY' "$REPORT" 2>/dev/null | grep -av 'notice:' | tail -n 1 | cut -c1-200)"
   crash="$(grep -a -m1 -E "Fatal error|EXC_" "$WORK/monkey/$RUN/seed-$seed.log" | cut -c1-140)"
   echo "seed $seed: exit $code | $last | $crash"
+  [ "$code" -eq 0 ] || FAILED=$((FAILED + 1))
 done
 
 defaults read local.kikimimi.app > "$WORK/defaults-after.txt" 2>&1
 echo "REAL SETTINGS DIFF: $(diff "$WORK/defaults-before.txt" "$WORK/defaults-after.txt" | wc -l | tr -d ' ') lines"
+[ "$FAILED" -eq 0 ] || exit 1

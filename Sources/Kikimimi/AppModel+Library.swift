@@ -35,8 +35,8 @@ extension AppModel {
     /// 起動したとき: 保存した結果を裏で読み、一覧の後ろに足す (選びはしない)
     func loadLibrary() {
         guard let writer = library else { return }
-        let deliver: @MainActor @Sendable ([RestoredDocument], [URL]) -> Void = { [weak self] documents, aside in
-            self?.restore(documents, setAside: aside)
+        let deliver: @MainActor @Sendable ([RestoredDocument], [URL], [URL]) -> Void = { [weak self] documents, aside, newer in
+            self?.restore(documents, setAside: aside, newer: newer)
         }
         writer.async { store in
             let loaded = store.loadAll()
@@ -45,11 +45,14 @@ extension AppModel {
                                  audioExists: document.sourcePath.map { FileManager.default.fileExists(atPath: $0) } ?? false)
             }
             let aside = loaded.setAside
-            Task { @MainActor in deliver(restored, aside) }
+            let newer = loaded.newer
+            Task { @MainActor in deliver(restored, aside, newer) }
         }
     }
 
-    private func restore(_ documents: [RestoredDocument], setAside: [URL]) {
+    /// 読んだ結果を一覧に入れる。読めずにとっておいたファイル (setAside) と、新しい版のアプリが書いたので
+    /// 触れずにおいたファイル (newer) が在れば、知らせの窓に段を分けて書き、そのファイルを「Finder で見せる」の並びに入れる
+    private func restore(_ documents: [RestoredDocument], setAside: [URL], newer: [URL]) {
         for item in documents {
             let document = item.document
             guard !jobs.contains(where: { $0.id == document.id }) else { continue }
@@ -78,7 +81,13 @@ extension AppModel {
             let text = LPlural(setAside.count,
                                one: "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.",
                                other: "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.")
-            errorMessage = errorMessage.map { $0 + "\n\n" + text } ?? text
+            appendNotice(text, files: setAside)
+        }
+        if !newer.isEmpty {
+            let text = LPlural(newer.count,
+                               one: "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.",
+                               other: "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.")
+            appendNotice(text, files: newer)
         }
         libraryLoadFinished = true
     }

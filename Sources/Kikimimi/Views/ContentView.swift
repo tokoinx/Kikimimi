@@ -73,6 +73,10 @@ struct ContentView: View {
             set: { if !$0 { model.errorMessage = nil } }
         )) {
             Button("OK") { model.errorMessage = nil }
+            // 知らせに関わるファイル (読めずにとっておいた保存ファイルなど) が在る時だけ、Finder で見せるボタンを出す
+            if !model.noticeFiles.isEmpty {
+                Button(L("Show in Finder")) { model.revealNoticeFiles() }
+            }
         } message: {
             Text(model.errorMessage ?? "")
         }
