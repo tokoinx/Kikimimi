@@ -866,3 +866,24 @@ LLM とのチャット (2026-11-20、1ef6407):
 - アプリの確認 (3000 行、音声と絵つき): OK の 7 行・終了コード 0・`time tick` の中央 10.0 ms (任せた側。0b63f4c の時点では、主の会話が走らせて 9.6 ms)。
 - `tools/monkey/run_scenes.sh`: 30 場面とも `exit 0 | LAUNCH SELFTEST OK` (読めないファイルの 9 場面は `set aside 1`)。`run_cli_cases.sh quick`: 知らない名前は `exit 2`。`load`: 6 つとも `exit 0` (最小の行数は `rows: 37`)。どの道具も、終わりは `REAL SETTINGS DIFF: 0 lines` (途中の、落ちた 1 回の後だけ、窓の分け方の鍵を前の値に戻した)。
 - 見ていない事: 289d49e より後の、ほかの 12 言語での絵と重さ (`Paused` の訳は、日本語の絵 27 だけを見た)。12 言語の新しい訳 (2 つの鍵) は、AI の訳。macOS 15 での、これらの直し (CI の build で見る)。`--selftest-monkey` を、CI の Mac で走らせた事。
+
+### 2026-11-29 (続き 7): 長すぎる行を読み込みで断る事と、立ち直るための機能 4 つ
+
+利用者の言葉は 2 つ。「読み込みで断る」(1 MB の 1 行で止まる件の、直し方の選び) と、「問題解決に必要であると感じた機能は、積極的に提案 (Fable 担当) し、実装内容を考え (Fable 担当)、そして、実装 (Opus 担当) を依頼してください」。コミットは b6c54a2・fbdc615 と、この記録のコミット (main には入れていない)。
+
+- **前の回の CI (5d1dac3)**: build (run 46165956193) は、Xcode 16.2・26.3 の 2 列とも success、2 列とも「Executed 693 tests, with 0 failures」、OK の 7 行。links (run 46165956263) は success。finetune (run 46165956224。エンジンの 1 行を変えたため走った) も success。
+- **長すぎる行を、読み込みで断る (b6c54a2)**
+  - 上限は、測って決めた。`make app` のアプリで、長さ 5,000・10,000・20,000・50,000 字の 1 行を持つ結果を選んだ時の、メインスレッドのいちばん長い止まり: 5,000 字 211〜227 ms、10,000 字 312〜364 ms (訳の側は 215〜494 ms)、20,000 字 826〜1348 ms、50,000 字 4938 ms。ふつうの結果でも、最大 112〜511 ms。0.5 秒より短かった、いちばん大きい値 = **1 万字** (`SegmentTextLimit.maxLength`。数え方は、見た目の 1 字を 1)。
+  - 読む 3 つの道 (`LibraryStore` の `loadAll`・`load(id:)`・`loadVersion`): 区間の文か訳 (元に戻す操作で区間に入る文 = 行の直しの聞き取った文・直した文、直した訳の前の機械の訳、監査の直しの前の文と訳も) が上限を超える結果は、読めないファイルと同じ扱い (`loadAll` は、名前を `document.unreadable-…` に変えて、とっておく。`load` は nil。`loadVersion` は投げる)。画面の文は足していない。
+  - アプリが、自分で断るファイルを書かないように: 行を直す・訳を直すで保存する文を、上限で切る (`LineEdit.normalized`・`setUserTranslation`)。2 つのシートの欄は、上限を超えて長くなる入力を受けない (設定の語彙のヒントの欄と同じやり方)。上限を超える監査の直しは反映しない。上限を超える機械の訳は置かない (10,000 字に近い原文でだけ、起きうる)。
+  - 音声認識の区間は、止めていない (whisper の 1 区間は、デコーダの文脈より長くならない、という一般の事実に頼っている。このコードの中では確かめていない)。訳の記憶のファイルの中の長い訳は、読む所では断らず、置く所で止まる。
+  - 試験 12 件 (`SegmentTextLimitTests` の 11 件と、`MonkeyTests.testLibraryStoreReadsOnlySegmentsWithinTheLimit`)。直す前は「Executed 12 tests, with 21 failures」(8 件が落ちた)。
+  - 道具: 場面 `line-at-limit` (上限ちょうどの 1 行) を足した。`run_monkey.sh` は、場面を外さずに、種 1〜5 が 300 回とも `MONKEY OK` (任せた側)。主の会話が、種 6・7 でも走らせて、どちらも `MONKEY OK`。`long-line` は `set aside 1`、`line-at-limit` は `set aside 0`。
+- **提案して、決めて、任せた機能 4 つ (fbdc615)**
+  1. 読めなかった結果を Finder で見せる: 起動の時の知らせに、とっておいたファイルが在る時だけ「Finder で表示」のボタンが出る。知らせの文と、関わるファイルは、`Notice` で一緒に持つ (`errorMessage` に文だけを入れると、ファイルの並びは空になるので、ほかの 30 か所あまりの書き方は変えていない)。確認用の起動は、Finder を開かずに、見せようとしたファイルを覚えるだけ。LIBRARY の確認に 3 段を足した (読めないファイルと、新しい版のファイルを、一時のライブラリで読む道)。
+  2. 新しい版の保存ファイルを上書きしない: `document.json` の `formatVersion` が、今の番号 (1) より大きいファイルは、一覧に入れず、ファイルにも触れない (名前も変えない)。`loadAll` は、その場所を `newer` で返す。起動の時に「%d 件の保存した結果は、新しい版のききみみで作られているため、一覧に入れていません。ファイルは、そのまま残してあります。」と知らせる (13 言語。11 言語は AI の訳)。場面 `future-format` で確認用の起動をした前と後で、`document.json` の `shasum` は同じ (83e4b24a…)。
+  3. リサーチの「止める」: やり取りの Task の持ち手を覚え、`stop()` で cancel する。ページを受け取っている途中でも、すぐ止まる (確認の段 `stop while a page is being read`: 10 秒待つ受け取りの代わりで、止めてから 52〜53 ms で待っていない状態に戻り、知らせは「止めました。」だけ)。主の会話が、cancel の 1 行を外して走らせ、この段が落ちる事を見た (`idle after 1049 ms (expected within 1000), stopped false`、`CHAT CHECK FAILED`、終了コード 9。外した行は戻した)。LLM が答えている間の止め方 (旗を見る) は、変えていない。
+  4. CI の参考の段: `build.yml` に「Monkey tools (odd saved files and random pokes, informational, does not fail the build)」を足した (`continue-on-error: true`、10 分まで。変な保存ファイルの 8 場面と、でたらめに触る確認の種 1・2 を 150 回ずつ)。`run_scenes.sh`・`run_monkey.sh` は、どれかが 0 で終わらなければ、最後に 1 で終わる。`watch-build.sh` は、`MONKEY (OK|FAILED)` の行・0 で終わらなかった場面の行・`REAL SETTINGS DIFF` の行も拾う。
+- **提案だけの事 (作っていない)**: 起動の途中で落ちた次の回の「安全な起動」。起動の動きを変えるので、利用者の OK を待つ。
+- **確かめ (fbdc615 の時点、手元。主の会話が走らせた)**: `swift test` は「Executed 710 tests, with 0 failures」。アプリの確認 (3000 行、音声と絵つき) は OK の 7 行・終了コード 0・`time tick` の中央 11.3 ms (任せた側の 2 回は 15.4 ms と 9.8 ms。15.4 ms の時の load average は 3.31)。`--selftest-chat` (任せた側。本物の Qwen3.5 4B) は `CHAT STREAM OK`・`CHAT EVAL: 14/16`。`run_scenes.sh` は 31 場面とも `exit 0` (任せた側)。どの道具も `REAL SETTINGS DIFF: 0 lines`。
+- **見ていない事**: 「Finder で表示」を本当に押して、Finder が開く事。1 万字に近い文を貼り付けて、欄が止まる事。CI の新しい段 (この記録の後の build で、初めて走る)。新しい知らせの文の、ほかの言語での見え方 (知らせの窓は、文を折って出すので、切れは起きにくい)。
