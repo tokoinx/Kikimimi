@@ -115,15 +115,18 @@ enum SelfTestUI {
         }
         let app = NSApplication.shared
         let state = "app active \(app.isActive ? "yes" : "no"), key window \(app.keyWindow === window ? "the sheet" : app.keyWindow == nil ? "none" : "another window")"
-        if app.keyWindow === window {
-            app.sendEvent(event)
-            return "NSApp.sendEvent (\(state))"
+        // 確認が自分で送るキーなので、入力の見張り (SelfTestInput) に、人の入力と数えさせない
+        return SelfTestInput.shared.bySelfTest {
+            if app.keyWindow === window {
+                app.sendEvent(event)
+                return "NSApp.sendEvent (\(state))"
+            }
+            if window.performKeyEquivalent(with: event) {
+                return "the sheet's performKeyEquivalent, taken (\(state))"
+            }
+            window.sendEvent(event)
+            return "the sheet's sendEvent, after performKeyEquivalent did not take it (\(state))"
         }
-        if window.performKeyEquivalent(with: event) {
-            return "the sheet's performKeyEquivalent, taken (\(state))"
-        }
-        window.sendEvent(event)
-        return "the sheet's sendEvent, after performKeyEquivalent did not take it (\(state))"
     }
 
     // MARK: 入力の欄

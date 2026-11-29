@@ -82,15 +82,24 @@ extension LoadRun {
         model.customLLMFiles = []
         model.errorMessage = nil
         let installedWithout = model.isLLMInstalled
+        let requested = ProcessInfo.processInfo.systemUptime
         model.retranslate(job, into: newLanguage)
+        // 頼んだ直後 (待つ前) の知らせ。待つ間に消えた時、初めから入らなかったのか、後で消えたのかを分ける
+        let messageRightAfter = model.errorMessage
         // 版を残す仕事は Task の中なので、少し待ってから見る (LLM が無ければ、Task は始まらないはず)
         await UILoadSelfTest.sleep(0.5)
         let message = model.errorMessage
+        // 待つ間に消えていても、消える直前に人の本物の入力 (Return・マウス) が届いていれば、知らせの窓を人が閉じたので通す。
+        // 人の入力が無いのに消えた時は、アプリの側が黙って消したので、今までどおり落とす (NoticeKeptVerdict)
+        let notice = noticeVerdict(rightAfter: messageRightAfter, now: message, since: requested)
         step("without the LLM nothing changes and a message is shown",
              !installedWithout && job.versions.count == 1 && job.transcript == transcriptBefore
-                && !(message ?? "").isEmpty && job.postQueue.isEmpty && job.postState == .idle,
+                && notice.passed && job.postQueue.isEmpty && job.postState == .idle,
              "LLM installed \(installedWithout), versions \(job.versions.count) (expected 1), "
-                + "transcript unchanged \(job.transcript == transcriptBefore), message \(message.map { "\"\($0)\"" } ?? "none")")
+                + "transcript unchanged \(job.transcript == transcriptBefore), "
+                + "message right after \(messageRightAfter == nil ? "none" : "set"), "
+                + "message \(message.map { "\"\($0)\"" } ?? "none"), \(notice.detail), "
+                + "post queue \(job.postQueue.count) (expected 0), post state \(job.postState == .idle ? "idle" : "\(job.postState)")")
         // 落ちた時は、知らせの変わり方の履歴 (誰が消したか・アプリが前に出たか) を出す
         appendNoticeHistoryIfFailed(&lines)
         model.errorMessage = nil
@@ -329,6 +338,7 @@ extension LoadRun {
         model.customLLMFiles = []
         let noLLM = !model.isLLMInstalled
         model.errorMessage = nil
+        let requested = ProcessInfo.processInfo.systemUptime
         if noLLM { model.retranslate(job, into: target) }
         let set = model.errorMessage != nil
         // SwiftUI が知らせの窓を出そうとして出せない (シートが出ている) 間を、しばらく待つ
@@ -349,14 +359,33 @@ extension LoadRun {
             }
         }
         let keptAfter = model.errorMessage
+        // 途中で消えていても、消える直前に人の本物の入力が届いていれば、人が閉じたので通す (知らせの窓が出たかは問わない)。
+        // 人の入力が無いのに消えた時は、今までどおり落とす
+        let stillThere = keptDuringSheet && !(keptAfter ?? "").isEmpty
+        let verdict = NoticeKeptVerdict.judge(setRightAfter: set, stillThere: stillThere,
+                                              personInput: personInput(since: requested))
         // 読んだ事にして消し (「OK」のボタンと同じ)、知らせの窓が閉じきるのを待つ
         model.errorMessage = nil
         await settle()
         await UILoadSelfTest.sleep(0.6)
         await settle()
-        let ok = noLLM && sheetShown && set && keptDuringSheet && alertShown && !(keptAfter ?? "").isEmpty
+        let shownOK = verdict == .kept ? alertShown : true
+        let ok = noLLM && sheetShown && verdict.passed && shownOK
         return name + ": \(ok ? "ok" : "FAILED") (no LLM \(noLLM), sheet shown \(sheetShown), message set \(set), kept while the sheet is shown "
-            + "\(keptDuringSheet), notice shown after closing the sheet \(alertShown), message after \(keptAfter.map { "\"\($0.prefix(40))…\"" } ?? "none"))"
+            + "\(keptDuringSheet), notice shown after closing the sheet \(alertShown), message after \(keptAfter.map { "\"\($0.prefix(40))…\"" } ?? "none"), "
+            + "\(verdict.detail))"
+    }
+
+    /// 頼んだ直後と、待った後の知らせの文から、段の合否を決める (NoticeKeptVerdict)。
+    /// since (頼んだ時刻) の後に知らせが消えていれば、その直前に届いた人の入力も見る
+    private func noticeVerdict(rightAfter: String?, now: String?, since: TimeInterval) -> NoticeKeptVerdict {
+        NoticeKeptVerdict.judge(setRightAfter: !(rightAfter ?? "").isEmpty, stillThere: !(now ?? "").isEmpty,
+                                personInput: personInput(since: since))
+    }
+
+    /// since の後に知らせが消えた最後の時の、直前 (0.3 秒の内) に届いた人の入力 (無ければ nil)
+    private func personInput(since: TimeInterval) -> (input: String, info: String)? {
+        NoticeHistory.shared.personInputBeforeLastClear(since: since).map { (input: $0.kind, info: $0.info) }
     }
 
     /// 直前の段 (知らせの文を見る段) が落ちていたら、知らせの変わり方の履歴を 1 行足す (ok の時は足さない)
