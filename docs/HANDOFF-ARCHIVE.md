@@ -989,3 +989,16 @@ LLM とのチャット (2026-11-20、1ef6407):
   - 効く事を見た: 人の入力として数えられる形で Return を送ると、段は ok で `closed by a key press…`、終わりに `UI LOAD: note: 1 key press(es)…`。数えない形で送ると、段は FAILED (`message cleared with no input from a person (the app cleared it)`)。
 - **確かめ (de36607 の時点、手元)**: `swift test` は「Executed 736 tests, with 0 failures」(主の会話)。アプリの確認 (任せた側。3000 行、音声と絵つき) は 2 回とも OK の 7 行・終了コード 0。`time tick` の中央は 1 回目 15.5 ms (load average 1.60)、2 回目 9.6 ms。2 回とも、人の入力の行は出なかった。`run_safe_launch.sh` は 14 場面とも ok、`run_monkey.sh` の種 1 も `MONKEY OK`、本物の設定の違いは 0 行。
 - **分からないままの事**: あの 1 回が、Return だったか、クリックだったか、ほかの理由だったか。Mac の設定 (キーボードで全部の操作をする、など) によっては、Space でも窓が閉じる見込みは残る。
+
+### 2026-11-29 (続き 15): 小さい不具合を片付けた回
+
+利用者の言葉「あなたのほうで 3 の小さい不具合を先に片付けてください」(残りの一覧のうち、主の会話が「頼まれれば進められる」とした 5 つ)。コミットは 15cbad1 と、この記録のコミット (main には入れていない)。
+
+- **前の回の CI (0e8dfe0。捜査と備えの分)**: build (run 46264481537) は、Xcode 16.2・26.3 の 2 列とも success、2 列とも「Executed 736 tests, with 0 failures」、参考の段も 2 列で通った (安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ)。CI の Mac では、`UI LOAD: note: … from a person …` の行は出ていない。
+- **1. LLM の失敗の知らせを保存する**: 監査・翻訳の後の知らせ (`Job.postNote`。「LLM の答えを N か所で読めなかった…」「翻訳できませんでした: …」) を、`document.json` の項目 `postNote` に書く (無い時は、項目ごと書かない。書き方の番号は 1 のまま。古いファイルは nil と読む)。知らせが変わると、今の「少し待って保存」の道で書き、読み込みで戻す。「録音のあいだ一時停止しています」の知らせは、その時だけの物なので、保存しない。読み込みでは 2,000 字までに切る。版には入れない。アプリの確認の 3 段 (保存される・読み直すと戻る・消すと保存ファイルからも消える) は ok。
+- **2.「末尾へ」の跳びと、たくさんたまった時の重さを測る (動きは変えていない)**: 前から測っていたのは、終わりから約 915 行上から戻る時だけ。頭から跳ぶ時と、700 行・2000 行がいっぺんに届く時を、参考の行として足した (`UILoadTailJump.swift`。目安と比べない。合否を変えない。3000 行の確認と 8000 行の確認の両方で出る。段は 6 秒ほど延びる)。手元 (macOS 14。小刻みの追いつきは切) の値: 頭から「末尾へ」= 空くまで 76〜85 ms・いちばん長い待ち 52〜62 ms・作った行の body 12〜21。700 行 = 115〜137 ms・待ち 50〜58 ms・body 22〜29。2000 行 = 139〜141 ms・待ち 41〜55 ms・body 20〜36。頭まで本当に動いたかは、確かめていない (作った行の初期化が 0 と出たので)。macOS 15 の値は、CI で見る。
+- **3. チャットの古い札を閉じる**: 利用者が次の発言を送った時に、まだ待っていて、その時点で変えられない札を「変更なし」(`.declined`) にする (`ChatStaleCards.idsToClose`)。変えられる札は残す。条件が解ければ「変える」が出る作りは、そのまま。確認の段: `states before ["pending", "pending"], after ["pending", "declined"]`。
+- **4. 台帳の直しが、本物の LLM の監査の後も残る**: `--selftest-llm` に段を足した (一時の台帳。本物の台帳は読まない・書かない。規則だけの監査 → 採る → LLM つきの監査 → 採る、の、アプリと同じ順)。本物の Qwen3.5 4B で `LLM AUDIT LEDGER: learned correction after the LLM audit ok (after rules "Open Roblox Studio first.", after the LLM "Open Roblox Studio first.", change origin ledger, applied true, LLM audit recorded true, 2.97 s)`。
+- **5.「〇〇で訳し直す」を、本物の LLM で通す**: `--selftest-chat` の中に、一時の `AppModel` と一時のライブラリを作り、アプリと同じ `retranslate` の道を通す (`RetranslateRealSelfTest.swift`)。`RETRANSLATE (real LLM): ja result translated into en, then again into fr ok (finished true, automatic versions 1 (expected 1), new translations 4/4, different from the English 4/4, translation language fr, notice none, 5.6 s)`。訳の中身の良し悪しは、見ていない (例: 「再生」が réessai になっていた)。
+- **確かめ (15cbad1 の時点、手元)**: `swift test` は「Executed 742 tests, with 0 failures」(主の会話)。アプリの確認 (任せた側) は、3000 行 (音声と絵つき) で OK の 7 行・終了コード 0・`time tick` の中央 11.1 ms、8000 行でも終了コード 0。`--selftest-llm`・`--selftest-chat` (本物の Qwen3.5 4B) は、どちらも終了コード 0 (`CHAT EVAL: 14/16`)。`run_monkey.sh` の種 1・2、`run_scenes.sh` の 4 場面、`run_safe_launch.sh` の 14 場面も通り、本物の設定の違いは 0 行。
+- **見ていない事**: CI と同じ小さいモデルでの `--selftest-llm` (作るのにネットワークが要るので、手元では走らせていない。足した 4 の段が、小さいモデルでも通るかは、CI で初めて分かる)。2 の、macOS 15 での値。知らせが保存された結果を、ふつうの起動で開き直した時の見え方。
