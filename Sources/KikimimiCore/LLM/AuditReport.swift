@@ -209,7 +209,8 @@ extension Transcript {
             invalidateTranslation(of: change.original.id)
             segments.removeAll { $0.id == change.original.id }
         case .fix:
-            guard let text = change.replacement, !text.isEmpty else { return false }
+            // 区間の文の上限 (`SegmentTextLimit`) を超える直しは、反映しない (次の読み込みで断られないように)
+            guard let text = change.replacement, !text.isEmpty, SegmentTextLimit.fits(text) else { return false }
             // 文が変わったので、訳は訳し直す (文の続きとして含めていた訳も)
             invalidateTranslation(of: change.original.id)
             segments[index].text = text

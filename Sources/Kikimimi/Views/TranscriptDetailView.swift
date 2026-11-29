@@ -182,7 +182,8 @@ struct TranscriptDetailView: View {
                 stat(L("Length"), TimeFormat.short(t.duration))
                 stat(L("Processing"), L("%.1f s", t.elapsed))
                 if let rtf = t.realTimeFactor, rtf > 0 {
-                    let speed = 1 / rtf
+                    // かかった時間がとても短い (保存ファイルの値など) と、速さが Int に入らない (無限大にもなる) ので、上限で止める
+                    let speed = min(1 / rtf, 1_000_000)
                     stat(L("Speed"), speed >= 10 ? L("%d×", Int(speed)) : L("%.1f×", speed))
                 }
                 stat(L("Segments"), "\(t.segments.count)")
@@ -1247,7 +1248,10 @@ struct PostProcessBar: View {
                         } else {
                             ProgressView().progressViewStyle(.linear)
                         }
-                        Text(job.postQueue.isEmpty ? message : L("%1$@ (next: %2$@)", message, queued))
+                        // チャットが LLM で答えている間は、進み具合の文を、止めている事を言う文に替える
+                        let shown = ChatPause.replacesProgress(chatPhase: model.chat.phase, postTaskRunning: true)
+                            ? L("Paused while the chat answers") : message
+                        Text(job.postQueue.isEmpty ? shown : L("%1$@ (next: %2$@)", shown, queued))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }

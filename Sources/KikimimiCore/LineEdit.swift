@@ -25,8 +25,13 @@ public struct LineEdit: Codable, Hashable, Sendable {
     }
 
     /// 直した文を整える: 改行とタブは空白 1 つに、ほかの制御文字は消す、続く空白は 1 つに、前後の空白を除く。
-    /// 1 つだけの空白は、その字のまま残す (日本語の全角の空白を、半角に変えないように)
+    /// 1 つだけの空白は、その字のまま残す (日本語の全角の空白を、半角に変えないように)。
+    /// 区間の文の上限 (`SegmentTextLimit.maxLength`) を超える分は、入れない (上限を超える文を保存すると、次の読み込みで断られるため)
     public static func normalized(_ text: String) -> String {
+        SegmentTextLimit.clipped(spacesNormalized(text))
+    }
+
+    private static func spacesNormalized(_ text: String) -> String {
         var out = String.UnicodeScalarView()
         // 今の空白の続き (1 つ目の字と、続いた数)
         var pending: Unicode.Scalar?

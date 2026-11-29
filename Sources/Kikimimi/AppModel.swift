@@ -2,6 +2,7 @@
 // 確認用の起動が保存先を変える 2 つの関数 (useTranslationMemory・useLibrary) もここに置き、private(set) の値に入れる所をこのファイルに限る。
 // 役目ごとの関数は、AppModel+〜.swift の拡張に在る。
 
+import AppKit
 import Foundation
 import KikimimiCore
 import KikimimiWhisper
@@ -15,7 +16,22 @@ final class AppModel {
     var selectedJobID: Job.ID?
     var installedModelIDs: Set<String> = []
     var downloads: [String: Double] = [:]
-    var errorMessage: String?
+    /// 知らせの窓の文。入れると、前の知らせに関わるファイル (`noticeFiles`) は空になる
+    /// (ファイルと一緒に入れる時は `appendNotice(_:files:)` を使う)
+    var errorMessage: String? {
+        get { notice.message }
+        set {
+            notice.set(newValue)
+            // 確認用の起動の時だけ、変わり方を小さい履歴に残す (ふつうの起動では、NoticeHistory が何もしない)
+            NoticeHistory.shared.noteMessage(newValue)
+        }
+    }
+    /// 知らせの窓の中身 (文と、関わるファイル。いつも一緒に変える)
+    private(set) var notice = Notice()
+    /// 今の知らせに関わるファイル (知らせの窓の「Finder で見せる」で見せる。空なら、そのボタンを出さない)
+    var noticeFiles: [URL] { notice.files }
+    /// 確認用の起動の時に、「Finder で見せる」が見せようとしたファイル (Finder は開かない。まだ押していなければ nil)
+    @ObservationIgnored private(set) var selfTestRevealedFiles: [URL]?
     var showTimestamps = true
     var searchText = ""
     /// 設定で開いているタブ (保存しない。LLM の案内の「設定で選ぶ…」で「監査・翻訳」に切り替える)
@@ -169,6 +185,14 @@ final class AppModel {
     @ObservationIgnored var vadRetryAfter: Date?
     /// 結果の保存先 (nil なら保存しない: 確認用の起動 --selftest-…)
     @ObservationIgnored private(set) var library: LibraryWriter?
+    /// 起動の時の、保存した結果の読み込みが終わり、一覧に入れ終えた (画面をでたらめに触る確認が、始める時を知るのに使う)
+    @ObservationIgnored var libraryLoadFinished = false
+    /// 前の起動が終わりまで行かなかった時の窓 (AppModel+SafeLaunch)。在る間は、保存した結果を読み込まない
+    var safeLaunchPrompt: SafeLaunchPrompt?
+    /// 起動の印 (保存先を使う起動の時だけ)
+    @ObservationIgnored var launchGuard: LaunchGuard?
+    /// 確認用の起動 (`--selftest-launch`) の報告に入れる、安全な起動の行
+    @ObservationIgnored var safeLaunchReport: [String] = []
     /// 少し待ってから document.json を書く予定 (ジョブの id ごと)
     @ObservationIgnored var documentSaveTimers: [UUID: Task<Void, Never>] = [:]
     /// 少し待ってから notes.md を書く予定 (ジョブの id ごと)
@@ -180,6 +204,8 @@ final class AppModel {
         practice = PracticeController(player: player)
         // 既定の値・確認用の起動で決まった値・読む時の直しは、SettingKey の定義から来る
         let settings = SettingsReader()
+        // 確認用の起動の時だけ、知らせの変わり方とアプリの前後の入れ替わりを記録し始める
+        NoticeHistory.shared.startIfSelfTest()
         uiLanguage = UILanguageSetting.startup.language
         L10n.language = UILanguageSetting.startup.language
         // 一覧に無い言語は "ja" に、一覧に無いモデルは既定のモデルに直る
@@ -231,12 +257,14 @@ final class AppModel {
         // 確認用の起動 (--selftest-…) では保存しない (--selftest-ui-load は、確かめるときに一時フォルダを使う)
         if !LaunchMode.current.isSelfTest {
             library = LibraryWriter(store: LibraryStore(root: LibraryStore.defaultRoot()))
-            loadLibrary()
+            // 前の起動が終わりまで行かなかった時は、読み込む前に、利用者に選ばせる (AppModel+SafeLaunch)
+            startLibraryOnLaunch()
         } else if let path = LaunchMode.handCheckLibraryPath() {
             // 行の画面を、手で触って確かめる時だけ: 起動の確認 (--selftest-launch) に、一時フォルダのライブラリを
             // 環境変数で渡すと、そこを開いて、そこへ保存する (利用者の本物のライブラリは、この形では開かない)
             library = LibraryWriter(store: LibraryStore(root: URL(fileURLWithPath: path, isDirectory: true)))
-            loadLibrary()
+            // 印も、この一時のフォルダの中に書く (確認用の起動は、窓で待たずに、環境変数の選びで進む)
+            startLibraryOnLaunch()
         }
         chat.model = self
     }
@@ -283,5 +311,25 @@ final class AppModel {
     /// 確認用 (--selftest-ui-load): この場所に保存する (前の結果は読まない)
     func useLibrary(at root: URL) {
         library = LibraryWriter(store: LibraryStore(root: root))
+    }
+
+    // MARK: 知らせ
+
+    /// 今の知らせの後ろに、段を分けて文を足し、その文に関わるファイルも、知らせと一緒に覚える
+    func appendNotice(_ text: String, files: [URL]) {
+        notice.append(text, files: files)
+        NoticeHistory.shared.noteMessage(notice.message)
+    }
+
+    /// 知らせの窓の「Finder で見せる」: 知らせに関わるファイルを Finder で選んで見せ、知らせを閉じる。
+    /// 確認用の起動の時は、Finder を開かずに、見せようとしたファイルを覚えるだけにする
+    func revealNoticeFiles() {
+        let files = noticeFiles
+        if LaunchMode.current.isSelfTest {
+            selfTestRevealedFiles = files
+        } else if !files.isEmpty {
+            NSWorkspace.shared.activateFileViewerSelecting(files)
+        }
+        errorMessage = nil
     }
 }

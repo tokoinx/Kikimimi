@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// インドネシア語
-    static let id: [String: String] = merged([idPart1, idPart2, idPart3, idPart4, idPart5, idChat])
+    static let id: [String: String] = merged([idPart1, idPart2, idPart3, idPart4, idPart5, idChat, idSafeLaunch])
 
     private static let idPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -104,6 +104,8 @@ extension L10nTables {
         "The recording is too short (under 0.5 seconds).": "Rekaman terlalu pendek (kurang dari 0,5 detik).",
         "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.": "%d hasil tersimpan tidak dapat dibaca, jadi tidak ada di daftar. Berkas aslinya disimpan di foldernya sebagai “document.unreadable-…”.",
         "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.": "%d hasil tersimpan tidak dapat dibaca, jadi tidak ada di daftar. Berkas aslinya disimpan di folder masing-masing sebagai “document.unreadable-…”.",
+        "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "%d hasil tersimpan dibuat oleh versi Kikimimi yang lebih baru, jadi tidak ada di daftar. Berkasnya dibiarkan apa adanya.",
+        "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "%d hasil tersimpan dibuat oleh versi Kikimimi yang lebih baru, jadi tidak ada di daftar. Berkas-berkasnya dibiarkan apa adanya.",
         "Could not save “%1$@” (it stays in the list): %2$@": "Tidak dapat menyimpan “%1$@” (tetap ada di daftar): %2$@",
         "Could not delete “%1$@”: %2$@": "Tidak dapat menghapus “%1$@”: %2$@",
         "Could not save the version: %@": "Tidak dapat menyimpan versi: %@",

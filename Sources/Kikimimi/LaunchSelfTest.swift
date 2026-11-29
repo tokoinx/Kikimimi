@@ -54,6 +54,8 @@ enum LaunchSelfTest {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             var first: [String] = []
             let visible = MainActor.assumeIsolated { describeWindows(into: &first) }
+            // 安全な起動の行 (前の起動の印が残っていたか・どれを選んだ事にしたか・読み込んだ数ととっておいた数)
+            first += MainActor.assumeIsolated { safeLaunchLines() }
             guard visible > 0 else {
                 report(first + ["LAUNCH SELFTEST FAILED: the app is running but shows no main window"], 1)
             }
@@ -100,6 +102,14 @@ enum LaunchSelfTest {
                          + (window.isMiniaturized ? " miniaturized" : ""))
         }
         return MainWindow.all().filter { $0.isVisible && !$0.isMiniaturized }.count
+    }
+
+    /// 安全な起動の行 (AppModel+SafeLaunch)。保存先を開かない起動 (一時のライブラリを渡さない時) では、使っていない事を書く
+    @MainActor
+    private static func safeLaunchLines() -> [String] {
+        guard let model = AppDelegate.shared?.model else { return ["SAFE LAUNCH: unknown (the window has not handed over its model)"] }
+        guard model.launchGuard != nil else { return ["SAFE LAUNCH: not used (no library folder in this launch)"] }
+        return model.safeLaunchReport
     }
 
     /// Dock のアイコンを押したとき・動いているアプリを `open` したときに届く合図 (reopen) を、自分に送る

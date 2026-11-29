@@ -205,6 +205,19 @@ jobs:
         run: |
           build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 8000 --report build/ui-load-8000.txt
 
+      # 変な保存ファイルの場面 (層 2) と、開いた後の画面をでたらめに触る確認 (層 4) を、参考に走らせる (失敗にしない)。
+      # 手元の Mac は macOS 14 なので、macOS 15 で落ちる・止まる所は、ここでしか見つからない。
+      # 道具は、どれかの場面・種が 0 で終わらなければ 1 で終わる。1 つめが失敗しても、2 つめは走らせる
+      - name: Monkey tools (odd saved files and random pokes, informational, does not fail the build)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          status=0
+          tools/monkey/run_scenes.sh "$RUNNER_TEMP/kikimimi-monkey" baseline huge-duration same-id long-line line-at-limit key-control future-format real-audio || status=1
+          KIKIMIMI_MONKEY_STEPS=150 tools/monkey/run_monkey.sh "$RUNNER_TEMP/kikimimi-monkey" 1 2 || status=1
+          tools/monkey/run_safe_launch.sh "$RUNNER_TEMP/kikimimi-monkey" || status=1
+          exit $status
+
       - name: Version line
         run: |
           build/Kikimimi.app/Contents/MacOS/Kikimimi --version

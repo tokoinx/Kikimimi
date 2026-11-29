@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// 中国語 (簡体字)
-    static let zh: [String: String] = merged([zhPart1, zhPart2, zhPart3, zhPart4, zhPart5, zhChat])
+    static let zh: [String: String] = merged([zhPart1, zhPart2, zhPart3, zhPart4, zhPart5, zhChat, zhSafeLaunch])
 
     private static let zhPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -104,6 +104,8 @@ extension L10nTables {
         "The recording is too short (under 0.5 seconds).": "录音太短（不到 0.5 秒）。",
         "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.": "有 %d 个已保存的结果无法读取，因此不在列表中。原文件以“document.unreadable-…”为名保留在其文件夹中。",
         "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.": "有 %d 个已保存的结果无法读取，因此不在列表中。原文件以“document.unreadable-…”为名保留在其文件夹中。",
+        "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "有 %d 个已保存的结果是由更新版本的 Kikimimi 创建的，因此不在列表中。文件保持原样。",
+        "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "有 %d 个已保存的结果是由更新版本的 Kikimimi 创建的，因此不在列表中。文件保持原样。",
         "Could not save “%1$@” (it stays in the list): %2$@": "无法保存“%1$@”（仍保留在列表中）：%2$@",
         "Could not delete “%1$@”: %2$@": "无法删除“%1$@”：%2$@",
         "Could not save the version: %@": "无法保存版本：%@",

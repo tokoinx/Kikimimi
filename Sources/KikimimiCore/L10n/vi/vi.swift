@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ベトナム語
-    static let vi: [String: String] = merged([viPart1, viPart2, viPart3, viPart4, viPart5, viChat])
+    static let vi: [String: String] = merged([viPart1, viPart2, viPart3, viPart4, viPart5, viChat, viSafeLaunch])
 
     private static let viPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -104,6 +104,8 @@ extension L10nTables {
         "The recording is too short (under 0.5 seconds).": "Bản ghi âm quá ngắn (dưới 0,5 giây).",
         "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.": "%d kết quả đã lưu không đọc được nên không có trong danh sách. Tệp gốc được giữ trong thư mục của nó với tên “document.unreadable-…”.",
         "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.": "%d kết quả đã lưu không đọc được nên không có trong danh sách. Các tệp gốc được giữ trong thư mục của chúng với tên “document.unreadable-…”.",
+        "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "%d kết quả đã lưu được tạo bởi phiên bản Kikimimi mới hơn nên không có trong danh sách. Tệp được giữ nguyên.",
+        "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "%d kết quả đã lưu được tạo bởi phiên bản Kikimimi mới hơn nên không có trong danh sách. Các tệp được giữ nguyên.",
         "Could not save “%1$@” (it stays in the list): %2$@": "Không lưu được “%1$@” (vẫn còn trong danh sách): %2$@",
         "Could not delete “%1$@”: %2$@": "Không xóa được “%1$@”: %2$@",
         "Could not save the version: %@": "Không lưu được phiên bản: %@",

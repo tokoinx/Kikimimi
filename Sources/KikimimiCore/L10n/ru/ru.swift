@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ロシア語
-    static let ru: [String: String] = merged([ruPart1, ruPart2, ruPart3, ruPart4, ruPart5, ruChat])
+    static let ru: [String: String] = merged([ruPart1, ruPart2, ruPart3, ruPart4, ruPart5, ruChat, ruSafeLaunch])
 
     private static let ruPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -104,6 +104,8 @@ extension L10nTables {
         "The recording is too short (under 0.5 seconds).": "Запись слишком короткая (меньше 0,5 секунды).",
         "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.": "Не удалось прочитать сохранённых результатов: %d, поэтому в списке их нет. Исходный файл сохранён в его папке как «document.unreadable-…».",
         "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.": "Не удалось прочитать сохранённых результатов: %d, поэтому в списке их нет. Исходные файлы сохранены в их папках как «document.unreadable-…».",
+        "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "Сохранённых результатов, созданных более новой версией Kikimimi: %d, поэтому в списке их нет. Файл оставлен без изменений.",
+        "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "Сохранённых результатов, созданных более новой версией Kikimimi: %d, поэтому в списке их нет. Файлы оставлены без изменений.",
         "Could not save “%1$@” (it stays in the list): %2$@": "Не удалось сохранить «%1$@» (он остаётся в списке): %2$@",
         "Could not delete “%1$@”: %2$@": "Не удалось удалить «%1$@»: %2$@",
         "Could not save the version: %@": "Не удалось сохранить версию: %@",

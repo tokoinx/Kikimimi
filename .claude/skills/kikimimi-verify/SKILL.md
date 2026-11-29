@@ -99,7 +99,7 @@ description: ききみみの変更を確かめる手順 (ビルド → 試験 �
 
 ## 5. 絵の見方 (`build/ui-shots`)
 
-各絵は 1200 x 800 pt のウインドウ (タイトルバーつき。Retina の Mac では 2400x1600 画素)。08・11・12・13・19・20 はシートそのものを撮るので小さく、ウインドウは写らない。21・22 は、窓の横幅をいちばん狭い 880 pt にして撮る (880 x 800 pt。撮った後、窓は元の大きさに戻る)。出力の `UI LOAD: screenshot <名前>.png <幅>x<高さ> (…)` の行で、できたかが分かる。
+各絵は 1200 x 800 pt のウインドウ (タイトルバーつき。Retina の Mac では 2400x1600 画素)。08・11・12・13・19・20・28 はシートそのものを撮るので小さく、ウインドウは写らない。21・22 は、窓の横幅をいちばん狭い 880 pt にして撮る (880 x 800 pt。撮った後、窓は元の大きさに戻る)。出力の `UI LOAD: screenshot <名前>.png <幅>x<高さ> (…)` の行で、できたかが分かる。
 
 | 絵 | 写っているべき物 |
 |---|---|
@@ -126,12 +126,21 @@ description: ききみみの変更を確かめる手順 (ビルド → 試験 �
 | `16-chat-research-on.png` | チャットの窓の上の帯が橙色の「リサーチが入っています (自己責任)…」と「切る」 |
 | `17-chat-proposal.png` | 答えの下の札「無音を飛ばす (VAD): オン → オフ」と「変える」「キャンセル」 |
 | `18-chat-unavailable.png` | 同じ答えの札 2 枚。1 枚目「無音を飛ばす (VAD): オフ → オン」に「変える」「キャンセル」、2 枚目 (自動でやり直す) は「変える」が無く、理由「先に「無音を飛ばす (VAD)」をオンにしてください。」と「キャンセル」 |
+| `23-audit-unread-note.png` | メインの窓。AUDIT FLOW の、答えが切れた結果 (「Audit flow check E (self-test)」) を選んだところ。進み具合の所に、知らせ「LLM の答えを 2 か所で読めなかったため、そこの問題を見落としたかもしれません。」 |
+| `24-translate-failed-note.png` | メインの窓。RETRANSLATE の、訳せなかった結果 (「Translate failure check (self-test)」) を選んだところ。知らせ「翻訳できませんでした: …」(`-1` を含む) |
+| `25-chat-empty-answer.png` | チャットの窓。終わりの発言「Hello」の下に、知らせ「LLM の答えが空でした。」 |
+| `26-chat-cut-off.png` | チャットの窓。終わりの答え「The first step is」の下に、知らせ「答えが、終わる前に切れました。」 |
+| `27-paused-while-chat-answers.png` | メインの窓。選んでいる結果の後の仕事が進んでいる事にし、チャットを「答えている」にしたところ。左の一覧の行と、進み具合の所の文が「チャットが答えている間、止めています」(進み具合の棒は 4 割ほど) |
+| `28-safe-launch-prompt.png` | 前の起動が終わりまで行かなかった時の窓 (シートだけを撮る。読んでいる途中だった結果が分かる形)。題「前回、ききみみは起動の途中で終わりました」、本文、「読み込まずに開く」「保存した結果を読み込む」「その結果をとっておいて、読み込む」(既定。青) が切れずに並ぶ |
 
 - 12・13 のシートには、23f94f8 (U5) から、下に訳語の 1 行「語を、いつもこう訳す (任意)」が在る (シートのコードでは、いつも出す)。
 
 - 変えた画面に関わる絵を Read で開いて見る。絵の場面ごとの注意 (`… may show no playing tint` など) が出力に在れば、その絵は特に見る。
 - 絵に写らない画面 (設定の画面など) を、手で触って確かめる時: ふつうに起動しない (触った設定が、本物の設定に書かれる)。確認用の起動 `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-launch 60` を使う (本物の設定に書かない。60 秒で自分で終わる。60 が上限)。値を入れた状態から始めたい時は、`-鍵 値` の引数で渡す (例: `-initialPrompt "…"`。その起動のあいだだけ効く)。入・切の設定は、`-鍵 NO` では切り替わらない (文字列として入り、決まりの値になる)。`-useLedger '<false/>'` のように、真偽の形で渡す (2026-11-24 に、この形で切になる事を画面で見た)。ライブラリとモデルの置き場は、`KIKIMIMI_LIBRARY_DIR`・`KIKIMIMI_MODELS_DIR` で一時フォルダにする。終わったら、`defaults read local.kikimimi.app` の前と後の違いが 0 行である事を見る (2026-11-22、設定の欄の 400 字の上限を、この形で確かめた)。確認用の起動は、macOS が自分で書いた物 (ウインドウの位置・大きさなど) を、終わりに元に戻す。戻した鍵は、出力の `REAL SETTINGS:` の行に出る (`--report <ファイル>` を付けると、ファイルにも残る)。
 - 行の画面 (右クリックのメニュー・行の印・直す画面など) を、手で触って確かめる時: 上の確認用の起動は、ライブラリを読まない。**一時フォルダに写した結果を見せたい時は、`KIKIMIMI_LIBRARY_DIR=<一時フォルダ>` を付けて `--selftest-launch 60` で起こす** (ほかの確認用の引数を付けない。その場所を開いて、そこへ保存する。本物の置き場を指している時は、開かない)。順を守る: (1) 確認用の起動を裏で始める → (2) `pgrep -lf "Kikimimi.app/Contents/MacOS/Kikimimi"` で、動いている物が 1 つで、引数に `--selftest-launch` が在る事を見る → (3) それから `open_application` を呼ぶ → (4) 最初の絵で、横の一覧が一時フォルダの結果である事を見てから、触る。**(1) と (3) を同時に送らない**: 起動がまだ動き出していないと、`open_application` が、ききみみをふつうの形で起こし、本物のライブラリが開く (2026-11-22 に、実際に起きた)。引数の無い ききみみ が動いていたら、触らずに、利用者に伝える。終わったら、設定の前後の違いが 0 行である事と、`find "$HOME/Library/Application Support/Kikimimi" -newer <始める前に作ったファイル> -not -type d` が 0 個である事を見る。
+
+- 開いた後の画面を、でたらめな順に触る確認 `--selftest-monkey` (2026-11-29 に足した。手元だけ、CI には無い): `tools/monkey/run_monkey.sh "$TMPDIR/kikimimi-monkey" [種 ...]` で走らせる (変な保存ファイルの一時のライブラリで、種ごとに 300 回。使い方は `tools/monkey/README.md` の「層 4」)。終了コード: 0 = `MONKEY OK (…)`、2 = 一時のライブラリ (`KIKIMIMI_LIBRARY_DIR`) が無い・本物の置き場を指す・引数が数でない (始めない)、3 = `MONKEY FAILED: stuck at step N: …` (メインスレッドが 20 秒止まった・1 つの操作が 60 秒終わらない)、10 = `MONKEY FAILED: <訳> at step N: …` (いつも成り立つ事が破れた)。落ちた時 (133 など) は、足あとの最後の `MONKEY: step N …` の行が、落ちた操作。
+- 安全な起動 (2026-11-29 に足した): `--selftest-launch` に一時のライブラリを渡すと、報告の `LAUNCH SELFTEST OK` の前に `SAFE LAUNCH:` の行が出る: `no leftover state` (前の起動の印が無い) か `the last launch did not finish (stage reading|showing|unknown, result <ID>|unknown); choice load|skip|set-aside`、続けて `loaded N result(s), set aside M (K by the choice)` と、知らせの段の `notice: …` の行。ライブラリを渡さない時は `SAFE LAUNCH: not used (no library folder in this launch)`。確認用の起動は、前の起動が終わりまで行かなかった時の窓で待たず、`KIKIMIMI_SAFE_LAUNCH_CHOICE` (`load`・`skip`・`set-aside`。無ければ `load`) で選んだ事にする。わざと落ちる口: `KIKIMIMI_SELFTEST_CRASH_ON_READ=<結果の ID>`・`KIKIMIMI_SELFTEST_CRASH_AFTER_LOAD=1` (どれも、確認用の起動の時だけ効く)。3 つの場面は `tools/monkey/run_safe_launch.sh "$TMPDIR/kikimimi-monkey"` で走らせる (使い方は `tools/monkey/README.md` の「安全な起動を確かめる」)。
 
 ## 6. 手元では見ない事 (CI だけが見る)
 

@@ -14,6 +14,12 @@ import SwiftUI
 enum KikimimiMain {
     static func main() {
         let args = CommandLine.arguments
+        // 知らない確認の名前 (書き間違い) は、窓を出す前に断る (どの確認も始まらず、アプリが残り続けるので)
+        if let unknown = LaunchMode.unknownSelfTests(in: args).first {
+            let known = LaunchMode.selfTestArguments.joined(separator: ", ")
+            FileHandle.standardError.write(Data("unknown self-test \"\(unknown)\"; known self-tests: \(known)\n".utf8))
+            exit(2)
+        }
         if let i = args.firstIndex(of: "--selftest-llm") {
             let path = i + 1 < args.count ? args[i + 1] : ""
             // --translate-to <コード>: 翻訳の例を、その言語へ訳す (無ければ、これまでどおり日本語へ)
@@ -64,6 +70,10 @@ enum KikimimiMain {
         if args.contains("--selftest-ui-load") {
             UILoadSelfTest.arm(arguments: args)
         }
+        // 画面をでたらめな順に触る確認 (一時のライブラリが無ければ、窓を出す前に断って終わる)
+        if args.contains("--selftest-monkey") {
+            MonkeyRun.arm(arguments: args)
+        }
         LaunchLog.note("launch: \(LaunchLog.versionLine); \(LaunchLog.environmentLine); other instances: \(LaunchLog.otherInstances())")
         // 前回のウインドウの状態を復元しない。強制終了の後 (make run は前のアプリを終了させてから起動する) の起動では、
         // macOS が復元しようとして、ウインドウが 1 つも無いまま動いていることがあった (CI で、3 回目の起動で再現)。
@@ -111,6 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var isBusy: @MainActor () -> Bool = { false }
     /// 待っている保存を書き終える (終了の前に)
     var flushLibrary: @MainActor () -> Void = {}
+    /// ふつうに終了する時に、起動の印を消す (AppModel+SafeLaunch。前の起動が終わりまで行かなかった時の窓が出たままなら消さない)
+    var endLaunchGuard: @MainActor () -> Void = {}
     /// メインのウインドウを新しく開く (SwiftUI の openWindow)
     var openMainWindow: (@MainActor () -> Void)?
     /// チャットの窓を開く (SwiftUI の openWindow。確認用の起動が使う)
@@ -164,6 +176,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 確かめているあいだに監査・翻訳が進んで変わった分も、書き終えてから終わる
         flushLibrary()
         return .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        endLaunchGuard()
     }
 
     /// 開き直している (終了の前の確認を出さない)
@@ -286,6 +302,7 @@ private struct AppLifecycleHook: View {
                 let openWindow = openWindow
                 delegate.isBusy = { model.isBusy }
                 delegate.flushLibrary = { model.flushLibrary() }
+                delegate.endLaunchGuard = { model.launchGuardOnQuit() }
                 delegate.openMainWindow = { openWindow(id: MainWindow.id) }
                 delegate.openChatWindow = { openWindow(id: ChatWindow.id) }
                 delegate.model = model

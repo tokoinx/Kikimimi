@@ -87,6 +87,12 @@ struct TranslationEditSheet: View {
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
                     .accessibilityLabel(Text(L("Your translation")))
+                    // 区間の訳の上限 (`SegmentTextLimit`) を超えて長くなる入力は受けない (設定の語彙のヒントの欄と同じ決まり)。
+                    // 上限に届かない間の入力は、そのまま返るので入れ直さない (入れ直すと日本語の変換が切れる)
+                    .onChange(of: draft) { old, new in
+                        let kept = SegmentTextLimit.fieldValue(new: new, old: old)
+                        if kept != new { draft = kept }
+                    }
             }
             section(L("Always translate a word as (optional)")) {
                 HStack {

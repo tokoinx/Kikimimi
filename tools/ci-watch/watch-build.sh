@@ -14,7 +14,8 @@
 #     2026-11-26 の 12:35〜15:45 (UTC) に 3 回起きた。その間、始まるまで 5〜10 分待った列も在った (ふだんは 3 秒ほど)。
 # 失敗 (failure) の列が在る時は、走らせ直しを勧めない (コードの失敗かもしれないので、ログを読む)。
 #
-# 出す物: 列の結果と時刻、終わりの結果、試験の件数の行、アプリの確認の OK・FAILED・SLOW の行。
+# 出す物: 列の結果と時刻、終わりの結果、試験の件数の行、アプリの確認の OK・FAILED・SLOW の行、
+# 道具 (tools/monkey) の MONKEY OK・FAILED・0 で終わらなかった場面と種・REAL SETTINGS DIFF の行。
 # gh (GitHub CLI) が要る。
 
 RUN="$1"
@@ -53,7 +54,9 @@ if [ "$CONCLUSION" != "success" ]; then
   fi
 fi
 
-# 試験の件数 (全体の行だけ。100 件より少ない組の行は出さない) と、アプリの確認の行
+# 試験の件数 (全体の行だけ。100 件より少ない組の行は出さない) と、アプリの確認の行。
+# 道具 (tools/monkey) の段からは、MONKEY OK・FAILED の行、終了コードが 0 でない場面・種の行 (「名前: exit N |」)、
+# 安全な起動の場面の行 (run_safe_launch.sh の「A: ok |」「B: FAILED (…) |」)、本物の設定の違いの行 (REAL SETTINGS DIFF) を拾う
 gh run view "$RUN" --repo "$REPO" --log \
-  | grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI LOAD: SLOW|UI LOAD FAILED|UI LOAD RETRY: the|narrow window|screenshot failed" \
+  | grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI LOAD: SLOW|UI LOAD FAILED|UI LOAD RETRY: the|narrow window|screenshot failed|MONKEY (OK|FAILED)|: exit [1-9][0-9]* \|| [ABC]: (ok|FAILED|SKIPPED)|REAL SETTINGS DIFF" \
   | grep -a -v -E 'echo|ui-load-3000-run1\.log' | cut -f1,3-| sed -E 's/[0-9T:.-]+Z //' | cut -c1-200 | sort | uniq -c

@@ -32,24 +32,48 @@ extension AppModel {
     /// 訳す先を変えて訳し直す前に、自動で残す版の名前 (保存される名前なので、作った時の画面の言語のまま残る)
     static var beforeRetranslateLabel: String { L("Before changing the translation language") }
 
-    /// 起動したとき: 保存した結果を裏で読み、一覧の後ろに足す (選びはしない)
-    func loadLibrary() {
+    /// 起動したとき: 保存した結果を裏で読み、一覧の後ろに足す (選びはしない)。
+    /// launchGuard を渡すと (起動の時の読み込み。AppModel+SafeLaunch)、読み始めに印を書き、結果 1 つを読む直前に、その ID を印に書く。
+    /// setAsideID を渡すと、読む前に、その結果の document.json を、読めないファイルと同じ名前の付け方でとっておく
+    /// (とっておいた事は、知らせの別の段で言い、そのファイルを「Finder で表示」の並びに入れる)
+    func loadLibrary(launchGuard: LaunchGuard? = nil, setAsideID: UUID? = nil) {
         guard let writer = library else { return }
-        let deliver: @MainActor @Sendable ([RestoredDocument], [URL]) -> Void = { [weak self] documents, aside in
-            self?.restore(documents, setAside: aside)
+        let deliver: @MainActor @Sendable ([RestoredDocument], [URL], [URL], [URL]) -> Void = { [weak self] documents, aside, newer, chosen in
+            self?.restore(documents, setAside: aside, newer: newer, chosenAside: chosen)
+            if launchGuard != nil {
+                self?.launchLoadDelivered(loaded: documents.count, setAside: aside.count + chosen.count, byChoice: chosen.count,
+                                          unreadable: aside.count, newer: newer.count)
+            }
         }
+        let crashOnRead = launchGuard == nil ? nil : SafeLaunchSelfTestHooks().crashOnRead
         writer.async { store in
-            let loaded = store.loadAll()
+            launchGuard?.begin()
+            var chosen: [URL] = []
+            if let setAsideID, let aside = store.setAside(id: setAsideID) { chosen.append(aside) }
+            let loaded = store.loadAll(willRead: launchGuard.map { mark in
+                { id in
+                    mark.reading(id)
+                    // 確認用の起動の時だけ: わざと、この結果を読む直前に落ちる (安全な起動の確かめ)
+                    if id == crashOnRead { fatalError("self-test: crash on reading \(id.uuidString)") }
+                }
+            })
+            // 読み終えた。一覧に入れ終えるまでは、どの結果が原因かは分からない
+            launchGuard?.reading(nil)
             let restored = loaded.documents.map { document in
                 RestoredDocument(document: document,
                                  audioExists: document.sourcePath.map { FileManager.default.fileExists(atPath: $0) } ?? false)
             }
             let aside = loaded.setAside
-            Task { @MainActor in deliver(restored, aside) }
+            let newer = loaded.newer
+            let chosenAside = chosen
+            Task { @MainActor in deliver(restored, aside, newer, chosenAside) }
         }
     }
 
-    private func restore(_ documents: [RestoredDocument], setAside: [URL]) {
+    /// 読んだ結果を一覧に入れる。読めずにとっておいたファイル (setAside) と、新しい版のアプリが書いたので
+    /// 触れずにおいたファイル (newer) が在れば、知らせの窓に段を分けて書き、そのファイルを「Finder で見せる」の並びに入れる。
+    /// 安全な起動で利用者がとっておいた結果 (chosenAside) は、読めなかった件数に数えず、別の段で言う
+    private func restore(_ documents: [RestoredDocument], setAside: [URL], newer: [URL], chosenAside: [URL] = []) {
         for item in documents {
             let document = item.document
             guard !jobs.contains(where: { $0.id == document.id }) else { continue }
@@ -74,12 +98,23 @@ extension AppModel {
             job.documentOnDisk = true
             adopt(job, at: jobs.count)
         }
+        if !chosenAside.isEmpty {
+            appendNotice(L("The result that was being read when Kikimimi stopped was set aside. Its file is kept in its folder as “document.unreadable-…”."),
+                         files: chosenAside)
+        }
         if !setAside.isEmpty {
             let text = LPlural(setAside.count,
                                one: "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.",
                                other: "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.")
-            errorMessage = errorMessage.map { $0 + "\n\n" + text } ?? text
+            appendNotice(text, files: setAside)
         }
+        if !newer.isEmpty {
+            let text = LPlural(newer.count,
+                               one: "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.",
+                               other: "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.")
+            appendNotice(text, files: newer)
+        }
+        libraryLoadFinished = true
     }
 
     /// ジョブを一覧に入れる (保存の受け口を付ける)。一覧にジョブを足すときは、いつもこれを使う

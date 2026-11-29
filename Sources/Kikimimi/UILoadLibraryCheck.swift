@@ -236,12 +236,76 @@ extension LoadRun {
         step("delete a small job through the model", existed && !remains && !listed,
              "folder before \(existed), after \(remains), still listed \(listed)")
 
+        // 6. 読めないファイルと、新しい版のアプリが書いたファイルを置いた一時のライブラリを、ふだんの読み込みの道で読み、
+        // 知らせの「Finder で見せる」の並びと、ファイルに触れない事を見る
+        await noticeFilesSteps(root: root, step: step)
+
         let realLedgerAfter = Self.fileStamp(realLedger)
         step("the self-test does not use the real learned corrections",
              model.ledgerFileURL == nil && realLedgerAfter == realLedgerBefore,
              "ledger file \(model.ledgerFileURL?.path ?? "none") (expected none), real file \(realLedgerBefore) → \(realLedgerAfter)")
         lines.append(failure.map { "LIBRARY CHECK FAILED: \($0)" } ?? "LIBRARY CHECK OK")
         return (lines, failure != nil)
+    }
+
+    /// 保存の確認の段 6: 読めない document.json と、書き方の番号が新しい document.json を置いた一時のライブラリを、
+    /// ふだんの読み込みの道 (`loadLibrary`) で読む。知らせが出て、「Finder で見せる」の並びに、とっておいたファイルと
+    /// 触れずにおいたファイルが入り、新しい版のファイルのバイトが変わらず、「Finder で見せる」を呼ぶと、
+    /// 見せようとしたファイル (確認用の起動では Finder を開かずに覚えるだけ) がその並びで、知らせが消える事を見る。
+    /// 終わりに、保存先を元のライブラリに戻し、一時のライブラリを消す
+    private func noticeFilesSteps(root: URL, step: (String, Bool, String) -> Void) async {
+        let fm = FileManager.default
+        let odd = root.deletingLastPathComponent()
+            .appendingPathComponent("kikimimi-ui-load-odd-library-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: odd) }
+        let oddStore = LibraryStore(root: odd)
+        let unreadableID = UUID()
+        let newerID = UUID()
+        let newerData = Data("{ \"formatVersion\" : 999, \"id\" : \"\(newerID.uuidString)\", \"transcript\" : \"a new shape\" }".utf8)
+        do {
+            try fm.createDirectory(at: oddStore.folder(for: unreadableID), withIntermediateDirectories: true)
+            try Data("{ not json".utf8).write(to: oddStore.documentURL(for: unreadableID))
+            try fm.createDirectory(at: oddStore.folder(for: newerID), withIntermediateDirectories: true)
+            try newerData.write(to: oddStore.documentURL(for: newerID))
+        } catch {
+            step("write odd saved files", false, error.localizedDescription)
+            return
+        }
+        let noticeBefore = model.errorMessage
+        let jobsBefore = model.jobs.count
+        model.errorMessage = nil
+        model.useLibrary(at: odd)
+        model.loadLibrary()
+        let end = Date().addingTimeInterval(10)
+        while model.noticeFiles.count < 2, Date() < end {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let files = model.noticeFiles.map(\.standardizedFileURL)
+        let aside = (try? fm.contentsOfDirectory(at: oddStore.folder(for: unreadableID), includingPropertiesForKeys: nil))?
+            .first { $0.lastPathComponent.hasPrefix("document.unreadable-") }?.standardizedFileURL
+        let newerURL = oddStore.documentURL(for: newerID).standardizedFileURL
+        let expected = [aside, newerURL].compactMap { $0 }
+        let sections = model.errorMessage?.components(separatedBy: "\n\n").count ?? 0
+        step("odd saved files: a notice with the set-aside file and the newer file",
+             aside != nil && files == expected && sections == 2 && model.jobs.count == jobsBefore,
+             "files \(files.map(\.lastPathComponent)), expected \(expected.map(\.lastPathComponent)), "
+                + "notice sections \(sections) (expected 2), jobs \(jobsBefore) → \(model.jobs.count)")
+        let after = try? Data(contentsOf: newerURL)
+        let folderNames = (try? fm.contentsOfDirectory(atPath: oddStore.folder(for: newerID).path)) ?? []
+        step("odd saved files: the newer file is left as it is",
+             after == newerData && folderNames == [LibraryStore.documentFileName],
+             "bytes the same \(after == newerData), files in its folder \(folderNames)")
+        model.revealNoticeFiles()
+        let revealed = model.selfTestRevealedFiles?.map(\.standardizedFileURL)
+        step("odd saved files: Show in Finder names those files and closes the notice",
+             revealed == expected && model.errorMessage == nil && model.noticeFiles.isEmpty,
+             "revealed \(revealed?.map(\.lastPathComponent) ?? []), notice \(model.errorMessage == nil ? "closed" : "still shown"), "
+                + "files left \(model.noticeFiles.count)")
+        // 元に戻す (保存先は元のライブラリ。前に出ていた知らせが在れば、文だけ戻す)
+        model.useLibrary(at: root)
+        if let noticeBefore { model.errorMessage = noticeBefore }
+        // 知らせの窓が閉じ終わるまで待つ (このあとの絵に写らないように)
+        try? await Task.sleep(nanoseconds: 500_000_000)
     }
 
     /// 保存の確認の段 3c: 訳の在る 1 行 (監査の直し・訳の覚え・ほかの区間との訳のまとまりが無い行) を直し、

@@ -53,23 +53,41 @@ public struct LibraryStore: Sendable {
 
     // MARK: 読む
 
-    /// 全部の結果を読む (作った日時の新しい順)。document.json が読めないフォルダは、そのファイルを
+    /// 全部の結果を読む (作った日時の新しい順)。document.json が読めない (区間の文か訳が上限を超える時も) フォルダは、そのファイルを
     /// `document.unreadable-<日時>.json` に名前を変えてとっておき、setAside に入れて飛ばす。
-    /// document.json の無いフォルダは見ない。版のファイルが無い版は、一覧から外す
-    public func loadAll(date: Date = Date()) -> (documents: [SavedDocument], setAside: [URL]) {
+    /// 新しい版のアプリが書いたファイル (書き方の番号が `SavedDocument.currentFormatVersion` より大きい) は、
+    /// 一覧に入れず、ファイルにも触れずに (名前も変えない・書かない)、newer に入れて飛ばす
+    /// (読んで保存し直すと、この版が知らない項目を消してしまうため)。
+    /// document.json の無いフォルダは見ない。版のファイルが無い版は、一覧から外す。
+    /// willRead は、結果 1 つの document.json を読む直前に、その ID で呼ぶ (起動の印に書くため。nil なら今までと同じ)
+    public func loadAll(date: Date = Date(),
+                        willRead: ((UUID) -> Void)? = nil) -> (documents: [SavedDocument], setAside: [URL], newer: [URL]) {
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return ([], []) }
+        guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return ([], [], []) }
         var documents: [SavedDocument] = []
         var setAside: [URL] = []
+        var newer: [URL] = []
         for name in names.sorted() {
             // ID の名前でないフォルダは、この保存先のものではない
             guard let folderID = UUID(uuidString: name) else { continue }
             let url = documentURL(for: folderID)
             guard fm.fileExists(atPath: url.path) else { continue }
-            if let data = try? Data(contentsOf: url),
-               var document = try? Self.decoder().decode(SavedDocument.self, from: data) {
+            willRead?(folderID)
+            let data = try? Data(contentsOf: url)
+            if let data, Self.isNewerFormat(data) {
+                newer.append(url)
+                continue
+            }
+            // 区間の文・訳が上限 (`SegmentTextLimit`) を超える結果も、読めないファイルと同じに扱う
+            // (選ぶと、文字を並べる所でメインスレッドが長く止まるため)
+            if let data,
+               var document = try? JSONInput.decode(SavedDocument.self, from: data, with: Self.decoder()),
+               !SegmentTextLimit.refuses(document.transcript) {
                 // フォルダの名前のほうを正とする (フォルダごと写したときも、同じ所に保存し直せるように)
                 document.id = folderID
+                // 保存ファイルの時刻は、ここで 1 度だけ使える範囲に直す (ファイルは書き換えない)。
+                // 同じ ID の区間も、ここで 1 度だけ別の ID にする (行を直す画面などが、ID が 1 つずつ違う事を前に置いている)
+                document.transcript = document.transcript.timesClamped().idsMadeUnique()
                 document.notes = readNotes(id: folderID)
                 document.versions = document.versions.filter {
                     fm.fileExists(atPath: versionURL(documentID: folderID, versionID: $0.id).path)
@@ -80,15 +98,19 @@ public struct LibraryStore: Sendable {
             }
         }
         documents.sort { $0.createdAt > $1.createdAt }
-        return (documents, setAside)
+        return (documents, setAside, newer)
     }
 
-    /// 結果 1 件を読む (無い・読めなければ nil。読めないファイルの名前は変えない)
+    /// 結果 1 件を読む (無い・読めない・区間の文か訳が上限を超える・新しい版のアプリが書いた時は nil。
+    /// 読めないファイルの名前は変えない)
     public func load(id: UUID) -> SavedDocument? {
         let fm = FileManager.default
         guard let data = try? Data(contentsOf: documentURL(for: id)),
-              var document = try? Self.decoder().decode(SavedDocument.self, from: data) else { return nil }
+              !Self.isNewerFormat(data),
+              var document = try? JSONInput.decode(SavedDocument.self, from: data, with: Self.decoder()),
+              !SegmentTextLimit.refuses(document.transcript) else { return nil }
         document.id = id
+        document.transcript = document.transcript.timesClamped().idsMadeUnique()
         document.notes = readNotes(id: id)
         document.versions = document.versions.filter {
             fm.fileExists(atPath: versionURL(documentID: id, versionID: $0.id).path)
@@ -96,9 +118,31 @@ public struct LibraryStore: Sendable {
         return document
     }
 
+    /// 書き方の番号だけを読む型 (ほかの項目が、今の形で読めなくてもよいように)
+    private struct FormatProbe: Decodable {
+        let formatVersion: Int?
+    }
+
+    /// 新しい版のアプリが書いたファイルか (書き方の番号が、今の番号より大きい)。
+    /// JSON として読めない・番号が数でない時は false (ふつうの読む道が、読めないファイルとして扱う)
+    static func isNewerFormat(_ data: Data) -> Bool {
+        guard let probe = try? JSONInput.decode(FormatProbe.self, from: data, with: decoder()),
+              let version = probe.formatVersion else { return false }
+        return version > SavedDocument.currentFormatVersion
+    }
+
     private func readNotes(id: UUID) -> String {
         guard let data = try? Data(contentsOf: notesURL(for: id)) else { return "" }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// 結果 1 件の document.json を、読めないファイルと同じ名前の付け方 (`document.unreadable-<日時>.json`) でとっておく
+    /// (安全な起動で、利用者が「その結果をとっておいて、読み込む」を選んだ時)。とっておいたファイルを返す。
+    /// document.json が無い・名前を変えられない時は nil (何も変えない)
+    public func setAside(id: UUID, date: Date = Date()) -> URL? {
+        let url = documentURL(for: id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return setAsideUnreadable(url, date: date)
     }
 
     private func setAsideUnreadable(_ url: URL, date: Date) -> URL? {
@@ -174,10 +218,14 @@ public struct LibraryStore: Sendable {
         return updated
     }
 
-    /// 版 1 つの中身を読む
+    /// 版 1 つの中身を読む (区間の文か訳が上限を超える版は、読めない JSON と同じ種類の誤りを投げる)
     public func loadVersion(documentID: UUID, versionID: UUID) throws -> DocumentVersion {
         let data = try Data(contentsOf: versionURL(documentID: documentID, versionID: versionID))
-        return try Self.decoder().decode(DocumentVersion.self, from: data)
+        var version = try JSONInput.decode(DocumentVersion.self, from: data, with: Self.decoder())
+        if SegmentTextLimit.refuses(version.transcript) { throw SegmentTextLimit.refusal() }
+        // 同じ ID の区間も、ここで 1 度だけ別の ID にする (区間の ID は 1 つずつ違う事を、画面が前に置いている)
+        version.transcript = version.transcript.timesClamped().idsMadeUnique()
+        return version
     }
 
     /// 版を 1 つ消す (ファイルと一覧から)。ファイルがもう無くても、一覧からは外す

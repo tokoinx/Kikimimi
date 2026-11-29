@@ -19,6 +19,23 @@ public enum LaunchMode: Equatable, Sendable {
         "--version"
     ]
 
+    /// 知っている確認の名前 (起動の入り口と、各確認が見ている物と同じ。LaunchModeTests がソースを読んで、ずれていないかを見る)
+    public static let selfTestArguments: [String] = [
+        "--selftest-chat",
+        "--selftest-launch",
+        "--selftest-llm",
+        "--selftest-llm-queue",
+        "--selftest-monkey",
+        "--selftest-ui-load",
+        "--selftest-whisper"
+    ]
+
+    /// `--selftest-` で始まるのに、知っている確認の名前に無い引数 (書き間違い)。
+    /// 確認用の起動と見るのに、どの確認も始まらず、窓の在るアプリが残り続けるので、入り口で断る
+    public static func unknownSelfTests(in arguments: [String]) -> [String] {
+        arguments.filter { $0.hasPrefix("--selftest-") && !selfTestArguments.contains($0) }
+    }
+
     /// 引数から決める (確認用を先に見る。KikimimiMain も、確認用の引数を道具の引数より先に見る)
     public init(arguments: [String]) {
         if arguments.contains(where: { $0.hasPrefix("--selftest-") }) {
@@ -39,14 +56,18 @@ public enum LaunchMode: Equatable, Sendable {
     /// 利用者の設定 (UserDefaults) に書いてよい起動か。ふつうの起動の時だけ
     public var writesSettings: Bool { self == .app }
 
-    /// 確認用の起動で開いてよい、ライブラリの場所 (行の画面を、手で触って確かめる時に使う)。
-    /// 起動の確認 (`--selftest-launch`。ほかの確認用の引数が無い時) で、環境変数 `KIKIMIMI_LIBRARY_DIR` が
-    /// 在る時だけ、その場所を返す (一時フォルダに写した結果を開き、そこへ保存する)。
+    /// ライブラリを開いてよい確認の名前 (どれか 1 つだけを付けた時)
+    public static let libraryOpeningSelfTests: Set<String> = ["--selftest-launch", "--selftest-monkey"]
+
+    /// 確認用の起動で開いてよい、ライブラリの場所 (行の画面を、手で触って・でたらめに触って確かめる時に使う)。
+    /// 起動の確認 (`--selftest-launch`) か、画面をでたらめに触る確認 (`--selftest-monkey`) の 1 つだけを付けた時に、
+    /// 環境変数 `KIKIMIMI_LIBRARY_DIR` が在る時だけ、その場所を返す (一時フォルダに写した結果を開き、そこへ保存する)。
     /// 環境変数が無い時と、利用者の本物の置き場 (Application Support の Kikimimi) の中を指している時は nil:
     /// 確認用の起動は、利用者の本物のライブラリを決して開かない
     public static func handCheckLibraryPath(arguments: [String] = CommandLine.arguments,
                                             environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
-        guard arguments.filter({ $0.hasPrefix("--selftest-") }) == ["--selftest-launch"],
+        let selfTests = arguments.filter { $0.hasPrefix("--selftest-") }
+        guard selfTests.count == 1, libraryOpeningSelfTests.contains(selfTests[0]),
               let path = environment["KIKIMIMI_LIBRARY_DIR"], !path.isEmpty else { return nil }
         let real = LibraryStore.defaultRoot(environment: [:]).deletingLastPathComponent().standardizedFileURL.path
         let wanted = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path

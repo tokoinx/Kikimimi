@@ -73,8 +73,24 @@ struct ContentView: View {
             set: { if !$0 { model.errorMessage = nil } }
         )) {
             Button("OK") { model.errorMessage = nil }
+            // 知らせに関わるファイル (読めずにとっておいた保存ファイルなど) が在る時だけ、Finder で見せるボタンを出す
+            if !model.noticeFiles.isEmpty {
+                Button(L("Show in Finder")) { model.revealNoticeFiles() }
+            }
         } message: {
             Text(model.errorMessage ?? "")
+        }
+        // 前の起動が、保存した結果の読み込みの途中で終わった時の窓 (AppModel+SafeLaunch)。選ぶまで閉じない
+        .sheet(isPresented: Binding(
+            get: { model.safeLaunchPrompt != nil },
+            set: { _ in }
+        )) {
+            if let prompt = model.safeLaunchPrompt {
+                SafeLaunchSheet(prompt: prompt)
+                    .environment(model)
+                    // 画面の言語を変えたら作り直す
+                    .id(model.uiLanguage)
+            }
         }
         // 履歴の画面 (操作列の「履歴」、メニューの「版として保存…」「履歴…」)
         .sheet(isPresented: Binding(

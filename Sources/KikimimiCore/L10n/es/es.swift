@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// スペイン語
-    static let es: [String: String] = merged([esPart1, esPart2, esPart3, esPart4, esPart5, esChat])
+    static let es: [String: String] = merged([esPart1, esPart2, esPart3, esPart4, esPart5, esChat, esSafeLaunch])
 
     private static let esPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -104,6 +104,8 @@ extension L10nTables {
         "The recording is too short (under 0.5 seconds).": "La grabación es demasiado corta (menos de 0,5 segundos).",
         "%d saved result could not be read, so it is not in the list. The original file is kept in its folder as “document.unreadable-…”.": "No se pudo leer %d resultado guardado, así que no aparece en la lista. El archivo original se conserva en su carpeta como “document.unreadable-…”.",
         "%d saved results could not be read, so they are not in the list. The original files are kept in their folders as “document.unreadable-…”.": "No se pudieron leer %d resultados guardados, así que no aparecen en la lista. Los archivos originales se conservan en sus carpetas como “document.unreadable-…”.",
+        "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "%d resultado guardado se creó con una versión más reciente de Kikimimi, así que no aparece en la lista. El archivo se deja tal como está.",
+        "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "%d resultados guardados se crearon con una versión más reciente de Kikimimi, así que no aparecen en la lista. Los archivos se dejan tal como están.",
         "Could not save “%1$@” (it stays in the list): %2$@": "No se pudo guardar “%1$@” (sigue en la lista): %2$@",
         "Could not delete “%1$@”: %2$@": "No se pudo eliminar “%1$@”: %2$@",
         "Could not save the version: %@": "No se pudo guardar la versión: %@",

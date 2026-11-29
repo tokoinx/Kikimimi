@@ -173,6 +173,34 @@ extension LoadRun {
         return lines
     }
 
+    /// 28. 前の起動が終わりまで行かなかった時の窓 (読んでいる途中だった結果が分かる形)。見せるだけで、ボタンは押さない。
+    /// 確認用の起動は、この窓で待たない (環境変数の選びで進む) ので、ここで窓の状態を入れて、絵だけを撮る
+    func takeSafeLaunchScreenshot(into directory: URL) async -> [String] {
+        guard let window = MainWindow.all().first(where: { $0.isVisible }) else {
+            return ["UI LOAD: screenshot failed 28-safe-launch-prompt.png: no visible main window"]
+        }
+        Self.live("scene 28: the safe launch prompt")
+        let id = UUID()
+        model.safeLaunchPrompt = SafeLaunchPrompt(UnfinishedLaunch(stage: .reading, resultID: id, appVersion: "self-test",
+                                                                   startedAt: nil)) { $0 == id }
+        await settle()
+        // シートが出きるまで待つ
+        await UILoadSelfTest.sleep(0.6)
+        await settle()
+        var lines: [String] = []
+        if let sheet = window.attachedSheet {
+            lines.append(shot("28-safe-launch-prompt", in: sheet, to: directory))
+        } else {
+            lines.append("UI LOAD: screenshot failed 28-safe-launch-prompt.png: the safe launch prompt is not shown")
+        }
+        model.safeLaunchPrompt = nil
+        await settle()
+        // 閉じきるまで待つ (次のシートを出せるように)
+        await UILoadSelfTest.sleep(0.6)
+        await settle()
+        return lines
+    }
+
     /// メインスレッドが空くのを待ち、0.4 秒おいて (絵が落ち着くまで)、また空くのを待つ
     func settle() async {
         _ = await UILoadSelfTest.untilIdle(since: UILoadSelfTest.now())

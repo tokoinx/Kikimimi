@@ -1,0 +1,164 @@
+# でたらめな入力で試す道具 (モンキーテスト)
+
+人が思いつく例だけでなく、「ふつうは来ない値」を入れて、落ちる所・止まる所・黙って失敗する所を探すための道具と、その使い方です。
+見つけた事は、直すだけで終わらせず、**同じ入力がもう 1 度来ても止まる見張り**にして残します (下の「見つけた後の手順」)。
+
+## 4 つの層
+
+| 層 | 何を試すか | 道具 | 時間 |
+|---|---|---|---|
+| 1. 関数 | 画面に頼らない関数 (`KikimimiCore`) に、端の値・壊れた文・長い文を入れる | `Tests/KikimimiCoreTests/MonkeyTests.swift` | 数秒 |
+| 2. 保存ファイル | 変な保存ファイルを入れた一時のライブラリで、アプリを起こす | `make_hostile_library.py`・`run_scenes.sh` | 5 分 |
+| 3. 命令の引数 | 確認用の起動に、変な引数・変なファイルを渡す | `run_cli_cases.sh` | 1〜10 分 |
+| 4. 開いた後の画面 | 変な保存ファイルの結果を開いて、画面の操作 (行・再生・書き出し・履歴・行を直す・メモ・練習・言語) を、でたらめな順に行う | `run_monkey.sh` (`--selftest-monkey`) | 種ごとに数分 |
+
+層 2〜4 は、アプリを作ってから (`make app`) 走らせます。`swift test` は、層 1 だけを走らせます。
+
+CI (`.github/workflows/build.yml` の段「Monkey tools …」) は、層 1 に加えて、層 2 の一部の場面 (`baseline huge-duration same-id long-line line-at-limit key-control future-format real-audio`) と、層 4 の種 1・2 (150 回) を、参考に走らせます (失敗しても、ビルドは失敗にしない。macOS 15 で落ちる・止まる所を見つけるため)。
+`run_scenes.sh`・`run_monkey.sh` は、どれかの場面・種が 0 で終わらなければ、最後に 1 で終わります。CI の行は `tools/ci-watch/watch-build.sh` が拾います。
+
+## 層 1: 関数に入れる (`MonkeyTests.swift`)
+
+試験は、どれも `monkey("名前", make: 入力を作る, check: 決まりを見る)` の形です。形は 3 つ:
+
+- **落ちない**: どんな入力でも、関数が戻ってくる (例: `testTimeFormatTakesAnySeconds`)
+- **行って戻る**: 書いて読むと、元と同じ (例: `testLibraryDateRoundTrips`)
+- **時間の内に終わる**: 入力が長くても、決めた秒数の内に戻る (例: `testWebPageTextFinishesOnHostilePages`。`finishes(within:)` を使う)
+
+決まり:
+
+- 乱数は、必ず `Monkey` (種を決めた乱数) から取る。`Int.random(in:)` をそのまま使うと、失敗した入力を作り直せない。
+- 端の値は `MonkeyPool` から選ぶ。足りない値は、試験の中に書かずに `MonkeyPool` へ足す (ほかの試験も、その値を使うようになる)。
+- 作る時に直される値 (例: `TranscriptSegment.init` は、終わりを始まりより前にしない) を試す時は、JSON から読んで作る (保存ファイルからは、直しを通らずに入る)。
+
+走らせ方:
+
+```bash
+swift test --filter MonkeyTests
+```
+
+```bash
+KIKIMIMI_MONKEY_ROUNDS=5000 swift test --filter MonkeyTests
+```
+
+失敗の読み方:
+
+- 決まりが破れた時は、失敗の文に、試験の名前・種 (seed)・回の番号・入力が出る。同じ入力は `KIKIMIMI_MONKEY_SEED=<種> swift test --filter MonkeyTests/<試験の名前>` で作り直せる。
+- 落ちた時 (`Fatal error`。試験の実行ごと止まり、ほかの試験の結果も出ない) は、最後に試していた入力が `$TMPDIR/kikimimi-monkey-last.txt` に残る。
+
+### 手探りする時の型 (コミットしない)
+
+どこが遅いか・落ちるかを、まだ知らない時は、一時の試験ファイルで、長さを倍々にして時間を印刷します。4 倍ずつ増えたら、長さの 2 乗です。
+
+```swift
+for n in [2_000, 4_000, 8_000, 16_000, 32_000] {
+    let input = String(repeating: "<", count: n)
+    let start = Date()
+    let ok = finishes(within: 8) { _ = WebPageText.extract(html: input) }
+    print("PROBE n=\(n): \(ok ? "\(Date().timeIntervalSince(start) * 1000) ms" : "TIMEOUT")")
+}
+```
+
+`swift test --filter <一時の試験の名前> | grep -a PROBE` で読みます (出力に `\0` が混ざると、`grep` は `-a` が要ります)。
+
+## 層 2: 変な保存ファイルで起こす
+
+```bash
+tools/monkey/run_scenes.sh "$TMPDIR/kikimimi-monkey"
+```
+
+```bash
+tools/monkey/run_scenes.sh "$TMPDIR/kikimimi-monkey" huge-duration same-id
+```
+
+場面は `make_hostile_library.py` の `scenes` に在ります (とても大きい時刻、終わりが始まりより前、同じ ID の区間、5 万区間、1 MB の 1 行 (区間の文の上限を超えるので、とっておかれる)、上限ちょうど (10,000 字) の 1 行、変な題名、元の音声が `/dev/zero`、本当に鳴る試験の音声と訳の在る行 (層 4 で再生・練習・訳を直すシートを試すため)、新しすぎる版の番号、壊れた版のファイル、読めない JSON、文字として読めないメモ、など)。場面を足す時は、`scenes` に 1 行足し、`run_scenes.sh` の `ALL` に名前を足します。
+
+読み方: `exit 0 | LAUNCH SELFTEST OK` が、ふつう。読めないファイルは `set aside 1` (名前を変えて、とっておかれる)。区間の文か訳が上限 (`SegmentTextLimit.maxLength`、10,000 字) を超えるファイル (`long-line`) も、読めないファイルと同じに `set aside 1` になる。`exit 133` で報告が空なら、アプリが落ちた。`exit 3` は、メインスレッドが止まった。新しい版のアプリが書いたファイル (`future-format`) は、一覧に入れず、名前も変えずに残すので `set aside 0` (ファイルの中身は変わらない)。道具は、どれかの場面が `exit 0` でなければ、最後に 1 で終わる (全部 0 なら 0)。
+
+分かっている限り: 起動は、結果を選ばない。だから、この層が試すのは「読み込み」と「横の一覧」まで。結果を開いた後の画面は、層 4 が試す。
+
+## 層 3: 変な引数で起こす
+
+```bash
+tools/monkey/run_cli_cases.sh "$TMPDIR/kikimimi-monkey" quick
+```
+
+```bash
+tools/monkey/run_cli_cases.sh "$TMPDIR/kikimimi-monkey" load
+```
+
+読み方: `exit N after S s` が、ふつう (引数が足りない時は、使い方を出して exit 2)。`STILL RUNNING after S s (stopped it)` は、終わらなかったので道具が止めた = 見つけた事。
+
+## 層 4: 開いた後の画面を触る
+
+```bash
+tools/monkey/run_monkey.sh "$TMPDIR/kikimimi-monkey"
+```
+
+```bash
+KIKIMIMI_MONKEY_STEPS=1000 tools/monkey/run_monkey.sh "$TMPDIR/kikimimi-monkey" 7 8
+```
+
+`make_hostile_library.py` の全部の場面を 1 つの一時のライブラリに入れ (種ごとに新しく作る)、`--selftest-monkey` で起こします。種を渡さなければ 1〜5。アプリは、窓を出してライブラリを読み終えるのを待ち、`Sources/Kikimimi/MonkeySelfTest.swift` の操作の表 (`MonkeyRun.actions`) から、種で決まる順に 1 つずつ行います (既定 300 回)。操作は、画面のボタンやメニューが呼ぶのと同じ `AppModel` の関数を呼びます。シートは、モデルの状態を入れて、本当に画面に出します。
+
+- 行う前に、何をするかを 1 行で出す: `MONKEY: step 12 (seed 3): select "huge time"`。落ちた時は、足あと (`<作業フォルダ>/monkey/<日時>/seed-N.report`) の最後の行が、落ちた操作。
+- 1 つ行うたびに、画面が描き終わるのを待ち、いつも成り立つ事を見る: 見えている窓が在る・選んでいる結果は一覧に在る・一覧の結果の数が読み込んだ時から変わらない・同じ結果が 2 つ無い・再生の係が開いているのは選んだ結果の音声 (選んでいなければ何も)・再生位置が 0 以上の数・作業中にならない (文字起こし・LLM を始めていない)・シートの相手が一覧に在る・どの結果の時刻も使える範囲の中で、終わりが始まりより前でない・どの結果の区間の文と訳も上限 (10,000 字) の内。
+- 知らせの窓 (`errorMessage`) が出たら、`MONKEY: step N notice: "…"` と書いてから消して進む。
+- 同じ種・同じライブラリなら、同じ順で同じ操作になる (結果は題名の順から選ぶ)。ただし、裏で終わる仕事 (版の保存・音声の長さの読み込み) の速さで、行える操作が変わり、途中から違う順になる事は在る。
+- 行わない操作: 結果を消す (macOS のゴミ箱に入る)、文字起こし・監査・翻訳・チャット (LLM を呼ばない)、ネットワーク、ファイルを選ぶ画面、利用者の答えを待つ窓。
+
+読み方: `seed N: exit 0 | MONKEY OK (seed N, steps 300, <操作ごとの回数>)` が、ふつう。`exit 3 | MONKEY FAILED: stuck at step N: …` は、メインスレッドが 20 秒止まった (か、1 つの操作が 60 秒終わらない)。`exit 10 | MONKEY FAILED: <訳> at step N: …` は、いつも成り立つ事が破れた。`exit 133` などで最後の行が `MONKEY: step …` なら、その操作で落ちた (`~/Library/Logs/DiagnosticReports/` を見る)。`exit 2` は、一時のライブラリが無い・本物の置き場を指す・引数が数でない (始めない)。道具は、どれかの種が `exit 0` でなければ、最後に 1 で終わる (全部 0 なら 0)。
+
+止まると分かっている場面を外して先を試す時は、`KIKIMIMI_MONKEY_SKIP="many odd-notes"` のように、外す場面の名前を空白で区切って渡します (出力の頭に `SCENES LEFT OUT: …` が出る。外した事は、必ず報告に書く)。
+
+操作を足す時は、`MonkeyRun.actions` に 1 つ足します (「何をするかを決める」`prepare` では状態を変えず、乱数はそこでだけ使う。足あとに書く文と、行う中身を返す)。変な値は `KikimimiCore` の `HostileValues` から取ります (試験の `MonkeyPool` と同じ値)。
+
+## 安全な起動を確かめる (`run_safe_launch.sh`)
+
+保存ファイル 1 つが原因で、起動のたびにアプリが落ちる形が、また起きても、利用者がアプリを開けて、原因の結果を取りのけられる事を確かめます。
+アプリは、保存した結果を読む間、保存先のフォルダに印 (`launch-state.json`。段階 `reading` と、いま読んでいる結果の ID、一覧に入れた後は `showing`) を書き、一覧に入れて 3 秒後と、ふつうの終了の時に消します。次の起動で印が残っていれば、読み込む前に窓を出します (`Sources/Kikimimi/AppModel+SafeLaunch.swift`)。確認用の起動は、窓で待たずに、環境変数 `KIKIMIMI_SAFE_LAUNCH_CHOICE` (`load`・`skip`・`set-aside`) で選んだ事にして進みます。わざと落ちる口が 2 つ在ります (確認用の起動の時だけ効く): `KIKIMIMI_SELFTEST_CRASH_ON_READ=<結果の ID>` (その結果を読む直前)、`KIKIMIMI_SELFTEST_CRASH_AFTER_LOAD=1` (一覧に入れた直後)。
+
+```bash
+tools/monkey/run_safe_launch.sh "$TMPDIR/kikimimi-monkey"
+```
+
+場面は 3 つで、どれも、ふつうの結果 3 件の、新しい一時のライブラリで、`--selftest-launch 8` を続けて起こします。
+
+- A: 1 回目 = 2 件目 (フォルダの名前の順) を読む直前に落ちる → 印が残り、ID がその結果。2 回目 = `set-aside` → その 1 件だけ `document.unreadable-…` になり、2 件を読む。3 回目 = 何も付けない → `SAFE LAUNCH: no leftover state`。
+- B: 1 回目 = 一覧に入れた直後に落ちる → 印が残る (段階 `showing`)。2 回目 = `skip` → 0 件を読み、どのファイルも名前が変わらない。3 回目 = 何も付けない → 3 件を読む。
+- C: 1 回目は A と同じ。2 回目 = `load` → 3 件を読み、何もとっておかない。
+
+読み方: 場面ごとに `A: ok | run 1 exit 133, mark reading 1234ABCD | run 2 exit 0, loaded 2, set aside 1, mark none | …` の 1 行。思ったとおりでない時は `A: FAILED (<訳>) | …` で、道具は最後に 1 で終わる。回ごとの報告とログは `<作業フォルダ>/safe-launch/<日時>/` に在る (`A-2.report` など)。報告の `SAFE LAUNCH:` の行は、印が残っていたか (`no leftover state`・`the last launch did not finish (stage …, result …); choice …`) と、`loaded N result(s), set aside M (K by the choice)`、知らせの段の `notice: set aside by the choice yes|no, unreadable N, newer N; files for Show in Finder N` (読み込まずに開いた時は `notice: not loaded this time; …`)。自分でとっておいた 1 件は、読めなかった件数に数えず、知らせの別の段で言う。わざと落とす回 (A・B・C の 1 回目) は、`~/Library/Logs/DiagnosticReports/` に記録が 1 つずつ残り、窓の分け方の鍵が前と違う値で残る事が在ります (下の「後片付け」)。
+
+## 守る事 (層 2〜4)
+
+- アプリは、`--selftest-` で始まる引数 (か、窓を出さない道具の引数) と、一時のライブラリでだけ起こす。ふつうの起動はしない。利用者の本物のライブラリ・設定・モデルのフォルダに書かない。
+- 動いているアプリが在る時は、道具はその場面を飛ばす (アプリを止めない)。
+- 道具は、前と後で `defaults read local.kikimimi.app` を比べ、`REAL SETTINGS DIFF: N lines` を出す。0 でない時は、下の後片付けをする。
+
+### 後片付け
+
+アプリが落ちた回・道具が止めた回は、アプリ自身の「戻す」処理まで行かないので、macOS が書いた窓の分け方の鍵 (`NSSplitView Subview Frames main-AppWindow-1, SidebarNavigationSplitView`) が、前と違う値で残る事があります。
+`diff <作業フォルダ>/defaults-before.txt <作業フォルダ>/defaults-after.txt` で違いを見て、**その鍵だけ**を、前の値に書き戻します (ほかの鍵が違っていたら、書き戻さずに報告する)。
+
+```bash
+defaults write local.kikimimi.app "NSSplitView Subview Frames main-AppWindow-1, SidebarNavigationSplitView" -array "<前の 1 行目>" "<前の 2 行目>"
+```
+
+落ちた回は、`~/Library/Logs/DiagnosticReports/` に `Kikimimi-<日時>.ips` が 1 つ残ります (落ちた場所が読める。消さなくてよい)。
+
+## 見つけた後の手順 (直して、見張りにする)
+
+1. **小さくする**: 落ちる・止まる入力を、いちばん小さい形にする (どの値が効いているか。長さは、どこから遅いか)。
+2. **層 1 の試験にする**: その入力を `MonkeyPool` に足すか、`MonkeyTests` に試験を 1 つ足す。**直す前に、その試験が落ちる事を見る** (落ちない試験は、見張りにならない)。
+3. **入口で直す**: 外から来る値 (保存ファイル・Web ページ・LLM の答え・引数) は、入ってくる所で 1 度だけ直す・断る。使う所ごとに守りを足さない (足し忘れる)。加えて、落ちた関数そのものも、変な値で落ちないようにする (二重の守り)。
+4. **層 2・層 3 でも見る**: アプリで起きた事なら、その場面をもう 1 度走らせ、ふつうの結果になった事を見る。
+5. **記録**: 何を入れて、何が起きて、どう直したかを `docs/HANDOFF-ARCHIVE.md` に書く。試して何も起きなかった物も、1 行で残す (次の人が、同じ所を試さずに済む)。
+
+### 例 (2026-11-28)
+
+- 入力: 保存ファイルの `"duration": 1e300`。起きた事: 横の一覧が長さを `mm:ss` にする所 (`TimeFormat.short` の `Int(…)`) で落ち、アプリが起動のたびに落ちる。
+- 小さくする: `TimeFormat.short(1e300)` の 1 行で落ちる。`9.3e15` 秒から上が落ちる (ミリ秒にして `Int` に入らない)。
+- 試験: `MonkeyPool.doubles` に端の値を置き、`testTimeFormatTakesAnySeconds` と `testExportTakesHostileSegments` が、直す前に `Fatal error` で止まる事を見た。
+- 直し: 読み込んだ結果の時刻と長さを、入口で 1 度だけ、使える範囲に直す。`TimeFormat` も、範囲の外の値を端の値にしてから整数にする。
+- アプリで見る: `tools/monkey/run_scenes.sh <作業フォルダ> huge-duration` が `exit 0 | LAUNCH SELFTEST OK` になる。
