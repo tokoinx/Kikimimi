@@ -98,7 +98,8 @@ enum UILoadSelfTest {
         // 終わりの参考の段 (UILoadAppendDetail.swift。追いかけたまま・追いかけずに、300 行を 3 回ずつ足す) のぶんも足す
         // メモと書き取りの欄を 20 回ずつ書き換える段 (typingRound。数秒) のぶんも足す (typing。式が長いと型を決められないので分ける)
         // LLM が途中で失敗した時の段 (監査を 3 回・翻訳を 2 回、LLM の代わりで。数秒) のぶんも足す (llmFailure)
-        let typing = 10.0
+        // 保存の確認の、行を直す画面・訳を直す画面の欄に文を入れる段 (シートを 3 回開く。数秒) のぶんも足す (fieldInput)
+        let typing = 10.0 + 15.0
         let llmFailure = 10.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)

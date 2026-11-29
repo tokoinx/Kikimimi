@@ -122,13 +122,29 @@ KIKIMIMI_MONKEY_STEPS=1000 tools/monkey/run_monkey.sh "$TMPDIR/kikimimi-monkey" 
 tools/monkey/run_safe_launch.sh "$TMPDIR/kikimimi-monkey"
 ```
 
-場面は 3 つで、どれも、ふつうの結果 3 件の、新しい一時のライブラリで、`--selftest-launch 8` を続けて起こします。
+場面 A〜C は、どれも、ふつうの結果 3 件の、新しい一時のライブラリで、`--selftest-launch 8` を続けて起こします。
 
 - A: 1 回目 = 2 件目 (フォルダの名前の順) を読む直前に落ちる → 印が残り、ID がその結果。2 回目 = `set-aside` → その 1 件だけ `document.unreadable-…` になり、2 件を読む。3 回目 = 何も付けない → `SAFE LAUNCH: no leftover state`。
 - B: 1 回目 = 一覧に入れた直後に落ちる → 印が残る (段階 `showing`)。2 回目 = `skip` → 0 件を読み、どのファイルも名前が変わらない。3 回目 = 何も付けない → 3 件を読む。
 - C: 1 回目は A と同じ。2 回目 = `load` → 3 件を読み、何もとっておかない。
 
-読み方: 場面ごとに `A: ok | run 1 exit 133, mark reading 1234ABCD | run 2 exit 0, loaded 2, set aside 1, mark none | …` の 1 行。思ったとおりでない時は `A: FAILED (<訳>) | …` で、道具は最後に 1 で終わる。回ごとの報告とログは `<作業フォルダ>/safe-launch/<日時>/` に在る (`A-2.report` など)。報告の `SAFE LAUNCH:` の行は、印が残っていたか (`no leftover state`・`the last launch did not finish (stage …, result …); choice …`) と、`loaded N result(s), set aside M (K by the choice)`、知らせの段の `notice: set aside by the choice yes|no, unreadable N, newer N; files for Show in Finder N` (読み込まずに開いた時は `notice: not loaded this time; …`)。自分でとっておいた 1 件は、読めなかった件数に数えず、知らせの別の段で言う。わざと落とす回 (A・B・C の 1 回目) は、`~/Library/Logs/DiagnosticReports/` に記録が 1 つずつ残り、窓の分け方の鍵が前と違う値で残る事が在ります (下の「後片付け」)。
+場面 D〜J は、確認用の起動の中で、本物の窓 (安全な起動のシートと、知らせの窓) の本物のボタンを、機械に押させます (`NSButton.performClick`。`Sources/Kikimimi/SelfTestUI.swift`)。`KIKIMIMI_SAFE_LAUNCH_CHOICE` の `press-default` (既定のボタン)・`press-load`・`press-skip`・`press-set-aside` で押し、`wait` で押さずに待ちます。`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1` は、一覧に入れた 1 秒後 (`wait` では窓を出した 1 秒後) に、ふつうの終了 (`NSApp.terminate`) をします。安全な起動のシートのボタン (SwiftUI) は、NSButton の題が空で、題では探せないので、並び (左から右 = `SafeLaunchPrompt.choices` の順) で探し、報告に `buttons found by their order` と書きます。知らせの窓 (NSAlert) のボタンは、題で探します。
+
+- D: 1 回目は A と同じ。2 回目 = `press-default` → 既定のボタンが「その結果をとっておいて、読み込む」で、2 件を読み、1 件をとっておく。
+- E: 1 回目は B と同じ。2 回目 = `press-default` → 既定のボタンが「保存した結果を読み込む」で、3 件を読む。
+- F: 1 回目は A と同じ。2 回目 = `press-skip` → 0 件。ファイルは元のまま。
+- G: 印なし。`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1` → 終わった後、印が無い (`SAFE LAUNCH: quit normally; launch mark left no`)。次の起動は `no leftover state`。
+- H: 1 回目は A と同じ。2 回目 = `wait` と `KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1` → 印が残る。macOS は、シートが出ている間、ふつうの終了を断る (`the normal quit returned without ending the app`) ので、終了の時に呼ぶ印の始末 (`endLaunchGuard`) をじかに呼び、印が残る事を見る (`ran the quit hook (endLaunchGuard) directly; launch mark left yes`)。
+- I: 結果 2 件と、読めないファイル 1 つ (JSON でない `document.json`。名前の順でいちばん後ろ)。1 回目 = 初めの結果を読む直前に落ちる。2 回目 = `press-load` → 知らせの窓が、メインの窓の上に出て (`NOTICE: text kept yes; shown over the main window yes`)、その「Finder で表示」を押すと、見せようとしたファイルが、とっておいた読めないファイルで、知らせが消える (`NOTICE: pressed "…"; revealed 1 file(s) […]; notice closed yes`)。
+- J: I と同じライブラリ。2 回目 = `press-set-aside` → 知らせが 2 つの段で、「Finder で表示」の並びに 2 つのファイルが入る。
+
+- K: 結果 2 件と、読めないファイル 1 つ (名前の順でいちばん前)。1 回目 = その次の結果を読む直前に落ちる (読めないファイルは、落ちる前に `document.unreadable-…` にとっておかれる)。2 回目 = `press-load` → 前の回にとっておいたファイルが、知らせ (`unreadable 1`) と「Finder で表示」に入る。3 回目 = 何も付けない → もう入らない。アプリは、とっておいたファイルを、印 (`launch-state.json` の `setAside`) に書いておき、印が消えるまで引き継ぐ。
+
+環境変数 `KIKIMIMI_MONKEY_UI_LANGUAGE=<コード>` を付けると、アプリの画面の言語を変えて起こします (例: `de`。安全な起動の窓のボタンが、縦に並ぶ言語。報告の `buttons in a column`)。
+
+2 つ目からの引数で、走らせる場面を選べます (例: `tools/monkey/run_safe_launch.sh "$TMPDIR/kikimimi-monkey" D E`)。
+
+読み方: 場面ごとに `A: ok | run 1 exit 133, mark reading 1234ABCD | run 2 exit 0, loaded 2, set aside 1, mark none | …` の 1 行。思ったとおりでない時は `A: FAILED (<訳>) | …` で、道具は最後に 1 で終わる。回ごとの報告とログは `<作業フォルダ>/safe-launch/<日時>/` に在る (`A-2.report` など)。報告の `SAFE LAUNCH:` の行は、印が残っていたか (`no leftover state`・`the last launch did not finish (stage …, result …); choice …`) と、`loaded N result(s), set aside M (K by the choice)`、知らせの段の `notice: set aside by the choice yes|no, unreadable N, newer N; files for Show in Finder N` (読み込まずに開いた時は `notice: not loaded this time; …`)。自分でとっておいた 1 件は、読めなかった件数に数えず、知らせの別の段で言う。わざと落とす回 (A〜F・H〜K の 1 回目) は、`~/Library/Logs/DiagnosticReports/` に記録が 1 つずつ残り、窓の分け方の鍵が前と違う値で残る事が在ります (下の「後片付け」)。
 
 ## 守る事 (層 2〜4)
 

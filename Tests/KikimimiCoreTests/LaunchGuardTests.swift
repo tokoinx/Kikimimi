@@ -99,6 +99,77 @@ final class LaunchGuardTests: XCTestCase {
         XCTAssertEqual(loaded.documents.count, 3)
     }
 
+    // MARK: とっておいたファイルの並び
+
+    /// 足した物は、段階を書き直しても、次の起動 (別の LaunchGuard の begin の後) にも残り、消すと無くなる
+    func testSetAsideListIsKeptUntilCleared() throws {
+        let guardian = mark()
+        let file = root.appendingPathComponent("AAAA/document.unreadable-1.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: file)
+        guardian.begin()
+        guardian.noteSetAside(file)
+        guardian.noteSetAside(file)
+        guardian.reading(UUID())
+        XCTAssertEqual(guardian.setAsideFiles().map(\.standardizedFileURL), [file.standardizedFileURL], "added once")
+        let next = LaunchGuard(root: root, appVersion: "Kikimimi 2.0 (2, test)")
+        next.begin()
+        next.reading(UUID())
+        next.showing()
+        XCTAssertEqual(next.setAsideFiles().map(\.standardizedFileURL), [file.standardizedFileURL], "carried to the next mark")
+        XCTAssertEqual(next.leftover()?.stage, .showing)
+        next.clear()
+        XCTAssertEqual(next.setAsideFiles(), [])
+        // 印が無い時に足しても、印ができ、並びに入る
+        next.noteSetAside(file)
+        XCTAssertEqual(next.setAsideFiles().count, 1)
+    }
+
+    /// 今は無いファイル・保存先の外・変な場所は、返さない
+    func testSetAsideListLeavesOutMissingAndOutsideFiles() throws {
+        let guardian = mark()
+        let kept = root.appendingPathComponent("BBBB/document.unreadable-2.json")
+        try FileManager.default.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: kept)
+        let gone = root.appendingPathComponent("CCCC/document.unreadable-3.json")
+        guardian.noteSetAside(kept)
+        guardian.noteSetAside(gone)
+        guardian.noteSetAside(URL(fileURLWithPath: "/etc/hosts"))
+        XCTAssertEqual(guardian.setAsideFiles().map(\.standardizedFileURL), [kept.standardizedFileURL])
+        // 手で書いた変な並び: 外を指す・「..」・空・フォルダ
+        let state = LaunchGuard.State(startedAt: Date(), appVersion: "v", stage: .reading,
+                                      setAside: ["/etc/hosts", "../x", "", "BBBB", "BBBB/./document.unreadable-2.json",
+                                                 "BBBB/document.unreadable-2.json"])
+        try LibraryStore.encoder().encode(state).write(to: guardian.url)
+        XCTAssertEqual(guardian.setAsideFiles().map(\.standardizedFileURL), [kept.standardizedFileURL])
+    }
+
+    /// 壊れた印・型の違う並びでは、空 (落ちない)。段階は、今までどおり読める物は読める
+    func testBrokenSetAsideListIsEmpty() throws {
+        let guardian = mark()
+        for text in ["{ not json", "{\"setAside\": 3}", "{\"setAside\": [1, 2]}", "[]"] {
+            try Data(text.utf8).write(to: guardian.url)
+            XCTAssertEqual(guardian.setAsideFiles(), [])
+            XCTAssertNotNil(guardian.leftover())
+        }
+    }
+
+    /// loadAll は、読めないファイルをとっておいた直後に、didSetAside を呼ぶ
+    func testLoadAllCallsDidSetAsideRightAfterSettingAside() throws {
+        let store = LibraryStore(root: root)
+        try store.save(document("good"))
+        let bad = UUID()
+        try FileManager.default.createDirectory(at: store.folder(for: bad), withIntermediateDirectories: true)
+        try Data("{ not json".utf8).write(to: store.documentURL(for: bad))
+        var noted: [URL] = []
+        let loaded = store.loadAll(didSetAside: { file in
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the file is already renamed")
+            noted.append(file)
+        })
+        XCTAssertEqual(noted, loaded.setAside)
+        XCTAssertEqual(noted.count, 1)
+    }
+
     // MARK: 窓に出す選び
 
     func testPromptWhenTheResultIsKnown() {
@@ -182,5 +253,26 @@ final class LaunchGuardTests: XCTestCase {
         XCTAssertEqual(SafeLaunchSelfTestHooks(mode: .selfTest, environment: [:]).choice, .load)
         XCTAssertEqual(SafeLaunchSelfTestHooks(mode: .selfTest, environment: ["KIKIMIMI_SAFE_LAUNCH_CHOICE": "nope"]).choice, .load)
         XCTAssertEqual(SafeLaunchSelfTestHooks(mode: .selfTest, environment: ["KIKIMIMI_SAFE_LAUNCH_CHOICE": "skip"]).choice, .skip)
+    }
+
+    /// 窓のボタンを押させる形 (press-…・wait) と、ふつうの終了 (QUIT_AFTER_LOAD) は、確認用の起動の時だけ読む
+    func testSelfTestPressAndQuitAreReadOnlyInSelfTestLaunches() {
+        for press in SafeLaunchPress.allCases {
+            let env = ["KIKIMIMI_SAFE_LAUNCH_CHOICE": press.rawValue, "KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD": "1"]
+            let selfTest = SafeLaunchSelfTestHooks(mode: .selfTest, environment: env)
+            XCTAssertEqual(selfTest.press, press)
+            XCTAssertTrue(selfTest.quitAfterLoad)
+            for mode in [LaunchMode.app, .tool] {
+                let normal = SafeLaunchSelfTestHooks(mode: mode, environment: env)
+                XCTAssertNil(normal.press)
+                XCTAssertFalse(normal.quitAfterLoad)
+            }
+        }
+        XCTAssertNil(SafeLaunchSelfTestHooks(mode: .selfTest, environment: ["KIKIMIMI_SAFE_LAUNCH_CHOICE": "skip"]).press)
+        XCTAssertEqual(SafeLaunchPress.pressDefault.choice, nil)
+        XCTAssertEqual(SafeLaunchPress.wait.choice, nil)
+        XCTAssertEqual(SafeLaunchPress.pressSetAside.choice, .setAside)
+        XCTAssertEqual(SafeLaunchPress.pressSkip.choice, .skip)
+        XCTAssertEqual(SafeLaunchPress.pressLoad.choice, .load)
     }
 }

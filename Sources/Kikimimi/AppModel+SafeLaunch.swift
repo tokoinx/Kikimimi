@@ -26,8 +26,14 @@ extension AppModel {
         }
         LaunchLog.note("safe launch: the last launch did not finish (stage \(unfinished.stage?.rawValue ?? "unknown"),"
                        + " result \(unfinished.resultID?.uuidString ?? "unknown"))")
-        if LaunchMode.current.isSelfTest {
-            let choice = prompt.resolve(SafeLaunchSelfTestHooks().choice)
+        let hooks = SafeLaunchSelfTestHooks()
+        if LaunchMode.current.isSelfTest, let press = hooks.press {
+            // 確認用の起動で、押す形の時: ふつうの起動と同じに本物の窓を出し、機械にボタンを押させる (SelfTestUI.swift)
+            safeLaunchReport = []
+            safeLaunchPrompt = prompt
+            SafeLaunchPressDriver.start(press, prompt: prompt, model: self, quitAfter: hooks.quitAfterLoad)
+        } else if LaunchMode.current.isSelfTest {
+            let choice = prompt.resolve(hooks.choice)
             safeLaunchReport = [prompt.reportLine(choice: choice)]
             apply(choice, for: prompt)
         } else {
@@ -41,6 +47,8 @@ extension AppModel {
         safeLaunchPrompt = nil
         let resolved = prompt.resolve(choice)
         LaunchLog.note("safe launch: chose \(resolved.rawValue)")
+        // 確認用の起動 (本物の窓のボタンを機械に押させた時) の報告に、選んだ事の行を足す
+        if LaunchMode.current.isSelfTest { safeLaunchReport.append(prompt.reportLine(choice: resolved)) }
         apply(resolved, for: prompt)
     }
 
@@ -56,8 +64,10 @@ extension AppModel {
             launchGuard?.showing()
             libraryLoadFinished = true
             if let root = library?.store.root {
+                // 前の起動が、知らせを出す前に終わった時に、とっておいたファイルも「Finder で表示」に入れる (文は足さない)
+                let earlier = launchGuard?.setAsideFiles() ?? []
                 appendNotice(L("Saved results were not loaded this time. They will be loaded the next time you open Kikimimi."),
-                             files: [root])
+                             files: [root] + earlier)
             }
             safeLaunchReport.append("SAFE LAUNCH: loaded 0 result(s), set aside 0 (0 by the choice)")
             safeLaunchReport.append("SAFE LAUNCH: notice: not loaded this time; files for Show in Finder \(noticeFiles.count)")
@@ -77,8 +87,16 @@ extension AppModel {
         safeLaunchReport.append("SAFE LAUNCH: notice: set aside by the choice \(chosenParagraph ? "yes" : "no"), unreadable \(unreadable),"
                                 + " newer \(newer); files for Show in Finder \(noticeFiles.count)")
         // 確認用の起動の時だけ: わざと、一覧に入れた直後 (印を消す前) に落ちる (安全な起動の確かめ)
-        if SafeLaunchSelfTestHooks().crashAfterLoad { fatalError("self-test: crash after loading the library") }
+        let hooks = SafeLaunchSelfTestHooks()
+        if hooks.crashAfterLoad { fatalError("self-test: crash after loading the library") }
         scheduleLaunchGuardClear()
+        // 確認用の起動の時だけ: 一覧に入れた 1 秒後 (印を消す 3 秒より前) に、ふつうの終了をする (印が消える事の確かめ)
+        if hooks.quitAfterLoad {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await SafeLaunchPressDriver.quitNormally(model: self)
+            }
+        }
     }
 
     private func scheduleLaunchGuardClear() {

@@ -11,12 +11,29 @@
 #      2 回目 = 「読み込まずに開く」→ 0 件を読み、どのファイルも名前が変わらない。印は消える。
 #      3 回目 = 何も付けない → 3 件を読む。
 #   C: 1 回目は A と同じ。2 回目 = 「保存した結果を読み込む」→ 3 件を読み、何もとっておかない。印は消える。
+# 場面 D〜J は、本物の窓のボタンを、確認用の起動の中で機械に押させる (KIKIMIMI_SAFE_LAUNCH_CHOICE=press-… ・wait):
+#   D: 1 回目は A と同じ。2 回目 = 既定のボタンを押す → 既定のボタンが「その結果をとっておいて、読み込む」で、2 件を読み、1 件をとっておく。
+#   E: 1 回目は B と同じ。2 回目 = 既定のボタンを押す → 既定のボタンが「保存した結果を読み込む」で、3 件を読む。
+#   F: 1 回目は A と同じ。2 回目 = 「読み込まずに開く」を押す → 0 件。ファイルは、どれも元のまま。
+#   G: 印なし。一覧に入れた 1 秒後に、ふつうの終了 (KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1) → 印が無い。次の起動は no leftover state。
+#   H: 1 回目は A と同じ。2 回目 = 窓を出したまま (wait) で、1 秒後にふつうの終了 → 印は残っている (まだ選んでいないので)。
+#      (macOS は、シートが出ている間、ふつうの終了を断る。その時は、終了の時に呼ぶ印の始末をじかに呼び、印が残る事を見る)
+#   I: 結果 2 件と、読めないファイル 1 つ (JSON でない document.json)。1 回目 = 初めのふつうの結果を読む直前に落ちる。
+#      2 回目 = 「保存した結果を読み込む」を押す → 窓を閉じた後に、知らせの窓がメインの窓の上に出て、その「Finder で表示」を押すと、
+#      見せようとしたファイルが、とっておいた読めないファイルで、知らせが消える。
+#   J: I と同じライブラリ (読めないファイル 1 つ)。2 回目 = 「その結果をとっておいて、読み込む」を押す → 知らせが 2 つの段
+#      (とっておいた・1 件を読めなかった) で、「Finder で表示」の並びに、両方のファイルが入る。
+#   K: 結果 2 件と、読めないファイル 1 つ (名前の順でいちばん前)。1 回目 = その次の結果を読む直前に落ちる
+#      (読めないファイルは、落ちる前に、document.unreadable-… にとっておかれる)。2 回目 = 「保存した結果を読み込む」を押す →
+#      前の回にとっておいたファイルが、知らせ (読めなかった 1 件) と「Finder で表示」に入る。3 回目 = 何も付けない → 知らせに入らない。
+# 環境変数 KIKIMIMI_MONKEY_UI_LANGUAGE=<コード> で、アプリの画面の言語を変えて起こせる (例: de。窓のボタンが縦に並ぶ言語の確かめ)。
+# 2 つ目からの引数で、走らせる場面を選べる (例: run_safe_launch.sh <作業フォルダ> D E)。無ければ全部。
 # 出力: 場面ごとに 1 行 (ok か FAILED と訳 | 回ごとの終了コードと見た事)。
 #   終わりに、本物の設定が変わっていないかを 1 行で出す (0 lines でなければ、README の「後片付け」を読む)。
 # 道具の終了コード: どれかの場面が思ったとおりでなければ 1、全部そうなら 0 (飛ばした場面は数えない)。
 #
 # 守る事: アプリは、`--selftest-launch` と一時のライブラリ (KIKIMIMI_LIBRARY_DIR) でだけ起こす。
-# 動いているアプリが在る時は、その場面を飛ばす (止めない)。わざと落とす回 (A・C の 1 回目、B の 1 回目) は、
+# 動いているアプリが在る時は、その場面を飛ばす (止めない)。わざと落とす回 (A〜F・H〜K の 1 回目) は、
 # ~/Library/Logs/DiagnosticReports/ に記録が 1 つずつ残る。
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,12 +49,21 @@ mkdir -p "$OUT"
 # 思ったとおりでなかった場面の数 (道具の終了コードにする)
 FAILED=0
 
-# ふつうの結果 3 件のライブラリを作る
+# ふつうの結果のライブラリを作る: make_library <フォルダ> [件数 (無ければ 3)]
 make_library() {
   mkdir -p "$1"
-  for i in 1 2 3; do
+  local count="${2:-3}" i
+  for i in $(seq 1 "$count"); do
     /usr/bin/python3 -I "$HERE/make_hostile_library.py" "$1" baseline >> "$1.ids" 2>&1
   done
+}
+
+# 読めない結果 (JSON でない document.json) を 1 つ足す。その ID を BAD に入れる。
+# 名前の順でいちばん後ろになるよう、ID の初めの 8 字を FFFFFFFF にする (1 回目に落ちる前に、読まれて、とっておかれないように)
+add_unreadable() {
+  BAD="FFFFFFFF-$(uuidgen | cut -c10-)"
+  mkdir -p "$1/$BAD"
+  printf '{ not json' > "$1/$BAD/document.json"
 }
 
 # 結果のフォルダの名前 (ID) を、アプリが読む順 (名前の順) に並べた中の、n 番目
@@ -50,7 +76,8 @@ launch() {
   local lib="$1" name="$2"
   shift 2
   env "$@" KIKIMIMI_LIBRARY_DIR="$lib" KIKIMIMI_MODELS_DIR="$WORK/models-empty" \
-    "$BIN" --selftest-launch 8 --report "$OUT/$name.report" > "$OUT/$name.log" 2>&1
+    "$BIN" --selftest-launch 8 ${KIKIMIMI_MONKEY_UI_LANGUAGE:+--ui-language "$KIKIMIMI_MONKEY_UI_LANGUAGE"} \
+    --report "$OUT/$name.report" > "$OUT/$name.log" 2>&1
   CODE=$?
 }
 
@@ -152,7 +179,182 @@ scene_c() {
   NOTE="$NOTE | run 2 exit $CODE, loaded $(loaded_count C-2), set aside $(aside_count "$lib"), mark $(mark_stage "$lib")"
 }
 
-for scene in A B C; do
+# 報告の中の、この語で始まる行 (初めの 1 つ)
+line_of() { grep -a -m1 -F "$2" "$OUT/$1.report" 2>/dev/null; }
+
+# 既定のボタンを押す・題で押す、の回の共通の見る事: 終了コード 0・LAUNCH SELFTEST OK・押した行・選んだ事の行
+check_pressed() {
+  local name="$1" choice="$2"
+  [ "$CODE" -eq 0 ] || WHY="$WHY $name exit $CODE;"
+  has_line "$name" "LAUNCH SELFTEST OK" || WHY="$WHY $name has no LAUNCH SELFTEST OK;"
+  has_line "$name" "SAFE LAUNCH: pressed " || WHY="$WHY $name pressed no button;"
+  has_line "$name" "; choice $choice" || WHY="$WHY $name did not choose $choice;"
+  PRESSED="$(line_of "$name" "SAFE LAUNCH: pressed " | sed 's/^SAFE LAUNCH: //')"
+}
+
+scene_d() {
+  local lib="$OUT/lib-D"
+  make_library "$lib"
+  SECOND="$(nth_id "$lib" 2)"
+  WHY=""
+  crash_on_second "$lib" D
+  launch "$lib" D-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=press-default
+  check_pressed D-2 set-aside
+  has_line D-2 "SAFE LAUNCH: the last launch did not finish (stage reading, result $SECOND); choice set-aside" \
+    || WHY="$WHY run 2 did not set aside the second result;"
+  [ "$(loaded_count D-2)" = "2" ] || WHY="$WHY run 2 loaded $(loaded_count D-2);"
+  [ "$(aside_count "$lib")" = "1" ] || WHY="$WHY $(aside_count "$lib") files set aside;"
+  [ "$(find "$lib/$SECOND" -name 'document.unreadable-*' | wc -l | tr -d ' ')" = "1" ] \
+    || WHY="$WHY the second result was not the one set aside;"
+  [ "$(mark_stage "$lib")" = "none" ] || WHY="$WHY run 2 left the mark ($(mark_stage "$lib"));"
+  NOTE="$NOTE | run 2 exit $CODE, $PRESSED, loaded $(loaded_count D-2), set aside $(aside_count "$lib"), mark $(mark_stage "$lib")"
+}
+
+scene_e() {
+  local lib="$OUT/lib-E"
+  make_library "$lib"
+  WHY=""
+  launch "$lib" E-1 KIKIMIMI_SELFTEST_CRASH_AFTER_LOAD=1
+  [ "$CODE" -ne 0 ] || WHY="$WHY run 1 did not crash;"
+  [ "$(mark_stage "$lib")" = "showing" ] || WHY="$WHY run 1 left stage $(mark_stage "$lib");"
+  NOTE="run 1 exit $CODE, mark $(mark_stage "$lib")"
+  launch "$lib" E-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=press-default
+  check_pressed E-2 load
+  [ "$(loaded_count E-2)" = "3" ] || WHY="$WHY run 2 loaded $(loaded_count E-2);"
+  [ "$(aside_count "$lib")" = "0" ] || WHY="$WHY $(aside_count "$lib") files set aside;"
+  [ "$(mark_stage "$lib")" = "none" ] || WHY="$WHY run 2 left the mark ($(mark_stage "$lib"));"
+  NOTE="$NOTE | run 2 exit $CODE, $PRESSED, loaded $(loaded_count E-2), mark $(mark_stage "$lib")"
+}
+
+scene_f() {
+  local lib="$OUT/lib-F"
+  make_library "$lib"
+  SECOND="$(nth_id "$lib" 2)"
+  WHY=""
+  crash_on_second "$lib" F
+  local before after
+  before="$(find "$lib" -type f | sort)"
+  launch "$lib" F-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=press-skip
+  after="$(find "$lib" -type f | sort)"
+  check_pressed F-2 skip
+  [ "$(loaded_count F-2)" = "0" ] || WHY="$WHY run 2 loaded $(loaded_count F-2);"
+  [ "$(echo "$before" | grep -v launch-state.json)" = "$(echo "$after" | grep -v launch-state.json)" ] \
+    || WHY="$WHY run 2 renamed or added files;"
+  [ "$(aside_count "$lib")" = "0" ] || WHY="$WHY $(aside_count "$lib") files set aside;"
+  NOTE="$NOTE | run 2 exit $CODE, $PRESSED, loaded $(loaded_count F-2), set aside $(aside_count "$lib"), documents $(doc_count "$lib"), mark $(mark_stage "$lib")"
+}
+
+scene_g() {
+  local lib="$OUT/lib-G"
+  make_library "$lib"
+  WHY=""
+  launch "$lib" G-1 KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1
+  [ "$CODE" -eq 0 ] || WHY="$WHY run 1 exit $CODE;"
+  has_line G-1 "SAFE LAUNCH: no leftover state" || WHY="$WHY run 1 found a leftover;"
+  has_line G-1 "SAFE LAUNCH: quit normally; launch mark left no" || WHY="$WHY run 1 did not report a normal quit without the mark;"
+  [ "$(loaded_count G-1)" = "3" ] || WHY="$WHY run 1 loaded $(loaded_count G-1);"
+  [ "$(mark_stage "$lib")" = "none" ] || WHY="$WHY run 1 left the mark ($(mark_stage "$lib"));"
+  NOTE="run 1 exit $CODE, loaded $(loaded_count G-1), $(line_of G-1 'SAFE LAUNCH: quit normally' | sed 's/^SAFE LAUNCH: //'), mark $(mark_stage "$lib")"
+  launch "$lib" G-2
+  [ "$CODE" -eq 0 ] || WHY="$WHY run 2 exit $CODE;"
+  has_line G-2 "SAFE LAUNCH: no leftover state" || WHY="$WHY run 2 found a leftover;"
+  NOTE="$NOTE | run 2 exit $CODE, $(grep -a -o -m1 'SAFE LAUNCH: no leftover state' "$OUT/G-2.report" || echo 'leftover'), loaded $(loaded_count G-2)"
+}
+
+scene_h() {
+  local lib="$OUT/lib-H"
+  make_library "$lib"
+  SECOND="$(nth_id "$lib" 2)"
+  WHY=""
+  crash_on_second "$lib" H
+  launch "$lib" H-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=wait KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1
+  [ "$CODE" -eq 0 ] || WHY="$WHY run 2 exit $CODE;"
+  has_line H-2 "SAFE LAUNCH: waiting on the sheet" || WHY="$WHY run 2 did not wait on the sheet;"
+  # macOS は、シートが出ている間、ふつうの終了を断る。断られた時は、終了の時に呼ぶ印の始末を、じかに呼んだ行で見る
+  if has_line H-2 "SAFE LAUNCH: the normal quit returned without ending the app"; then
+    has_line H-2 "SAFE LAUNCH: ran the quit hook (endLaunchGuard) directly; launch mark left yes" \
+      || WHY="$WHY the quit hook removed the mark;"
+  else
+    has_line H-2 "SAFE LAUNCH: quit normally; launch mark left yes" || WHY="$WHY run 2 did not report the mark left;"
+  fi
+  [ "$(loaded_count H-2)" = "" ] || WHY="$WHY run 2 loaded $(loaded_count H-2);"
+  [ "$(mark_stage "$lib")" = "reading" ] || WHY="$WHY run 2 left stage $(mark_stage "$lib");"
+  [ "$(mark_id "$lib")" = "$SECOND" ] || WHY="$WHY run 2 left result $(mark_id "$lib");"
+  NOTE="$NOTE | run 2 exit $CODE, $(grep -a -E '^SAFE LAUNCH: (quit normally|the normal quit|ran the quit hook)' "$OUT/H-2.report" | sed 's/^SAFE LAUNCH: //' | paste -s -d ';' -), mark $(mark_stage "$lib") $(mark_id "$lib" | cut -c1-8)"
+}
+
+# I と J の 1 回目: 結果 2 件と読めないファイル 1 つ。初めのふつうの結果 (名前の順) を読む直前に落ちる
+crash_on_first_good() {
+  local lib="$1" scene="$2"
+  make_library "$lib" 2
+  add_unreadable "$lib"
+  SECOND="$(nth_id "$lib" 1)"
+  crash_on_second "$lib" "$scene"
+  [ "$(find "$lib/$BAD" -name 'document.json' | wc -l | tr -d ' ')" = "1" ] || WHY="$WHY run 1 touched the unreadable file;"
+}
+
+scene_i() {
+  local lib="$OUT/lib-I"
+  WHY=""
+  crash_on_first_good "$lib" I
+  launch "$lib" I-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=press-load
+  check_pressed I-2 load
+  [ "$(loaded_count I-2)" = "2" ] || WHY="$WHY run 2 loaded $(loaded_count I-2);"
+  has_line I-2 "NOTICE: text kept yes; shown over the main window yes" || WHY="$WHY the notice was not shown over the main window;"
+  local bad8
+  bad8="$(echo "$BAD" | cut -c1-8)"
+  has_line I-2 "; revealed 1 file(s) [\"$bad8/document.unreadable-" || WHY="$WHY Show in Finder did not name the unreadable file;"
+  has_line I-2 "; notice closed yes" || WHY="$WHY the notice did not close;"
+  [ "$(find "$lib/$BAD" -name 'document.unreadable-*' | wc -l | tr -d ' ')" = "1" ] || WHY="$WHY the unreadable file was not set aside;"
+  [ "$(mark_stage "$lib")" = "none" ] || WHY="$WHY run 2 left the mark ($(mark_stage "$lib"));"
+  NOTE="$NOTE | run 2 exit $CODE, $PRESSED, loaded $(loaded_count I-2), $(line_of I-2 'NOTICE: pressed'), mark $(mark_stage "$lib")"
+}
+
+scene_j() {
+  local lib="$OUT/lib-J"
+  WHY=""
+  crash_on_first_good "$lib" J
+  launch "$lib" J-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=press-set-aside
+  check_pressed J-2 set-aside
+  [ "$(loaded_count J-2)" = "1" ] || WHY="$WHY run 2 loaded $(loaded_count J-2);"
+  has_line J-2 "SAFE LAUNCH: notice: set aside by the choice yes, unreadable 1, newer 0; files for Show in Finder 2" \
+    || WHY="$WHY the notice is not the two paragraphs with two files;"
+  has_line J-2 "; revealed 2 file(s) " || WHY="$WHY Show in Finder did not name two files;"
+  [ "$(aside_count "$lib")" = "2" ] || WHY="$WHY $(aside_count "$lib") files set aside;"
+  NOTE="$NOTE | run 2 exit $CODE, $PRESSED, loaded $(loaded_count J-2), $(line_of J-2 'SAFE LAUNCH: notice:' | sed 's/^SAFE LAUNCH: //'), $(line_of J-2 'NOTICE: pressed')"
+}
+
+scene_k() {
+  local lib="$OUT/lib-K"
+  WHY=""
+  make_library "$lib" 2
+  BAD="00000000-$(uuidgen | cut -c10-)"
+  mkdir -p "$lib/$BAD"
+  printf '{ not json' > "$lib/$BAD/document.json"
+  SECOND="$(nth_id "$lib" 2)"
+  crash_on_second "$lib" K
+  [ "$(find "$lib/$BAD" -name 'document.unreadable-*' | wc -l | tr -d ' ')" = "1" ] || WHY="$WHY run 1 did not set the unreadable file aside;"
+  launch "$lib" K-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=press-load
+  check_pressed K-2 load
+  [ "$(loaded_count K-2)" = "2" ] || WHY="$WHY run 2 loaded $(loaded_count K-2);"
+  has_line K-2 "SAFE LAUNCH: notice: set aside by the choice no, unreadable 1, newer 0; files for Show in Finder 1" \
+    || WHY="$WHY run 2 notice does not name the file set aside by the crashed run;"
+  local bad8
+  bad8="$(echo "$BAD" | cut -c1-8)"
+  has_line K-2 "; revealed 1 file(s) [\"$bad8/document.unreadable-" || WHY="$WHY Show in Finder did not name that file;"
+  has_line K-2 "; notice closed yes" || WHY="$WHY the notice did not close;"
+  [ "$(mark_stage "$lib")" = "none" ] || WHY="$WHY run 2 left the mark ($(mark_stage "$lib"));"
+  NOTE="$NOTE | run 2 exit $CODE, loaded $(loaded_count K-2), $(line_of K-2 'SAFE LAUNCH: notice:' | sed 's/^SAFE LAUNCH: //'), $(line_of K-2 'NOTICE: pressed'), mark $(mark_stage "$lib")"
+  launch "$lib" K-3
+  [ "$CODE" -eq 0 ] || WHY="$WHY run 3 exit $CODE;"
+  has_line K-3 "SAFE LAUNCH: no leftover state" || WHY="$WHY run 3 found a leftover;"
+  has_line K-3 "unreadable 0, newer 0; files for Show in Finder 0" || WHY="$WHY run 3 still names files;"
+  NOTE="$NOTE | run 3 exit $CODE, $(line_of K-3 'SAFE LAUNCH: notice:' | sed 's/^SAFE LAUNCH: //')"
+}
+
+SCENES="${*:2}"
+[ -n "$SCENES" ] || SCENES="A B C D E F G H I J K"
+for scene in $SCENES; do
   if pgrep -x Kikimimi > /dev/null; then echo "$scene: SKIPPED (Kikimimi is running)"; continue; fi
   NOTE=""
   WHY=""
@@ -160,6 +362,15 @@ for scene in A B C; do
     A) scene_a ;;
     B) scene_b ;;
     C) scene_c ;;
+    D) scene_d ;;
+    E) scene_e ;;
+    F) scene_f ;;
+    G) scene_g ;;
+    H) scene_h ;;
+    I) scene_i ;;
+    J) scene_j ;;
+    K) scene_k ;;
+    *) WHY="unknown scene" ;;
   esac
   if [ -z "$WHY" ]; then
     echo "$scene: ok | $NOTE"

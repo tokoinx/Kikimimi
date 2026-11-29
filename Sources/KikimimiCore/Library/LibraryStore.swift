@@ -59,9 +59,11 @@ public struct LibraryStore: Sendable {
     /// 一覧に入れず、ファイルにも触れずに (名前も変えない・書かない)、newer に入れて飛ばす
     /// (読んで保存し直すと、この版が知らない項目を消してしまうため)。
     /// document.json の無いフォルダは見ない。版のファイルが無い版は、一覧から外す。
-    /// willRead は、結果 1 つの document.json を読む直前に、その ID で呼ぶ (起動の印に書くため。nil なら今までと同じ)
+    /// willRead は、結果 1 つの document.json を読む直前に、その ID で呼ぶ (起動の印に書くため。nil なら今までと同じ)。
+    /// didSetAside は、読めないファイルを名前を変えてとっておいた直後に、とっておいたファイルで呼ぶ (起動の印に書くため。nil なら今までと同じ)
     public func loadAll(date: Date = Date(),
-                        willRead: ((UUID) -> Void)? = nil) -> (documents: [SavedDocument], setAside: [URL], newer: [URL]) {
+                        willRead: ((UUID) -> Void)? = nil,
+                        didSetAside: ((URL) -> Void)? = nil) -> (documents: [SavedDocument], setAside: [URL], newer: [URL]) {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return ([], [], []) }
         var documents: [SavedDocument] = []
@@ -95,6 +97,8 @@ public struct LibraryStore: Sendable {
                 documents.append(document)
             } else if let aside = setAsideUnreadable(url, date: date) {
                 setAside.append(aside)
+                // とっておいた直後に知らせる (起動の印に書く。この後で落ちても、次の起動の知らせに入るように)
+                didSetAside?(aside)
             }
         }
         documents.sort { $0.createdAt > $1.createdAt }
