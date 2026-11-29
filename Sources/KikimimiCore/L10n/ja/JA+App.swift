@@ -147,6 +147,7 @@ extension JA {
         "Your saved results have not been loaded yet. If one of them is the cause, you can open Kikimimi without loading them and look at the files in Finder.": "保存した結果は、まだ読み込んでいません。保存した結果のどれかが原因の時は、読み込まずに開いて、Finder でファイルを確かめられます。",
         "Kikimimi stopped while reading one saved result. You can set that result aside and load the rest. Its file is kept in its folder as “document.unreadable-…”.": "保存した結果の 1 つを読み込んでいる途中で終わりました。その結果をとっておいて、残りを読み込めます。ファイルは、そのフォルダに「document.unreadable-…」として残します。",
         "Load saved results": "保存した結果を読み込む",
+        "Quit Kikimimi": "ききみみを終了",
         "Open without loading": "読み込まずに開く",
         "Set that result aside and load": "その結果をとっておいて、読み込む",
         "The result that was being read when Kikimimi stopped was set aside. Its file is kept in its folder as “document.unreadable-…”.": "前回、読み込みの途中だった結果を、とっておきました。ファイルは、そのフォルダに「document.unreadable-…」として残してあります。",

@@ -128,7 +128,7 @@ tools/monkey/run_safe_launch.sh "$TMPDIR/kikimimi-monkey"
 - B: 1 回目 = 一覧に入れた直後に落ちる → 印が残る (段階 `showing`)。2 回目 = `skip` → 0 件を読み、どのファイルも名前が変わらない。3 回目 = 何も付けない → 3 件を読む。
 - C: 1 回目は A と同じ。2 回目 = `load` → 3 件を読み、何もとっておかない。
 
-場面 D〜J は、確認用の起動の中で、本物の窓 (安全な起動のシートと、知らせの窓) の本物のボタンを、機械に押させます (`NSButton.performClick`。`Sources/Kikimimi/SelfTestUI.swift`)。`KIKIMIMI_SAFE_LAUNCH_CHOICE` の `press-default` (既定のボタン)・`press-load`・`press-skip`・`press-set-aside` で押し、`wait` で押さずに待ちます。`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1` は、一覧に入れた 1 秒後 (`wait` では窓を出した 1 秒後) に、ふつうの終了 (`NSApp.terminate`) をします。安全な起動のシートのボタン (SwiftUI) は、NSButton の題が空で、題では探せないので、並び (左から右 = `SafeLaunchPrompt.choices` の順) で探し、報告に `buttons found by their order` と書きます。知らせの窓 (NSAlert) のボタンは、題で探します。
+場面 D〜J は、確認用の起動の中で、本物の窓 (安全な起動のシートと、知らせの窓) の本物のボタンを、機械に押させます (`NSButton.performClick`。`Sources/Kikimimi/SelfTestUI.swift`)。`KIKIMIMI_SAFE_LAUNCH_CHOICE` の `press-default` (既定のボタン)・`press-load`・`press-skip`・`press-set-aside` で押し、`wait` で押さずに待ちます。`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1` は、一覧に入れた 1 秒後 (`wait` では窓を出した 1 秒後) に、ふつうの終了 (`NSApp.terminate`) をします。安全な起動のシートのボタン (SwiftUI) は、NSButton の題が空で、題では探せないので、並び (横なら左から右、縦なら上から下。いちばん前が「ききみみを終了」、その後ろが `SafeLaunchPrompt.choices` の順。`SafeLaunchPrompt.buttonIndex`) で探し、報告に `buttons found by their order` と書きます。`press-quit` は「ききみみを終了」を押し、`key-return`・`key-quit` は、アプリの中で作った Return・⌘Q のキーの出来事 (`NSEvent.keyEvent`) を、シートへ送ります (利用者のキー入力は作らない。シートが入力を受ける窓なら `NSApp.sendEvent`、そうでなければ、シートの `performKeyEquivalent` へじかに渡す。どちらの道かは、報告の `sent the key … through …` に出る)。知らせの窓 (NSAlert) のボタンは、題で探します。
 
 - D: 1 回目は A と同じ。2 回目 = `press-default` → 既定のボタンが「その結果をとっておいて、読み込む」で、2 件を読み、1 件をとっておく。
 - E: 1 回目は B と同じ。2 回目 = `press-default` → 既定のボタンが「保存した結果を読み込む」で、3 件を読む。
@@ -140,11 +140,35 @@ tools/monkey/run_safe_launch.sh "$TMPDIR/kikimimi-monkey"
 
 - K: 結果 2 件と、読めないファイル 1 つ (名前の順でいちばん前)。1 回目 = その次の結果を読む直前に落ちる (読めないファイルは、落ちる前に `document.unreadable-…` にとっておかれる)。2 回目 = `press-load` → 前の回にとっておいたファイルが、知らせ (`unreadable 1`) と「Finder で表示」に入る。3 回目 = 何も付けない → もう入らない。アプリは、とっておいたファイルを、印 (`launch-state.json` の `setAside`) に書いておき、印が消えるまで引き継ぐ。
 
+- L: 1 回目は A と同じ。2 回目 = `press-quit` (窓の「ききみみを終了」) → ふつうに終わり (終了コード 0。`SAFE LAUNCH: … quit without choosing` と `quit normally; launch mark left yes`)、印は残り (段階と ID もそのまま)、どのファイルも変わらない。3 回目 = `press-load` → 窓がまた出て、3 件を読む。
+- M: 1 回目は A と同じ。2 回目 = `key-return` → 既定のボタンが押された事になり (`choice set-aside`)、2 件を読み、1 件をとっておく。
+- N: 1 回目は A と同じ。2 回目 = `key-quit` → 「ききみみを終了」が押された事になり、ふつうに終わり、印は残る。
+
+H は、ボタンを使わずに `NSApp.terminate` を呼ぶと、シートが出ている間は断られる、という今の作りの事実を見る場面として残してあります (利用者が終える道は、L・N の「ききみみを終了」と ⌘Q)。
+
 環境変数 `KIKIMIMI_MONKEY_UI_LANGUAGE=<コード>` を付けると、アプリの画面の言語を変えて起こします (例: `de`。安全な起動の窓のボタンが、縦に並ぶ言語。報告の `buttons in a column`)。
 
 2 つ目からの引数で、走らせる場面を選べます (例: `tools/monkey/run_safe_launch.sh "$TMPDIR/kikimimi-monkey" D E`)。
 
-読み方: 場面ごとに `A: ok | run 1 exit 133, mark reading 1234ABCD | run 2 exit 0, loaded 2, set aside 1, mark none | …` の 1 行。思ったとおりでない時は `A: FAILED (<訳>) | …` で、道具は最後に 1 で終わる。回ごとの報告とログは `<作業フォルダ>/safe-launch/<日時>/` に在る (`A-2.report` など)。報告の `SAFE LAUNCH:` の行は、印が残っていたか (`no leftover state`・`the last launch did not finish (stage …, result …); choice …`) と、`loaded N result(s), set aside M (K by the choice)`、知らせの段の `notice: set aside by the choice yes|no, unreadable N, newer N; files for Show in Finder N` (読み込まずに開いた時は `notice: not loaded this time; …`)。自分でとっておいた 1 件は、読めなかった件数に数えず、知らせの別の段で言う。わざと落とす回 (A〜F・H〜K の 1 回目) は、`~/Library/Logs/DiagnosticReports/` に記録が 1 つずつ残り、窓の分け方の鍵が前と違う値で残る事が在ります (下の「後片付け」)。
+読み方: 場面ごとに `A: ok | run 1 exit 133, mark reading 1234ABCD | run 2 exit 0, loaded 2, set aside 1, mark none | …` の 1 行。思ったとおりでない時は `A: FAILED (<訳>) | …` で、道具は最後に 1 で終わる。回ごとの報告とログは `<作業フォルダ>/safe-launch/<日時>/` に在る (`A-2.report` など)。報告の `SAFE LAUNCH:` の行は、印が残っていたか (`no leftover state`・`the last launch did not finish (stage …, result …); choice …`) と、`loaded N result(s), set aside M (K by the choice)`、知らせの段の `notice: set aside by the choice yes|no, unreadable N, newer N; files for Show in Finder N` (読み込まずに開いた時は `notice: not loaded this time; …`)。自分でとっておいた 1 件は、読めなかった件数に数えず、知らせの別の段で言う。わざと落とす回 (A〜F・H〜N の 1 回目) は、`~/Library/Logs/DiagnosticReports/` に記録が 1 つずつ残り、窓の分け方の鍵が前と違う値で残る事が在ります (下の「後片付け」)。
+
+## 手で確かめる (`manual_check.sh`)
+
+機械では見られない事を、利用者が、1 つの命令と短い手順で確かめる道具です。エージェントは走らせません (窓を人が触る道具なので。エージェントが走らせてよいのは、用意だけをする `prepare` だけ)。
+
+確かめられる事: 安全な起動の窓 (4 つのボタンの文が切れていない)、本物のキーの Return で既定のボタンが選ばれる事、知らせの窓の「Finder で表示」で Finder が本当に開く事、「監査」のボタンにマウスを乗せると説明が出る事、「行を直す…」に改行を含む文を貼ると空白になる事、本物のキーの ⌘Q で「ききみみを終了」が選ばれ、印が残って、次の起動でまた窓が出る事。
+
+```bash
+make app
+tools/monkey/manual_check.sh "$TMPDIR/kikimimi-monkey"          # 新しい一時のライブラリで起こす
+tools/monkey/manual_check.sh "$TMPDIR/kikimimi-monkey" again    # 同じ一時のライブラリで、もう 1 度起こす (⌘Q の確かめ)
+tools/monkey/manual_check.sh "$TMPDIR/kikimimi-monkey" prepare  # 一時のライブラリを作って中身を見せるだけ (起こさない)
+```
+
+- 確かめる手順は、道具が、アプリを起こす前に番号つきで印刷します。アプリは 600 秒 (10 分) で自分で終わります。
+- 一時のライブラリ (`<作業フォルダ>/manual/<日時>/library`): ふつうの結果 2 件・訳の在る結果 1 件 (`real-audio`。音声つき)・読めないファイル 1 つ・「前の起動が、ふつうの結果の 2 件目を読んでいる途中で終わった」印 (`launch-state.json` を、じかに書く。わざと落とす起動は使わない)。消さずに残します。
+- アプリは確認用の起動 (`--selftest-launch 600`、`KIKIMIMI_SAFE_LAUNCH_CHOICE=wait`・`KIKIMIMI_SELFTEST_REAL_FINDER=1`) で起こします。本物の設定には書かず、本物のライブラリは開きません。動いているききみみが在る時は、何もせずに終わります。
+- アプリが終わった後に、報告の `SAFE LAUNCH:`・`NOTICE:` の行と、印が残っているかと、`REAL SETTINGS DIFF: N lines` を出します。違いが窓の分け方の鍵だけの時は、その鍵を前の値に戻して、もう 1 度比べた行を出します (ほかの鍵も違う時は、戻さずに、違いを出す)。設定の比べには `settings_key.py` を使います (読むだけ)。
 
 ## 守る事 (層 2〜4)
 

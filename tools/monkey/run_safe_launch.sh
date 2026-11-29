@@ -26,6 +26,12 @@
 #   K: 結果 2 件と、読めないファイル 1 つ (名前の順でいちばん前)。1 回目 = その次の結果を読む直前に落ちる
 #      (読めないファイルは、落ちる前に、document.unreadable-… にとっておかれる)。2 回目 = 「保存した結果を読み込む」を押す →
 #      前の回にとっておいたファイルが、知らせ (読めなかった 1 件) と「Finder で表示」に入る。3 回目 = 何も付けない → 知らせに入らない。
+#   L: 1 回目は A と同じ。2 回目 = 「ききみみを終了」を押す (press-quit) → ふつうに終わり (終了コード 0)、印は残り
+#      (段階と ID もそのまま)、どのファイルも変わらない。3 回目 = 「保存した結果を読み込む」を押す → 窓がまた出て、3 件を読む。
+#   M: 1 回目は A と同じ。2 回目 = 窓に Return キーを送る (key-return。アプリの中で作ったキーの出来事) → 既定のボタンが
+#      押された事になり、2 件を読み、1 件をとっておく。
+#   N: 1 回目は A と同じ。2 回目 = 窓に ⌘Q を送る (key-quit) → 「ききみみを終了」が押された事になり、ふつうに終わり、印は残る。
+#   (H は、ボタンを使わずに、ふつうの終了を呼ぶと断られる、今の作りの事実を見る場面として残す)
 # 環境変数 KIKIMIMI_MONKEY_UI_LANGUAGE=<コード> で、アプリの画面の言語を変えて起こせる (例: de。窓のボタンが縦に並ぶ言語の確かめ)。
 # 2 つ目からの引数で、走らせる場面を選べる (例: run_safe_launch.sh <作業フォルダ> D E)。無ければ全部。
 # 出力: 場面ごとに 1 行 (ok か FAILED と訳 | 回ごとの終了コードと見た事)。
@@ -33,7 +39,7 @@
 # 道具の終了コード: どれかの場面が思ったとおりでなければ 1、全部そうなら 0 (飛ばした場面は数えない)。
 #
 # 守る事: アプリは、`--selftest-launch` と一時のライブラリ (KIKIMIMI_LIBRARY_DIR) でだけ起こす。
-# 動いているアプリが在る時は、その場面を飛ばす (止めない)。わざと落とす回 (A〜F・H〜K の 1 回目) は、
+# 動いているアプリが在る時は、その場面を飛ばす (止めない)。わざと落とす回 (A〜F・H〜N の 1 回目) は、
 # ~/Library/Logs/DiagnosticReports/ に記録が 1 つずつ残る。
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -352,8 +358,84 @@ scene_k() {
   NOTE="$NOTE | run 3 exit $CODE, $(line_of K-3 'SAFE LAUNCH: notice:' | sed 's/^SAFE LAUNCH: //')"
 }
 
+# 選ばずに終わった回 (L・N の 2 回目) の共通の見る事: 終了コード 0・合格の行・選ばずに終えた行・印が残る (段階と ID も同じ)・
+# 印も、ほかのどのファイルも、変わっていない。BEFORE に、起こす前のファイルの並びと、印の中身の検査の和を入れておく
+check_quit_undecided() {
+  local lib="$1" name="$2" after
+  after="$(find "$lib" -type f | sort; cksum < "$lib/launch-state.json" 2>/dev/null)"
+  [ "$CODE" -eq 0 ] || WHY="$WHY $name exit $CODE;"
+  has_line "$name" "LAUNCH SELFTEST OK" || WHY="$WHY $name has no LAUNCH SELFTEST OK;"
+  has_line "$name" "SAFE LAUNCH: the last launch did not finish (stage reading, result $SECOND); quit without choosing" \
+    || WHY="$WHY $name has no quit-without-choosing line;"
+  has_line "$name" "SAFE LAUNCH: quit normally; launch mark left yes" || WHY="$WHY $name did not quit normally with the mark left;"
+  has_line "$name" "SAFE LAUNCH FAILED" && WHY="$WHY $name has a SAFE LAUNCH FAILED line;"
+  [ "$(loaded_count "$name")" = "" ] || WHY="$WHY $name loaded $(loaded_count "$name");"
+  [ "$(mark_stage "$lib")" = "reading" ] || WHY="$WHY $name left stage $(mark_stage "$lib");"
+  [ "$(mark_id "$lib")" = "$SECOND" ] || WHY="$WHY $name left result $(mark_id "$lib");"
+  [ "$BEFORE" = "$after" ] || WHY="$WHY $name renamed, added or changed files;"
+  [ "$(aside_count "$lib")" = "0" ] || WHY="$WHY $(aside_count "$lib") files set aside;"
+}
+
+# L: 1 回目は A と同じ。2 回目 = 本物の窓の「ききみみを終了」を押す → ふつうに終わり、印は残る。3 回目 = 「保存した結果を読み込む」を押す
+scene_l() {
+  local lib="$OUT/lib-L"
+  make_library "$lib"
+  SECOND="$(nth_id "$lib" 2)"
+  WHY=""
+  crash_on_second "$lib" L
+  BEFORE="$(find "$lib" -type f | sort; cksum < "$lib/launch-state.json" 2>/dev/null)"
+  launch "$lib" L-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=press-quit
+  has_line L-2 "SAFE LAUNCH: pressed " || WHY="$WHY L-2 pressed no button;"
+  PRESSED="$(line_of L-2 "SAFE LAUNCH: pressed " | sed 's/^SAFE LAUNCH: //')"
+  check_quit_undecided "$lib" L-2
+  NOTE="$NOTE | run 2 exit $CODE, $PRESSED, $(line_of L-2 'SAFE LAUNCH: quit normally' | sed 's/^SAFE LAUNCH: //'), mark $(mark_stage "$lib") $(mark_id "$lib" | cut -c1-8), set aside $(aside_count "$lib")"
+  launch "$lib" L-3 KIKIMIMI_SAFE_LAUNCH_CHOICE=press-load
+  check_pressed L-3 load
+  has_line L-3 "SAFE LAUNCH: the last launch did not finish (stage reading, result $SECOND); choice load" \
+    || WHY="$WHY run 3 did not show the sheet for the same result;"
+  [ "$(loaded_count L-3)" = "3" ] || WHY="$WHY run 3 loaded $(loaded_count L-3);"
+  [ "$(mark_stage "$lib")" = "none" ] || WHY="$WHY run 3 left the mark ($(mark_stage "$lib"));"
+  NOTE="$NOTE | run 3 exit $CODE, $PRESSED, loaded $(loaded_count L-3), mark $(mark_stage "$lib")"
+}
+
+# M: 1 回目は A と同じ。2 回目 = 本物の窓に Return キーを送る → 既定のボタン (とっておいて、読み込む) が押された事になる
+scene_m() {
+  local lib="$OUT/lib-M"
+  make_library "$lib"
+  SECOND="$(nth_id "$lib" 2)"
+  WHY=""
+  crash_on_second "$lib" M
+  launch "$lib" M-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=key-return
+  [ "$CODE" -eq 0 ] || WHY="$WHY M-2 exit $CODE;"
+  has_line M-2 "LAUNCH SELFTEST OK" || WHY="$WHY M-2 has no LAUNCH SELFTEST OK;"
+  has_line M-2 "SAFE LAUNCH: sent the key Return" || WHY="$WHY M-2 sent no Return key;"
+  has_line M-2 "SAFE LAUNCH FAILED" && WHY="$WHY M-2 has a SAFE LAUNCH FAILED line;"
+  has_line M-2 "SAFE LAUNCH: the last launch did not finish (stage reading, result $SECOND); choice set-aside" \
+    || WHY="$WHY run 2 did not set aside the second result;"
+  [ "$(loaded_count M-2)" = "2" ] || WHY="$WHY run 2 loaded $(loaded_count M-2);"
+  [ "$(aside_count "$lib")" = "1" ] || WHY="$WHY $(aside_count "$lib") files set aside;"
+  [ "$(find "$lib/$SECOND" -name 'document.unreadable-*' | wc -l | tr -d ' ')" = "1" ] \
+    || WHY="$WHY the second result was not the one set aside;"
+  [ "$(mark_stage "$lib")" = "none" ] || WHY="$WHY run 2 left the mark ($(mark_stage "$lib"));"
+  NOTE="$NOTE | run 2 exit $CODE, $(line_of M-2 'SAFE LAUNCH: sent the key' | sed 's/^SAFE LAUNCH: //'), loaded $(loaded_count M-2), set aside $(aside_count "$lib"), mark $(mark_stage "$lib")"
+}
+
+# N: 1 回目は A と同じ。2 回目 = 本物の窓に ⌘Q を送る → 「ききみみを終了」が押された事になり、ふつうに終わり、印は残る
+scene_n() {
+  local lib="$OUT/lib-N"
+  make_library "$lib"
+  SECOND="$(nth_id "$lib" 2)"
+  WHY=""
+  crash_on_second "$lib" N
+  BEFORE="$(find "$lib" -type f | sort; cksum < "$lib/launch-state.json" 2>/dev/null)"
+  launch "$lib" N-2 KIKIMIMI_SAFE_LAUNCH_CHOICE=key-quit
+  has_line N-2 "SAFE LAUNCH: sent the key Command-Q" || WHY="$WHY N-2 sent no Command-Q key;"
+  check_quit_undecided "$lib" N-2
+  NOTE="$NOTE | run 2 exit $CODE, $(line_of N-2 'SAFE LAUNCH: sent the key' | sed 's/^SAFE LAUNCH: //'), $(line_of N-2 'SAFE LAUNCH: quit normally' | sed 's/^SAFE LAUNCH: //'), mark $(mark_stage "$lib") $(mark_id "$lib" | cut -c1-8)"
+}
+
 SCENES="${*:2}"
-[ -n "$SCENES" ] || SCENES="A B C D E F G H I J K"
+[ -n "$SCENES" ] || SCENES="A B C D E F G H I J K L M N"
 for scene in $SCENES; do
   if pgrep -x Kikimimi > /dev/null; then echo "$scene: SKIPPED (Kikimimi is running)"; continue; fi
   NOTE=""
@@ -370,6 +452,9 @@ for scene in $SCENES; do
     I) scene_i ;;
     J) scene_j ;;
     K) scene_k ;;
+    L) scene_l ;;
+    M) scene_m ;;
+    N) scene_n ;;
     *) WHY="unknown scene" ;;
   esac
   if [ -z "$WHY" ]; then

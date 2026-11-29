@@ -201,6 +201,19 @@ public struct SafeLaunchPrompt: Equatable, Sendable {
     /// 窓に出す選び (左から右の順)。結果が分かる時だけ「その結果をとっておいて、読み込む」が在る
     public var choices: [SafeLaunchChoice] { knowsResult ? [.skip, .load, .setAside] : [.skip, .load] }
 
+    /// 窓のボタンの数。選びの前 (横ならいちばん左、縦ならいちばん上) に「ききみみを終了」が 1 つ在る
+    public var buttonCount: Int { choices.count + 1 }
+
+    /// 窓の並び (読む順) での、その選びのボタンの位置。0 は「ききみみを終了」。窓に無い選びは nil
+    public func buttonIndex(of choice: SafeLaunchChoice) -> Int? {
+        choices.firstIndex(of: choice).map { $0 + 1 }
+    }
+
+    /// 窓の並びの、その位置の選び。0 (「ききみみを終了」) と、並びの外は nil
+    public func choice(atButton index: Int) -> SafeLaunchChoice? {
+        index >= 1 && index <= choices.count ? choices[index - 1] : nil
+    }
+
     /// 既定 (Return で押される物): 結果が分かる時は「その結果をとっておいて、読み込む」、分からない時は「保存した結果を読み込む」
     public var defaultChoice: SafeLaunchChoice { knowsResult ? .setAside : .load }
 
@@ -215,6 +228,13 @@ public struct SafeLaunchPrompt: Equatable, Sendable {
         let result = unfinished.resultID?.uuidString ?? "unknown"
         return "SAFE LAUNCH: the last launch did not finish (stage \(stage), result \(result)); choice \(choice.rawValue)"
     }
+
+    /// 確認用の起動の報告の 1 行 (「ききみみを終了」を押して、選ばずに終わる時)
+    public func quitReportLine() -> String {
+        let stage = unfinished.stage?.rawValue ?? "unknown"
+        let result = unfinished.resultID?.uuidString ?? "unknown"
+        return "SAFE LAUNCH: the last launch did not finish (stage \(stage), result \(result)); quit without choosing"
+    }
 }
 
 /// 確認用の起動で、本物の窓を出して、機械にボタンを押させる形 (`KIKIMIMI_SAFE_LAUNCH_CHOICE` の press-…・wait)
@@ -224,16 +244,31 @@ public struct SafeLaunchPrompt: Equatable, Sendable {
     case pressLoad = "press-load"
     case pressSkip = "press-skip"
     case pressSetAside = "press-set-aside"
-    /// 窓を出したまま、押さずに待つ
+    /// 「ききみみを終了」のボタンを押す (まだ選ばずに終わる)
+    case pressQuit = "press-quit"
+    /// 窓に Return キーを押した事を送る (アプリの中で作った出来事。利用者のキー入力は作らない)
+    case keyReturn = "key-return"
+    /// 窓に ⌘Q を押した事を送る (同じく、アプリの中で作った出来事)
+    case keyQuit = "key-quit"
+    /// 窓を出したまま、押さずに待つ (終了を呼ぶのは、KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1 の時だけ。無ければ、人が選ぶのを待つ)
     case wait
 
-    /// 題で探して押すボタンの選び (既定のボタンを押す時と、待つ時は nil)
+    /// 題で探して押すボタンの選び (既定のボタン・終了・キーを送る時と、待つ時は nil)
     public var choice: SafeLaunchChoice? {
         switch self {
         case .pressLoad: return .load
         case .pressSkip: return .skip
         case .pressSetAside: return .setAside
-        case .pressDefault, .wait: return nil
+        case .pressDefault, .pressQuit, .keyReturn, .keyQuit, .wait: return nil
+        }
+    }
+
+    /// この形で、アプリが、ふつうの終了をする見込みか (終わる前に、確認用の起動の結果を書くため)。
+    /// 窓で待つ形は、人が ⌘Q などで終える事が在るので入れる
+    public var mayQuit: Bool {
+        switch self {
+        case .pressQuit, .keyQuit, .wait: return true
+        case .pressDefault, .pressLoad, .pressSkip, .pressSetAside, .keyReturn: return false
         }
     }
 }
@@ -243,7 +278,7 @@ public struct SafeLaunchSelfTestHooks: Equatable, Sendable {
     /// 窓で選んだ事にする選び (`KIKIMIMI_SAFE_LAUNCH_CHOICE`: load・skip・set-aside。無い・知らない値なら load)
     public var choice: SafeLaunchChoice = .load
     /// 本物の窓を出して、ボタンを押させる形 (`KIKIMIMI_SAFE_LAUNCH_CHOICE`: press-default・press-load・press-skip・
-    /// press-set-aside・wait)。この時は choice を使わない
+    /// press-set-aside・press-quit・key-return・key-quit・wait)。この時は choice を使わない
     public var press: SafeLaunchPress?
     /// この結果を読む直前 (印に ID を書いた後) に落ちる (`KIKIMIMI_SELFTEST_CRASH_ON_READ=<結果の ID>`)
     public var crashOnRead: UUID?
@@ -252,6 +287,12 @@ public struct SafeLaunchSelfTestHooks: Equatable, Sendable {
     /// 一覧に入れた 1 秒後 (印を消す前) に、ふつうの終了をする。窓で待つ形 (wait) では、窓を出した 1 秒後
     /// (`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1`)
     public var quitAfterLoad = false
+    /// 知らせの窓の「Finder で表示」で、確認用の起動でも、本物の Finder を開く (`KIKIMIMI_SELFTEST_REAL_FINDER=1`。
+    /// 人が手で確かめる時だけ使う。無ければ、開かずに、見せようとしたファイルを覚えるだけ)
+    public var realFinder = false
+
+    /// ふつうの終了の時に、確認用の起動の結果を書くか (途中で外から終わらせた時は、終了の道を通らないので書かれない)
+    public var reportsOnQuit: Bool { quitAfterLoad || (press?.mayQuit ?? false) }
 
     public init(mode: LaunchMode = LaunchMode.current,
                 environment: [String: String] = ProcessInfo.processInfo.environment) {
@@ -262,5 +303,6 @@ public struct SafeLaunchSelfTestHooks: Equatable, Sendable {
         crashOnRead = environment["KIKIMIMI_SELFTEST_CRASH_ON_READ"].flatMap { UUID(uuidString: $0) }
         crashAfterLoad = environment["KIKIMIMI_SELFTEST_CRASH_AFTER_LOAD"] == "1"
         quitAfterLoad = environment["KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD"] == "1"
+        realFinder = environment["KIKIMIMI_SELFTEST_REAL_FINDER"] == "1"
     }
 }

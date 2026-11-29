@@ -46,8 +46,13 @@ struct SafeLaunchSheet: View {
         .interactiveDismissDisabled()
     }
 
-    /// 選びのボタン (prompt.choices の順)。既定のボタン (Return) は、結果が分かる時は「とっておいて、読み込む」、分からない時は「読み込む」
+    /// 窓のボタン: いちばん前に「ききみみを終了」(⌘Q もここに届く)、その後ろに選びのボタン (prompt.choices の順)。
+    /// 既定のボタン (Return) は、結果が分かる時は「とっておいて、読み込む」、分からない時は「読み込む」
     @ViewBuilder private var buttons: some View {
+        // シートが出ている間は、メニューの「終了」が断られるので、⌘Q をこのボタンで受ける
+        Button(Self.quitTitle) { quitWithoutChoosing() }
+            .keyboardShortcut("q", modifiers: .command)
+            .fixedSize()
         Button(Self.title(of: .skip)) { openWithoutLoading() }
             .fixedSize()
         if prompt.knowsResult {
@@ -70,6 +75,13 @@ struct SafeLaunchSheet: View {
         case .load: return L("Load saved results")
         case .setAside: return L("Set that result aside and load")
         }
+    }
+
+    /// 「ききみみを終了」の題 (確認用の起動が、本物のボタンを題で探すのにも使う)
+    static var quitTitle: String { L("Quit Kikimimi") }
+
+    private func quitWithoutChoosing() {
+        model.quitFromSafeLaunch()
     }
 
     private func openWithoutLoading() {
