@@ -939,3 +939,9 @@ LLM とのチャット (2026-11-20、1ef6407):
 - **確かめ (696f855 の時点、手元。主の会話が走らせた)**: `swift test` は「Executed 727 tests, with 0 failures」。`run_safe_launch.sh` は A〜K の 11 場面とも ok、`REAL SETTINGS DIFF: 0 lines`、終了コード 0。アプリの確認 (任せた側。最後の形のアプリ、3000 行、音声と絵つき) は OK の 7 行・終了コード 0・`time tick` の中央 9.9 ms。`run_monkey.sh` の種 1・2 も `MONKEY OK` (任せた側)。
 - **見ていない事**: Finder が本当に開く事。本物の保存先に印が書かれる事。Return キーそのもの。⌘Q が効かない事を、手で。「監査」ボタンの説明。pt・en・zh の撮り直した絵 (撮ったが、開いていない。pt は、直す前に切れていた言語)。安全な起動の道具は、場面が 3 つから 11 に増えた (手元で 2 分ほど)。CI の参考の段 (10 分まで) に収まるかは、この記録の後の build で見る。
 - **この回の CI (e9a6d6c)**: build (run 46227513590) は、Xcode 16.2・26.3 の 2 列とも success、2 列とも「Executed 727 tests, with 0 failures」。参考の段は、2 列とも、でたらめに触る確認の種 1・2 が `MONKEY OK`、安全な起動の道具は A〜K の 11 場面とも `ok` (機械がボタンを押す場面も、macOS 15 で通った)、`REAL SETTINGS DIFF: 0 lines`。段の長さは 4 分 7〜18 秒。links (run 46227513591) も success。待つ道具 `watch-build.sh` が拾う形が A〜C のままだったので、D〜K の行は、ログから直に読んだ。拾う形を、どの場面の字でも拾うように直した。
+
+### 2026-11-29 (続き 11): PR 30 のマージ
+
+- **main へのマージ**: 利用者の OK (「main へマージ」) で、PR 29 の後の 4 コミット (0638eb1〜50deddf。窓のボタンを機械に押させる確かめ、見つけた 2 つの直し、CI を待つ道具の直し、記録) を main にマージした (PR tokoinx/Kikimimi#30、マージ コミット 7e41c0e。マージの直後、main と枝 50deddf の中身は同じ = `git diff` が 0 行)。
+  - マージの前の確かめ: 枝の先頭 50deddf の build (run 46229693121) と、PR の build (run 46234324439) は、どちらも success (Xcode 16.2・26.3 の 2 列とも「Executed 727 tests, with 0 failures」)。参考の段は、どちらの build でも、安全な起動の 11 場面が 2 列とも ok (計 22)、でたらめに触る確認の種 1・2 が `MONKEY OK`。PR は CLEAN / MERGEABLE だった。エンジンは変えていないので、finetune は走らない。
+  - マージの後の main の CI (7e41c0e): build (run 46236492025) は、2 列とも success、2 列とも「Executed 727 tests, with 0 failures」、「UI LOAD OK」が 2 つ、安全な起動の 22 場面が ok、`MONKEY OK` が 4 つ。links (run 46236492056) も success。
