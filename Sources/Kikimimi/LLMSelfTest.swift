@@ -118,6 +118,12 @@ enum LLMSelfTest {
                     + (c.replacement.map { " -> \($0)" } ?? "") + " (\(c.reason))")
             }
 
+            // 学習した直し (台帳) の自動の直しが、LLM の監査の後も残るか (一時の台帳で。本物の台帳は読まない・書かない)
+            guard ledgerAuditCheck(engine: engine) else {
+                log("SELFTEST FAILED: the learned correction did not survive the LLM audit")
+                return 1
+            }
+
             let duplicateRemoved = report.changes.contains { $0.original.id == segments[3].id && $0.kind == .delete && $0.isConfident }
             if let target {
                 return check(target: target, sources: sources, translations: translations, failed: failed,
@@ -146,6 +152,52 @@ enum LLMSelfTest {
         } catch {
             log("SELFTEST FAILED: \(error.localizedDescription)")
             return 1
+        }
+    }
+
+    /// 台帳つきの監査を、アプリと同じ順 (`AppModel.runPost(.audit)`、前の LLM の監査が無い時) で通す:
+    /// 監査の前の行と AuditOptions (一時の台帳) を 1 回だけ決め、規則だけの `Auditor.audit` → `adopt`、
+    /// 本物のエンジンつきの `Auditor.audit` → `adopt`。LLM の後に、(ア) 台帳の直しが文に残り、(イ) 監査の記録に、
+    /// その直しが学習した直し (自動で当てた物) として残っている事を見る。LLM が何を言ったかは見ない
+    /// (CI の小さいモデルの答えは、でたらめなので)。台帳はメモリの中だけ (ファイルを読まない・書かない)
+    static func ledgerAuditCheck(engine: LlamaEngine) -> Bool {
+        var ledger = CorrectionLedger()
+        // 2 回反映した組は、自動で当てる組になる
+        ledger.record(wrong: "Roblocks", right: "Roblox", language: "en", example: nil, accepted: true)
+        ledger.record(wrong: "Roblocks", right: "Roblox", language: "en", example: nil, accepted: true)
+        let segments = [
+            TranscriptSegment(start: 0, end: 3, text: "Open Roblocks Studio first."),
+            TranscriptSegment(start: 3, end: 6, text: "Then we add a part to the place."),
+            TranscriptSegment(start: 6, end: 9, text: "Press the play button to test it."),
+        ]
+        let clock = Date()
+        do {
+            guard ledger.corrections.first?.isAutomatic == true else {
+                log("LLM AUDIT LEDGER: NG (the temporary pair is not automatic)")
+                return false
+            }
+            var transcript = Transcript(sourceName: "ledger check", segments: segments, language: "en")
+            let before = transcript.segmentsBeforeAudit
+            let options = AuditOptions(ledger: ledger, decisions: transcript.audit?.userDecisions ?? [:])
+            transcript.adopt(try Auditor.audit(before, language: "en", options: options, generator: nil,
+                                               modelName: nil, shouldCancel: { false }))
+            let afterRules = transcript.segments.first { $0.id == segments[0].id }?.text ?? ""
+            transcript.adopt(try Auditor.audit(before, language: "en", options: options, generator: engine,
+                                               modelName: engine.modelDescription, shouldCancel: { false }))
+            let text = transcript.segments.first { $0.id == segments[0].id }?.text ?? ""
+            let change = transcript.audit?.change(forSegment: segments[0].id)
+            let textKept = text.contains("Roblox") && !text.contains("Roblocks")
+            let recorded = change?.origin == .ledger && change?.isApplied == true
+            let llmRan = transcript.audit?.model != nil
+            let ok = textKept && recorded && llmRan
+            log("LLM AUDIT LEDGER: learned correction after the LLM audit \(ok ? "ok" : "NG")"
+                + " (after rules \(afterRules.debugDescription), after the LLM \(text.debugDescription),"
+                + " change origin \(change.map { $0.origin.rawValue } ?? "none"), applied \(change?.isApplied ?? false),"
+                + " LLM audit recorded \(llmRan), \(seconds(since: clock)))")
+            return ok
+        } catch {
+            log("LLM AUDIT LEDGER: NG (\(error.localizedDescription))")
+            return false
         }
     }
 

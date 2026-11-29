@@ -6,6 +6,9 @@ import Foundation
 public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
     /// いまの書き方の番号
     public static let currentFormatVersion = 1
+    /// 読み込む時の、知らせ (`postNote`) の文字数の上限。これより長い分は、読み込みで切る
+    /// (とても長い知らせを書いたファイルで、画面が止まらないように)
+    public static let maxPostNoteLength = 2_000
 
     public var formatVersion: Int
     public var id: UUID
@@ -28,12 +31,16 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
     public var versions: [VersionInfo]
     /// メモ。`notes.md` に書く (JSON には入れない)
     public var notes: String
+    /// 監査・翻訳の後の知らせ (例: 「N か所で読めなかった」「翻訳できませんでした」)。
+    /// 出した時の画面の言語のまま。無い時は nil (項目ごと書かない。古いファイルも nil と読む)。版には入れない
+    public var postNote: String?
 
     public init(formatVersion: Int = SavedDocument.currentFormatVersion, id: UUID = UUID(), title: String,
                 sourcePath: String? = nil, isRecording: Bool = false, createdAt: Date = Date(),
                 updatedAt: Date? = nil, languageCode: String? = nil, autoMixedFrom: String? = nil,
                 vadSkippedAutomatically: Bool = false,
-                transcript: Transcript, versions: [VersionInfo] = [], notes: String = "") {
+                transcript: Transcript, versions: [VersionInfo] = [], notes: String = "",
+                postNote: String? = nil) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -47,11 +54,12 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         self.transcript = transcript
         self.versions = versions
         self.notes = notes
+        self.postNote = postNote
     }
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, id, title, sourcePath, isRecording, createdAt, updatedAt
-        case languageCode, autoMixedFrom, vadSkippedAutomatically, transcript, versions
+        case languageCode, autoMixedFrom, vadSkippedAutomatically, transcript, versions, postNote
     }
 
     public init(from decoder: Decoder) throws {
@@ -72,6 +80,9 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         vadSkippedAutomatically = try c.decodeIfPresent(Bool.self, forKey: .vadSkippedAutomatically) ?? false
         versions = try c.decodeIfPresent([VersionInfo].self, forKey: .versions) ?? []
         notes = ""
+        // 知らせは、上限の長さで切って読む。空の文は、無いのと同じにする
+        let note = try c.decodeIfPresent(String.self, forKey: .postNote)
+        postNote = note.flatMap { $0.isEmpty ? nil : String($0.prefix(SavedDocument.maxPostNoteLength)) }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -88,6 +99,7 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         if vadSkippedAutomatically { try c.encode(true, forKey: .vadSkippedAutomatically) }
         try c.encode(transcript, forKey: .transcript)
         try c.encode(versions, forKey: .versions)
+        if let postNote, !postNote.isEmpty { try c.encode(postNote, forKey: .postNote) }
     }
 
     /// いちばん新しい、自分で残した版 (「いちばん新しい版に上書き」で上書きするもの)
