@@ -1,6 +1,7 @@
 // 安全な起動の所: 前の起動が、保存した結果の読み込みの途中で終わった時に、読み込む前に利用者に選ばせる。
 // 印の読み書きは KikimimiCore の LaunchGuard。窓は Views/SafeLaunchSheet.swift。
 
+import AppKit
 import Foundation
 import KikimimiCore
 
@@ -109,9 +110,34 @@ extension AppModel {
         }
     }
 
-    /// ふつうに終了する時 (applicationWillTerminate): 印を消す。窓が出たまま (利用者がまだ選んでいない) の時は消さない
+    /// 窓の「ききみみを終了」(SafeLaunchSheet。⌘Q もこのボタンに届く): まだ選んでいないので、印は残す (次の起動で、また窓が出る)。
+    /// シートが出たままでは、macOS が終了を断るので、窓を閉じてから、閉じきった後に、ふつうの終了を呼ぶ
+    func quitFromSafeLaunch() {
+        guard let prompt = safeLaunchPrompt else { return }
+        safeLaunchQuitUndecided = true
+        safeLaunchPrompt = nil
+        LaunchLog.note("safe launch: quit without choosing")
+        if LaunchMode.current.isSelfTest { safeLaunchReport.append(prompt.quitReportLine()) }
+        Task { @MainActor in
+            // 次の回りまで待ち、シートが閉じきるのを待つ (長くて 3 秒)
+            await Task.yield()
+            let end = Date().addingTimeInterval(3)
+            while MainWindow.all().contains(where: { $0.attachedSheet != nil }), Date() < end {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            NSApplication.shared.terminate(nil)
+            // ここに来るのは、終了が断られた時だけ
+            LaunchLog.note("safe launch: the quit returned without ending the app")
+            if LaunchMode.current.isSelfTest {
+                safeLaunchReport.append("SAFE LAUNCH: the quit from the sheet returned without ending the app")
+            }
+        }
+    }
+
+    /// ふつうに終了する時 (applicationWillTerminate): 印を消す。窓が出たまま (利用者がまだ選んでいない) の時と、
+    /// 窓の「ききみみを終了」で終わる時は消さない
     func launchGuardOnQuit() {
-        guard safeLaunchPrompt == nil, let mark = launchGuard else { return }
+        guard safeLaunchPrompt == nil, !safeLaunchQuitUndecided, let mark = launchGuard else { return }
         // 裏の列で読み込みの途中なら、読み終えるまで待ってから消す (後から印が書かれて残らないように)
         library?.flush()
         mark.clear()

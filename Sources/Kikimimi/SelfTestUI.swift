@@ -87,6 +87,45 @@ enum SelfTestUI {
         return true
     }
 
+    // MARK: キー
+
+    /// アプリの中で作って送るキー
+    enum Key {
+        case returnKey
+        case commandQ
+
+        var name: String { self == .returnKey ? "Return" : "Command-Q" }
+    }
+
+    /// キーを押した事 (keyDown の出来事) を、アプリの中で作って、その窓へ送る。どの道で送ったかの文を返す。
+    /// 利用者の本物のキー入力は作らない (CGEvent で外へ出さない。アクセシビリティの許しも要らない)。
+    /// その窓が入力を受ける窓 (key window) の時は、人が押した時と同じ NSApp.sendEvent で送る。
+    /// そうでない時 (アプリが前に出ていない時など。NSApp.sendEvent は、キーを入力を受ける窓へ送るので届かない) は、
+    /// その窓の performKeyEquivalent (ボタンのキーの割り当てを探す道) へ、じかに渡し、受けなければ、その窓の sendEvent へ渡す
+    static func send(_ key: Key, to window: NSWindow) -> String {
+        let characters = key == .returnKey ? "\r" : "q"
+        let flags: NSEvent.ModifierFlags = key == .returnKey ? [] : .command
+        let keyCode: UInt16 = key == .returnKey ? 36 : 12
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil,
+                                           characters: characters, charactersIgnoringModifiers: characters,
+                                           isARepeat: false, keyCode: keyCode) else {
+            return "not sent (the key event could not be made)"
+        }
+        let app = NSApplication.shared
+        let state = "app active \(app.isActive ? "yes" : "no"), key window \(app.keyWindow === window ? "the sheet" : app.keyWindow == nil ? "none" : "another window")"
+        if app.keyWindow === window {
+            app.sendEvent(event)
+            return "NSApp.sendEvent (\(state))"
+        }
+        if window.performKeyEquivalent(with: event) {
+            return "the sheet's performKeyEquivalent, taken (\(state))"
+        }
+        window.sendEvent(event)
+        return "the sheet's sendEvent, after performKeyEquivalent did not take it (\(state))"
+    }
+
     // MARK: 入力の欄
 
     /// その窓の中の、文を入れられる欄 (編集できる NSTextField)。画面の上の順
@@ -124,9 +163,13 @@ enum SelfTestUI {
         return true
     }
 
-    // 説明 (マウスを乗せると出る文。SwiftUI の `.help`) を読む手だては、置いていない: 2026-11-29 に試したが、
-    // view の toolTip (「監査」のボタンを含む NSButton 12 個・窓の中の全部の view) は、どれも空で、
-    // accessibility の木も、この起動の中からは、窓の SwiftUI の部品の下が作られない (名前で探して 0 個) ため、読めなかった
+    // 説明 (マウスを乗せると出る文。SwiftUI の `.help`) を読む手だては、置いていない。2026-11-29 に試した事:
+    // (1) view の toolTip (「監査」のボタンを含む NSButton・窓の中の全部の view) は、どれも空。
+    // (2) accessibility の木は、この起動の中からは、窓の SwiftUI の部品の下が作られない (名前で探して 0 個)。
+    // (3) マウスが動いた事 (NSEvent.mouseEvent の mouseMoved) を作って窓の sendEvent へ送ると、説明の窓 (NSToolTipPanel) は
+    //     出た (初めのボタンで visible 156x18)。ただ、中は NSVisualEffectView と NSCustomToolTipDrawView (字を自分で描く、
+    //     公開されていない view) だけで、NSTextField・NSTextView・toolTip・accessibility の値と名前と題からは、文が読めなかった。
+    //     2 つ目からのボタンでは、説明の窓は出なかった (送り方を変えずに続けて送った時)
 
     // MARK: 待つ
 
@@ -167,61 +210,95 @@ enum SafeLaunchPressDriver {
             return
         }
         // 出きって、ボタンが並ぶまで待つ
-        _ = await SelfTestUI.wait(seconds: 2) { SelfTestUI.buttons(in: sheet).count >= prompt.choices.count }
+        _ = await SelfTestUI.wait(seconds: 2) { SelfTestUI.buttons(in: sheet).count >= prompt.buttonCount }
         try? await Task.sleep(nanoseconds: 300_000_000)
         // SwiftUI のボタン (SwiftUIAppKitButton) は、NSButton の題が空で (字は中の SwiftUI の view が描く)、
         // accessibility の名前も、この起動の中からは読めない (2026-11-29 に試した)。
-        // そこで、題で探せない時は、窓の並び (横なら左から右、縦なら上から下) が prompt.choices の順
-        // (SafeLaunchSheet の並び) である事を使って、位置で探す
+        // そこで、題で探せない時は、窓の並び (横なら左から右、縦なら上から下) が、「ききみみを終了」の後に prompt.choices の順
+        // (SafeLaunchSheet の並び。SafeLaunchPrompt.buttonIndex) である事を使って、位置で探す
         let row = SelfTestUI.buttonsInReadingOrder(in: sheet)
-        guard row.count == prompt.choices.count else {
-            fail("the safe launch sheet has \(row.count) button(s), expected \(prompt.choices.count)"
+        guard row.count == prompt.buttonCount else {
+            fail("the safe launch sheet has \(row.count) button(s), expected \(prompt.buttonCount)"
                  + " (buttons \(SelfTestUI.buttonDetails(in: sheet)))")
             return
         }
         var byPosition = false
-        // ボタンの題: 読めればその題、読めなければ、位置に当たる選びの題
+        // 位置に当たるボタンの題 (0 は「ききみみを終了」)
+        func expectedTitle(at index: Int) -> String {
+            prompt.choice(atButton: index).map { SafeLaunchSheet.title(of: $0) } ?? SafeLaunchSheet.quitTitle
+        }
+        // ボタンの題: 読めればその題、読めなければ、位置に当たる題
         func title(of button: NSButton) -> String {
             let read = SelfTestUI.title(of: button)
             guard read.isEmpty, let i = row.firstIndex(where: { $0 === button }) else { return read }
             byPosition = true
-            return SafeLaunchSheet.title(of: prompt.choices[i])
+            return expectedTitle(at: i)
         }
         let defaultButton = SelfTestUI.defaultButton(in: sheet)
         let defaultTitle = defaultButton.map { title(of: $0) } ?? "none"
-        // 窓で待つ形: 押さずに、出ている事だけを書く
+        // 並び方 (横 1 段か、縦か)。言語によって、横に入らない時は縦に並ぶ
+        let heights = Set(row.map { Int(SelfTestUI.screenFrame(of: $0).midY.rounded()) })
+        let layout = "buttons in \(heights.count == 1 ? "a row" : "a column")"
+        // 窓で待つ形: 押さずに、出ている事だけを書く (終了を呼ぶのは quitAfter の時だけ。無ければ、人が選ぶのを待つ)
         if press == .wait {
             model.safeLaunchReport.append("SAFE LAUNCH: waiting on the sheet (default button \"\(defaultTitle)\";"
-                                          + " buttons \(row.map { title(of: $0) }))")
+                                          + " buttons \(row.map { title(of: $0) }); \(layout))")
             if quitAfter { await quitNormally(model: model) }
             return
         }
-        // 2. ボタンを探して押す
+        // 2a. キーを送る形 (Return・⌘Q)。ボタンは押さず、窓にキーを押した事を送る
+        if press == .keyReturn || press == .keyQuit {
+            let key: SelfTestUI.Key = press == .keyReturn ? .returnKey : .commandQ
+            let route = SelfTestUI.send(key, to: sheet)
+            model.safeLaunchReport.append("SAFE LAUNCH: sent the key \(key.name) through \(route)"
+                                          + " (default button \"\(defaultTitle)\"; \(layout))")
+            await afterPress(press, label: "the key \(key.name)", model: model, window: window, sheet: sheet)
+            return
+        }
+        // 2b. ボタンを探して押す
         let target: NSButton?
-        if let choice = press.choice {
+        if press == .pressQuit {
+            target = SelfTestUI.button(titled: SafeLaunchSheet.quitTitle, in: sheet) ?? row.first
+        } else if let choice = press.choice {
             target = SelfTestUI.button(titled: SafeLaunchSheet.title(of: choice), in: sheet)
-                ?? prompt.choices.firstIndex(of: choice).map { row[$0] }
+                ?? prompt.buttonIndex(of: choice).map { row[$0] }
         } else {
             target = defaultButton
         }
         guard let button = target else {
-            let wanted = press.choice.map { "\"\(SafeLaunchSheet.title(of: $0))\"" } ?? "default button"
+            let wanted = press == .pressQuit ? "\"\(SafeLaunchSheet.quitTitle)\""
+                : press.choice.map { "\"\(SafeLaunchSheet.title(of: $0))\"" } ?? "default button"
             fail("no \(wanted) on the safe launch sheet (buttons \(SelfTestUI.buttonDetails(in: sheet)))")
             return
         }
         let pressedTitle = title(of: button)
-        // 並び方 (横 1 段か、縦か)。言語によって、横に入らない時は縦に並ぶ
-        let heights = Set(row.map { Int(SelfTestUI.screenFrame(of: $0).midY.rounded()) })
         model.safeLaunchReport.append("SAFE LAUNCH: pressed \"\(pressedTitle)\" (default button \"\(defaultTitle)\")"
-                                      + "; buttons in \(heights.count == 1 ? "a row" : "a column")"
+                                      + "; \(layout)"
                                       + (byPosition ? "; buttons found by their order (the SwiftUI buttons have no readable title)" : ""))
         guard SelfTestUI.press(button) else {
             fail("the button \"\(pressedTitle)\" could not be pressed (disabled)")
             return
         }
+        await afterPress(press, label: "pressing \"\(pressedTitle)\"", model: model, window: window, sheet: sheet)
+    }
+
+    /// 押した (キーを送った) 後: 終了の形では、アプリが終わるのを待つ (終わらなければ、その事を書く)。
+    /// ほかの形では、窓が閉じるのを待ち、知らせの窓が出れば「Finder で表示」を押す
+    private static func afterPress(_ press: SafeLaunchPress, label: String, model: AppModel,
+                                   window: NSWindow, sheet: NSWindow) async {
+        if press == .pressQuit || press == .keyQuit {
+            // ここで止まる見込み (ふつうの終了で、AppDelegate が結果を書いて終わる)。5 秒たっても動いていれば、届かなかった
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            let shown = model.safeLaunchPrompt != nil || window.attachedSheet === sheet
+            model.safeLaunchReport.append("SAFE LAUNCH FAILED: the app did not quit after \(label)"
+                                          + " (the sheet is \(shown ? "still shown" : "closed"))")
+            return
+        }
         // 押しても窓が閉じない (選びが届かない) 時は、その事を書く
         let closed = await SelfTestUI.wait(seconds: 3) { model.safeLaunchPrompt == nil && window.attachedSheet !== sheet }
-        if !closed { fail("the safe launch sheet is still shown after pressing \"\(pressedTitle)\"") }
+        if !closed {
+            model.safeLaunchReport.append("SAFE LAUNCH FAILED: the safe launch sheet is still shown after \(label)")
+        }
         // 3. 知らせの窓 (読み込みの後の知らせ) が出れば、「Finder で表示」を押す
         await pressNoticeShowInFinder(model: model, window: window)
     }

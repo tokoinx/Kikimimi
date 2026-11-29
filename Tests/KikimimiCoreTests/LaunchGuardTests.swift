@@ -182,6 +182,39 @@ final class LaunchGuardTests: XCTestCase {
         XCTAssertEqual(prompt.resolve(.setAside), .setAside)
         XCTAssertEqual(prompt.reportLine(choice: .setAside),
                        "SAFE LAUNCH: the last launch did not finish (stage reading, result \(id.uuidString)); choice set-aside")
+        XCTAssertEqual(prompt.quitReportLine(),
+                       "SAFE LAUNCH: the last launch did not finish (stage reading, result \(id.uuidString)); quit without choosing")
+    }
+
+    /// 手で確かめる道具 (tools/monkey/manual_check.sh の write_mark) が、じかに書く形の印を、段階 reading・その ID と読む
+    func testLeftoverReadsTheMarkWrittenByTheManualCheckTool() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("launch-guard-manual-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = UUID()
+        let text = "{\n  \"appVersion\" : \"manual check\",\n  \"readingID\" : \"\(id.uuidString)\",\n"
+            + "  \"stage\" : \"reading\",\n  \"startedAt\" : \"2026-11-29T08:47:21Z\"\n}\n"
+        try Data(text.utf8).write(to: root.appendingPathComponent(LaunchGuard.fileName))
+        let left = try XCTUnwrap(LaunchGuard(root: root, appVersion: "v").leftover())
+        XCTAssertEqual(left.stage, .reading)
+        XCTAssertEqual(left.resultID, id)
+        XCTAssertEqual(left.appVersion, "manual check")
+        XCTAssertNotNil(left.startedAt)
+    }
+
+    /// 窓のボタンの並び: いちばん前 (位置 0) が「ききみみを終了」で、その後ろが choices の順
+    func testButtonOrderPutsQuitFirst() {
+        let id = UUID()
+        let known = SafeLaunchPrompt(UnfinishedLaunch(stage: .reading, resultID: id, appVersion: "v", startedAt: nil)) { $0 == id }
+        XCTAssertEqual(known.buttonCount, 4)
+        XCTAssertEqual(known.buttonIndex(of: .skip), 1)
+        XCTAssertEqual(known.buttonIndex(of: .load), 2)
+        XCTAssertEqual(known.buttonIndex(of: .setAside), 3)
+        XCTAssertEqual((0..<5).map { known.choice(atButton: $0) }, [nil, .skip, .load, .setAside, nil])
+        let unknown = SafeLaunchPrompt(UnfinishedLaunch(stage: .showing, resultID: nil, appVersion: "v", startedAt: nil)) { _ in true }
+        XCTAssertEqual(unknown.buttonCount, 3)
+        XCTAssertNil(unknown.buttonIndex(of: .setAside))
+        XCTAssertEqual((0..<4).map { unknown.choice(atButton: $0) }, [nil, .skip, .load, nil])
     }
 
     func testPromptWhenTheResultIsNotKnown() {
@@ -274,5 +307,30 @@ final class LaunchGuardTests: XCTestCase {
         XCTAssertEqual(SafeLaunchPress.pressSetAside.choice, .setAside)
         XCTAssertEqual(SafeLaunchPress.pressSkip.choice, .skip)
         XCTAssertEqual(SafeLaunchPress.pressLoad.choice, .load)
+        XCTAssertNil(SafeLaunchPress.pressQuit.choice)
+        XCTAssertNil(SafeLaunchPress.keyReturn.choice)
+        XCTAssertNil(SafeLaunchPress.keyQuit.choice)
+    }
+
+    /// ふつうの終了で結果を書くのは、終了をする形 (QUIT_AFTER_LOAD・press-quit・key-quit・wait) の時だけ
+    func testReportsOnQuitOnlyForQuittingForms() {
+        func hooks(_ env: [String: String]) -> SafeLaunchSelfTestHooks { SafeLaunchSelfTestHooks(mode: .selfTest, environment: env) }
+        for value in ["press-quit", "key-quit", "wait"] {
+            XCTAssertTrue(hooks(["KIKIMIMI_SAFE_LAUNCH_CHOICE": value]).reportsOnQuit, value)
+        }
+        for value in ["press-default", "press-load", "press-skip", "press-set-aside", "key-return", "load", "skip"] {
+            XCTAssertFalse(hooks(["KIKIMIMI_SAFE_LAUNCH_CHOICE": value]).reportsOnQuit, value)
+        }
+        XCTAssertTrue(hooks(["KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD": "1"]).reportsOnQuit)
+    }
+
+    /// 本物の Finder を開く口 (KIKIMIMI_SELFTEST_REAL_FINDER=1) は、確認用の起動の時だけ読む
+    func testRealFinderIsReadOnlyInSelfTestLaunches() {
+        let env = ["KIKIMIMI_SELFTEST_REAL_FINDER": "1"]
+        XCTAssertTrue(SafeLaunchSelfTestHooks(mode: .selfTest, environment: env).realFinder)
+        XCTAssertFalse(SafeLaunchSelfTestHooks(mode: .selfTest, environment: [:]).realFinder)
+        for mode in [LaunchMode.app, .tool] {
+            XCTAssertFalse(SafeLaunchSelfTestHooks(mode: mode, environment: env).realFinder)
+        }
     }
 }

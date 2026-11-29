@@ -15,8 +15,10 @@ import KikimimiCore
 /// 4 = 呼ばれてもウインドウが戻らない、5 = 安全な起動の窓のボタンを押させる形 (`KIKIMIMI_SAFE_LAUNCH_CHOICE=press-…`) で、
 /// 窓が出ない・ボタンが無い・押しても窓が閉じない
 ///
-/// 確認の途中で、ふつうの終了 (`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1`) をした時は、終わる前 (applicationWillTerminate の
-/// 印を消した後) に、その時までの行と、印が残っているかを書く (終了コードは、ふつうの終了の 0)
+/// 確認の途中で、ふつうの終了 (`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1`、安全な起動の窓の「ききみみを終了」・⌘Q、
+/// 窓で待つ形 `KIKIMIMI_SAFE_LAUNCH_CHOICE=wait` で人が終える) をした時は、終わる前 (applicationWillTerminate の
+/// 印を消した後) に、その時までの行と、印が残っているかを書く (終了コードは、ふつうの終了の 0)。
+/// 秒の上限は 600 (人が手で確かめる時の長さ)。既定は 5
 ///
 /// whisper.cpp / llama.cpp の情報は、別のスレッドで取る。取るのに Metal の準備で 15〜46 秒かかる事があり、
 /// メインスレッドで待つと、止まった時の見張りも仕掛けられず、結果も書かれないため。
@@ -26,7 +28,8 @@ enum LaunchSelfTest {
         let seconds: Double = {
             guard let i = arguments.firstIndex(of: "--selftest-launch"), i + 1 < arguments.count,
                   let value = Double(arguments[i + 1]), value > 0 else { return 5 }
-            return min(value, 60)
+            // 上限 600 秒 (人が手で確かめる時に、窓を触る間。tools/monkey/manual_check.sh)
+            return min(value, 600)
         }()
         let reportPath: String? = {
             guard let i = arguments.firstIndex(of: "--report"), i + 1 < arguments.count else { return nil }
@@ -50,9 +53,10 @@ enum LaunchSelfTest {
         let report: ([String], Int32) -> Never = { lines, code in
             finish(header + engines.lines() + lines, code: code, reportPath: reportPath)
         }
-        // 確かめが、ふつうの終了をした時 (KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1。AppDelegate の applicationWillTerminate から):
-        // 終わる前に結果を書く。外から終わらせた時は書かない (確かめの途中で終わったのに、合格の行が出ないように)
-        if SafeLaunchSelfTestHooks().quitAfterLoad {
+        // 確かめが、ふつうの終了をした時 (KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1・安全な起動の窓の「ききみみを終了」を押す・⌘Q を送る・
+        // 窓で待つ形で人が終える。AppDelegate の applicationWillTerminate から): 終わる前に結果を書く。
+        // 外から終わらせた時は書かない (確かめの途中で終わったのに、合格の行が出ないように)
+        if SafeLaunchSelfTestHooks().reportsOnQuit {
             MainActor.assumeIsolated {
                 reportOnQuit = {
                     var lines: [String] = []
@@ -132,7 +136,21 @@ enum LaunchSelfTest {
     private static func safeLaunchLines() -> [String] {
         guard let model = AppDelegate.shared?.model else { return ["SAFE LAUNCH: unknown (the window has not handed over its model)"] }
         guard model.launchGuard != nil else { return ["SAFE LAUNCH: not used (no library folder in this launch)"] }
-        return model.safeLaunchReport
+        var lines = model.safeLaunchReport
+        // 人が手で確かめる形 (窓で待ち、終了を呼ばない): 人が知らせの窓の「Finder で表示」を押したかと、見せたファイル
+        let hooks = SafeLaunchSelfTestHooks()
+        if hooks.press == .wait, !hooks.quitAfterLoad {
+            if let revealed = model.selfTestRevealedFiles {
+                let names = revealed.map { url in
+                    String(url.deletingLastPathComponent().lastPathComponent.prefix(8)) + "/" + url.lastPathComponent
+                }
+                lines.append("NOTICE: Show in Finder was pressed; revealed \(revealed.count) file(s) \(names);"
+                             + " the real Finder was \(hooks.realFinder ? "asked to open" : "not opened")")
+            } else {
+                lines.append("NOTICE: Show in Finder was not pressed")
+            }
+        }
+        return lines
     }
 
     /// Dock のアイコンを押したとき・動いているアプリを `open` したときに届く合図 (reopen) を、自分に送る

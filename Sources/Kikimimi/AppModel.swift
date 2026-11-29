@@ -193,6 +193,8 @@ final class AppModel {
     @ObservationIgnored var launchGuard: LaunchGuard?
     /// 確認用の起動 (`--selftest-launch`) の報告に入れる、安全な起動の行
     @ObservationIgnored var safeLaunchReport: [String] = []
+    /// 安全な起動の窓で「ききみみを終了」を押した (まだ選んでいない)。この時は、終了の時に印を消さない
+    @ObservationIgnored var safeLaunchQuitUndecided = false
     /// 少し待ってから document.json を書く予定 (ジョブの id ごと)
     @ObservationIgnored var documentSaveTimers: [UUID: Task<Void, Never>] = [:]
     /// 少し待ってから notes.md を書く予定 (ジョブの id ごと)
@@ -323,10 +325,14 @@ final class AppModel {
 
     /// 知らせの窓の「Finder で見せる」: 知らせに関わるファイルを Finder で選んで見せ、知らせを閉じる。
     /// 確認用の起動の時は、Finder を開かずに、見せようとしたファイルを覚えるだけにする
+    /// (人が手で確かめる時の `KIKIMIMI_SELFTEST_REAL_FINDER=1` が在る時だけ、確認用の起動でも、覚えた上で Finder を開く)
     func revealNoticeFiles() {
         let files = noticeFiles
         if LaunchMode.current.isSelfTest {
             selfTestRevealedFiles = files
+            if SafeLaunchSelfTestHooks().realFinder, !files.isEmpty {
+                NSWorkspace.shared.activateFileViewerSelecting(files)
+            }
         } else if !files.isEmpty {
             NSWorkspace.shared.activateFileViewerSelecting(files)
         }

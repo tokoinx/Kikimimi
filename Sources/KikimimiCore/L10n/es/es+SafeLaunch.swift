@@ -6,6 +6,7 @@ extension L10nTables {
         "Your saved results have not been loaded yet. If one of them is the cause, you can open Kikimimi without loading them and look at the files in Finder.": "Los resultados guardados aún no se han cargado. Si uno de ellos es la causa, puedes abrir Kikimimi sin cargarlos y revisar los archivos en el Finder.",
         "Kikimimi stopped while reading one saved result. You can set that result aside and load the rest. Its file is kept in its folder as “document.unreadable-…”.": "Kikimimi se detuvo mientras leía un resultado guardado. Puedes apartar ese resultado y cargar el resto. Su archivo se conserva en su carpeta como “document.unreadable-…”.",
         "Load saved results": "Cargar resultados guardados",
+        "Quit Kikimimi": "Salir de Kikimimi",
         "Open without loading": "Abrir sin cargar",
         "Set that result aside and load": "Apartar ese resultado y cargar",
         "The result that was being read when Kikimimi stopped was set aside. Its file is kept in its folder as “document.unreadable-…”.": "Se apartó el resultado que se estaba leyendo cuando Kikimimi se detuvo. Su archivo se conserva en su carpeta como “document.unreadable-…”.",
