@@ -962,3 +962,9 @@ LLM とのチャット (2026-11-20、1ef6407):
 - **確かめ (769a792 の時点、手元)**: `swift test` は「Executed 731 tests, with 0 failures」(主の会話)。`run_safe_launch.sh` は A〜N の 14 場面とも ok、`REAL SETTINGS DIFF: 0 lines`、終了コード 0 (主の会話。ドイツ語でも 14 場面とも ok = 任せた側)。アプリの確認 (任せた側。3000 行、音声と絵つき) は OK の 7 行・終了コード 0・`time tick` の中央 9.5 ms。
 - **主の会話の誤り (直した)**: 絵を見た側の「中国語の本文に半角の `,` が在る」を確かめる前に、置き換えの台本を走らせ、英語の鍵の中の `”, ` まで全角に変えてしまった (訳の試験が 1 件落ちた)。鍵の側だけを戻し、中国語の表は、元と同じ (差分 0 行)、訳の試験は 14 件で失敗 0。指摘の所は、もともと全角の「，」だった。
 - **見ていない事**: `manual_check.sh` の本番 (窓を人が触る所、⌘Q の後の報告、鍵を戻す道の本物の `defaults write`)。本物の ⌘Q・Return・Finder・説明。CI での、足した場面 L〜N (この記録の後の build で見る。参考の段は、場面が 14 に増えた)。
+
+### 2026-11-29 (続き 13): PR 31 のマージ
+
+- **main へのマージ**: 利用者の OK (「main へマージ」) で、PR 30 の後の 3 コミット (50a1e4b・769a792・6bfe541。安全な起動の窓の「終了」のボタン、キーの確かめ、利用者が手で確かめる道具、記録) を main にマージした (PR tokoinx/Kikimimi#31、マージ コミット cc3521e。マージの直後、main と枝 6bfe541 の中身は同じ = `git diff` が 0 行)。
+  - マージの前の確かめ: 枝の先頭 6bfe541 の build (run 46248509096) と、PR の build (run 46251299130) は、どちらも success (Xcode 16.2・26.3 の 2 列とも「Executed 731 tests, with 0 failures」)。参考の段は、どちらの build でも、安全な起動の 14 場面が 2 列とも ok (計 28。足した L・M・N = 機械が「終了」を押す・Return と ⌘Q のキーを送る、も、macOS 15 で通った)、でたらめに触る確認の種 1・2 が `MONKEY OK`。段の長さは 4 分 18〜26 秒。PR は CLEAN / MERGEABLE だった。エンジンは変えていないので、finetune は走らない。
+  - マージの後の main の CI (cc3521e): build (run 46254053994) は、2 列とも success、2 列とも「Executed 731 tests, with 0 failures」、「UI LOAD OK」が 2 つ、安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ。links (run 46254054001) も success。

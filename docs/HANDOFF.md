@@ -15,8 +15,8 @@
 
 ## いまの状態 (2026-11-29)
 
-- 作業の枝は `feature/auditor-translation`。main は 7e41c0e (PR tokoinx/Kikimimi#30 まで入っている)。枝は、その後に、安全な起動の窓の「終了」のボタン・キーの確かめ・利用者が手で確かめる道具 (769a792)、記録を足した状態 (main には、まだ入れていない)。
-- `swift test`: 731 件で失敗 0 (手元)。CI は、main の 7e41c0e の build (run 46236492025) が、Xcode 16.2・26.3 の 2 列とも success・727 件で失敗 0。参考の段「Monkey tools」も、macOS 15 の 2 列で通っている。769a792 の CI は、この記録の後の build で見る。
+- 作業の枝は `feature/auditor-translation`。main は cc3521e (PR tokoinx/Kikimimi#31 まで入っている)。枝だけに在るのは、その後の記録のコミットだけ (コードは、main と同じ)。
+- `swift test`: 731 件で失敗 0 (手元と、CI の Xcode 16.2・26.3 の 2 列。main の cc3521e の build = run 46254053994)。CI の参考の段「Monkey tools」(変な保存ファイルの 8 場面、でたらめに触る確認の種 2 つ、安全な起動の 14 場面) も、macOS 15 の 2 列で通っている (段の長さは 4 分 20 秒ほど。上限は 10 分)。
 - アプリの確認 (3000 行、音声と絵つき) の OK の行は 7 つ: UI LOAD・LIBRARY・AUDIT FLOW・RETRANSLATE・PRACTICE・CHAT・ADAPTER MESSAGE。終了コード 0。絵は 28 枚 (23〜27 は、LLM の失敗の知らせと、チャットの間の「一時停止」。28 は、安全な起動の窓)。受け付ける行の数は 37 から。起動の確認 (`--selftest-launch`) の上限は 600 秒。
 - 手元の Mac: macOS 14.8.3、M1、16 GB、Xcode 16.2。CI の Mac: macos-15 (仮想、3 コア、7 GB)。macOS 15 以降の実機は、無い。
 - 近ごろ入れた物 (詳しくは、記録の同じ日付): 聞き取った文を手で直す機能と、直した組を覚える仕組み (11-22〜27)。一覧の決まり 4 を、アプリの確認が回数で見る (11-27)。訳の列が狭い時の並び (11-27・11-28)。LLM が失敗した時・答えが空や途中で切れた時の知らせと試験 (11-28)。macOS 15 以降で、たまった行へ 10 行ずつ動かして追いつく (11-28)。 でたらめな入力で試す道具 (`tools/monkey/`・`MonkeyTests`・`--selftest-monkey`) と、それで見つけた 9 つの直し (11-28・29)。
