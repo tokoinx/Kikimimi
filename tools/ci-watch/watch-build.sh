@@ -56,7 +56,7 @@ fi
 
 # 試験の件数 (全体の行だけ。100 件より少ない組の行は出さない) と、アプリの確認の行。
 # 道具 (tools/monkey) の段からは、MONKEY OK・FAILED の行、終了コードが 0 でない場面・種の行 (「名前: exit N |」)、
-# 本物の設定の違いの行 (REAL SETTINGS DIFF) を拾う
+# 安全な起動の場面の行 (run_safe_launch.sh の「A: ok |」「B: FAILED (…) |」)、本物の設定の違いの行 (REAL SETTINGS DIFF) を拾う
 gh run view "$RUN" --repo "$REPO" --log \
-  | grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI LOAD: SLOW|UI LOAD FAILED|UI LOAD RETRY: the|narrow window|screenshot failed|MONKEY (OK|FAILED)|: exit [1-9][0-9]* \||REAL SETTINGS DIFF" \
+  | grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI LOAD: SLOW|UI LOAD FAILED|UI LOAD RETRY: the|narrow window|screenshot failed|MONKEY (OK|FAILED)|: exit [1-9][0-9]* \|| [ABC]: (ok|FAILED|SKIPPED)|REAL SETTINGS DIFF" \
   | grep -a -v -E 'echo|ui-load-3000-run1\.log' | cut -f1,3-| sed -E 's/[0-9T:.-]+Z //' | cut -c1-200 | sort | uniq -c

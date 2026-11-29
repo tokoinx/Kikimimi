@@ -113,6 +113,23 @@ KIKIMIMI_MONKEY_STEPS=1000 tools/monkey/run_monkey.sh "$TMPDIR/kikimimi-monkey" 
 
 操作を足す時は、`MonkeyRun.actions` に 1 つ足します (「何をするかを決める」`prepare` では状態を変えず、乱数はそこでだけ使う。足あとに書く文と、行う中身を返す)。変な値は `KikimimiCore` の `HostileValues` から取ります (試験の `MonkeyPool` と同じ値)。
 
+## 安全な起動を確かめる (`run_safe_launch.sh`)
+
+保存ファイル 1 つが原因で、起動のたびにアプリが落ちる形が、また起きても、利用者がアプリを開けて、原因の結果を取りのけられる事を確かめます。
+アプリは、保存した結果を読む間、保存先のフォルダに印 (`launch-state.json`。段階 `reading` と、いま読んでいる結果の ID、一覧に入れた後は `showing`) を書き、一覧に入れて 3 秒後と、ふつうの終了の時に消します。次の起動で印が残っていれば、読み込む前に窓を出します (`Sources/Kikimimi/AppModel+SafeLaunch.swift`)。確認用の起動は、窓で待たずに、環境変数 `KIKIMIMI_SAFE_LAUNCH_CHOICE` (`load`・`skip`・`set-aside`) で選んだ事にして進みます。わざと落ちる口が 2 つ在ります (確認用の起動の時だけ効く): `KIKIMIMI_SELFTEST_CRASH_ON_READ=<結果の ID>` (その結果を読む直前)、`KIKIMIMI_SELFTEST_CRASH_AFTER_LOAD=1` (一覧に入れた直後)。
+
+```bash
+tools/monkey/run_safe_launch.sh "$TMPDIR/kikimimi-monkey"
+```
+
+場面は 3 つで、どれも、ふつうの結果 3 件の、新しい一時のライブラリで、`--selftest-launch 8` を続けて起こします。
+
+- A: 1 回目 = 2 件目 (フォルダの名前の順) を読む直前に落ちる → 印が残り、ID がその結果。2 回目 = `set-aside` → その 1 件だけ `document.unreadable-…` になり、2 件を読む。3 回目 = 何も付けない → `SAFE LAUNCH: no leftover state`。
+- B: 1 回目 = 一覧に入れた直後に落ちる → 印が残る (段階 `showing`)。2 回目 = `skip` → 0 件を読み、どのファイルも名前が変わらない。3 回目 = 何も付けない → 3 件を読む。
+- C: 1 回目は A と同じ。2 回目 = `load` → 3 件を読み、何もとっておかない。
+
+読み方: 場面ごとに `A: ok | run 1 exit 133, mark reading 1234ABCD | run 2 exit 0, loaded 2, set aside 1, mark none | …` の 1 行。思ったとおりでない時は `A: FAILED (<訳>) | …` で、道具は最後に 1 で終わる。回ごとの報告とログは `<作業フォルダ>/safe-launch/<日時>/` に在る (`A-2.report` など)。報告の `SAFE LAUNCH:` の行は、印が残っていたか (`no leftover state`・`the last launch did not finish (stage …, result …); choice …`) と、`loaded N result(s), set aside M (K by the choice)`、知らせの段の `notice: set aside by the choice yes|no, unreadable N, newer N; files for Show in Finder N` (読み込まずに開いた時は `notice: not loaded this time; …`)。自分でとっておいた 1 件は、読めなかった件数に数えず、知らせの別の段で言う。わざと落とす回 (A・B・C の 1 回目) は、`~/Library/Logs/DiagnosticReports/` に記録が 1 つずつ残り、窓の分け方の鍵が前と違う値で残る事が在ります (下の「後片付け」)。
+
 ## 守る事 (層 2〜4)
 
 - アプリは、`--selftest-` で始まる引数 (か、窓を出さない道具の引数) と、一時のライブラリでだけ起こす。ふつうの起動はしない。利用者の本物のライブラリ・設定・モデルのフォルダに書かない。

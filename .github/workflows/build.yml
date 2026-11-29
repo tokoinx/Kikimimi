@@ -215,6 +215,7 @@ jobs:
           status=0
           tools/monkey/run_scenes.sh "$RUNNER_TEMP/kikimimi-monkey" baseline huge-duration same-id long-line line-at-limit key-control future-format real-audio || status=1
           KIKIMIMI_MONKEY_STEPS=150 tools/monkey/run_monkey.sh "$RUNNER_TEMP/kikimimi-monkey" 1 2 || status=1
+          tools/monkey/run_safe_launch.sh "$RUNNER_TEMP/kikimimi-monkey" || status=1
           exit $status
 
       - name: Version line

@@ -204,6 +204,8 @@ enum UILoadSelfTest {
         // 練習の絵 (09 隠した行、10 書き取り)。音声がなくても撮れる
         if let screenshots {
             lines += await load.takePracticeScreenshots(into: screenshots)
+            // 前の起動が終わりまで行かなかった時の窓の絵 (28)
+            lines += await load.takeSafeLaunchScreenshot(into: screenshots)
         }
         // 6. チャットの確認 (LLM もネットワークも使わない)。設定の画面の「追加学習」の、GGUF でない差分のお知らせも見る
         let chatFailed = await ChatCheck.run(model: model, screenshots: screenshots, lines: &lines)

@@ -813,6 +813,31 @@ final class MonkeyTests: XCTestCase {
                })
     }
 
+    // 形 1「落ちない」: 起動の印 (launch-state.json) に、でたらめなバイト (JSON のかけら・UTF-8 でないバイト) が入っていても、
+    // 読む所が落ちず、「終わりまで行かなかった」として返る。読んでいる結果の ID は、段階が reading の時だけ (2026-11-29 に足した)
+    func testLaunchGuardTakesAnyBytes() throws {
+        let root = try Self.temporaryLibrary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let guardian = LaunchGuard(root: root, appVersion: "monkey")
+        let real = Array(String(decoding: try LibraryStore.encoder().encode(
+            LaunchGuard.State(startedAt: Date(), appVersion: "v", stage: .reading, readingID: UUID())), as: UTF8.self).utf8)
+        monkey("launch guard", rounds: 150,
+               make: { rng -> [UInt8] in
+                   var bytes: [UInt8] = []
+                   // 本物の印の途中までに、かけらをつなげる形と、かけらだけの形
+                   if rng.int(0...1) == 0 { bytes += real.prefix(rng.int(0...real.count)) }
+                   for _ in 0..<rng.int(0...12) { bytes += rng.pick(MonkeyPool.jsonFragments) }
+                   return bytes
+               },
+               describe: { bytes in String(decoding: bytes, as: UTF8.self) },
+               check: { bytes in
+                   try Data(bytes).write(to: guardian.url)
+                   guard let found = guardian.leftover() else { return "a file is there, but no leftover was reported" }
+                   if found.resultID != nil, found.stage != .reading { return "a result ID outside the reading stage" }
+                   return nil
+               })
+    }
+
     /// 結果の時刻のうち、使える範囲の外の物・終わりが始まりより前の物 (無ければ nil)
     static func timeProblem(in t: Transcript) -> String? {
         func bad(_ x: Double) -> Bool { !(x >= 0 && x <= TimeRange.maxSeconds) }

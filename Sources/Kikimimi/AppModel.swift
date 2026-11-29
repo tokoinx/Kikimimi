@@ -187,6 +187,12 @@ final class AppModel {
     @ObservationIgnored private(set) var library: LibraryWriter?
     /// 起動の時の、保存した結果の読み込みが終わり、一覧に入れ終えた (画面をでたらめに触る確認が、始める時を知るのに使う)
     @ObservationIgnored var libraryLoadFinished = false
+    /// 前の起動が終わりまで行かなかった時の窓 (AppModel+SafeLaunch)。在る間は、保存した結果を読み込まない
+    var safeLaunchPrompt: SafeLaunchPrompt?
+    /// 起動の印 (保存先を使う起動の時だけ)
+    @ObservationIgnored var launchGuard: LaunchGuard?
+    /// 確認用の起動 (`--selftest-launch`) の報告に入れる、安全な起動の行
+    @ObservationIgnored var safeLaunchReport: [String] = []
     /// 少し待ってから document.json を書く予定 (ジョブの id ごと)
     @ObservationIgnored var documentSaveTimers: [UUID: Task<Void, Never>] = [:]
     /// 少し待ってから notes.md を書く予定 (ジョブの id ごと)
@@ -251,12 +257,14 @@ final class AppModel {
         // 確認用の起動 (--selftest-…) では保存しない (--selftest-ui-load は、確かめるときに一時フォルダを使う)
         if !LaunchMode.current.isSelfTest {
             library = LibraryWriter(store: LibraryStore(root: LibraryStore.defaultRoot()))
-            loadLibrary()
+            // 前の起動が終わりまで行かなかった時は、読み込む前に、利用者に選ばせる (AppModel+SafeLaunch)
+            startLibraryOnLaunch()
         } else if let path = LaunchMode.handCheckLibraryPath() {
             // 行の画面を、手で触って確かめる時だけ: 起動の確認 (--selftest-launch) に、一時フォルダのライブラリを
             // 環境変数で渡すと、そこを開いて、そこへ保存する (利用者の本物のライブラリは、この形では開かない)
             library = LibraryWriter(store: LibraryStore(root: URL(fileURLWithPath: path, isDirectory: true)))
-            loadLibrary()
+            // 印も、この一時のフォルダの中に書く (確認用の起動は、窓で待たずに、環境変数の選びで進む)
+            startLibraryOnLaunch()
         }
         chat.model = self
     }
