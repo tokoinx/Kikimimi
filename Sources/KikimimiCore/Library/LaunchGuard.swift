@@ -38,12 +38,16 @@ public struct LaunchGuard: Sendable {
         public var stage: Stage
         /// `reading` の時の、いま読んでいる結果の ID (読み終えた後と `showing` の時は nil)
         public var readingID: UUID?
+        /// 読めずに、名前を変えてとっておいたファイル (保存先からの相対の場所)。印が消えるまで、次の印にも引き継ぐ。
+        /// 知らせを出す前に落ちた起動でとっておいた物を、次の起動の知らせに入れるため
+        public var setAside: [String]?
 
-        public init(startedAt: Date, appVersion: String, stage: Stage, readingID: UUID? = nil) {
+        public init(startedAt: Date, appVersion: String, stage: Stage, readingID: UUID? = nil, setAside: [String]? = nil) {
             self.startedAt = startedAt
             self.appVersion = appVersion
             self.stage = stage
             self.readingID = readingID
+            self.setAside = setAside
         }
     }
 
@@ -81,12 +85,70 @@ public struct LaunchGuard: Sendable {
         write(State(startedAt: startedAt, appVersion: appVersion, stage: .showing))
     }
 
-    /// 印を消す (起動が終わった・ふつうに終了した)
+    /// 印を消す (起動が終わった・ふつうに終了した)。とっておいたファイルの並びも、一緒に消える
     public func clear() {
         try? FileManager.default.removeItem(at: url)
     }
 
+    // MARK: とっておいたファイルの並び
+
+    /// 並びに入れる数の上限 (印が大きくなりすぎて、読めない印と同じ扱いにならないように)
+    static let maxSetAside = 200
+
+    /// 読み込みが、読めないファイルを名前を変えてとっておいた直後に呼ぶ: その場で、印の並びに足す (同じ物は 1 度だけ)。
+    /// 保存先の外のファイルは、足さない
+    public func noteSetAside(_ file: URL) {
+        guard let relative = relativePath(of: file) else { return }
+        var state = currentState() ?? State(startedAt: startedAt, appVersion: appVersion, stage: .reading)
+        var list = state.setAside ?? []
+        guard !list.contains(relative), list.count < Self.maxSetAside else { return }
+        list.append(relative)
+        state.setAside = list
+        writeFile(state)
+    }
+
+    /// 印の並びの、今も在るファイル (前の起動から引き継いだ物と、この起動で足した物)。
+    /// 印が無い・読めない・並びが変な時は、空 (保存先の外を指す物・「..」を含む物は除く)
+    public func setAsideFiles() -> [URL] {
+        guard let list = currentState()?.setAside else { return [] }
+        let fm = FileManager.default
+        var seen = Set<String>()
+        return list.prefix(Self.maxSetAside).compactMap { relative -> URL? in
+            let parts = relative.split(separator: "/", omittingEmptySubsequences: false)
+            guard !relative.isEmpty, !relative.hasPrefix("/"), !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
+                  seen.insert(relative).inserted else { return nil }
+            let file = root.appendingPathComponent(relative)
+            var isFolder: ObjCBool = false
+            guard fm.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue else { return nil }
+            return file
+        }
+    }
+
+    private var root: URL { url.deletingLastPathComponent() }
+
+    private func relativePath(of file: URL) -> String? {
+        let base = root.standardizedFileURL.path + "/"
+        let path = file.standardizedFileURL.path
+        guard path.hasPrefix(base), path.count > base.count else { return nil }
+        return String(path.dropFirst(base.count))
+    }
+
+    /// 今の印の中身 (無い・読めない時は nil)
+    private func currentState() -> State? {
+        let fm = FileManager.default
+        guard let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size <= Self.maxFileSize,
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONInput.decode(State.self, from: data, with: LibraryStore.decoder())
+    }
+
+    /// 段階を書き直す時は、今の印の、とっておいたファイルの並びを引き継ぐ
     private func write(_ state: State) {
+        var state = state
+        state.setAside = currentState()?.setAside
+        writeFile(state)
+    }
+
+    private func writeFile(_ state: State) {
         guard let data = try? LibraryStore.encoder().encode(state) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
@@ -155,20 +217,50 @@ public struct SafeLaunchPrompt: Equatable, Sendable {
     }
 }
 
+/// 確認用の起動で、本物の窓を出して、機械にボタンを押させる形 (`KIKIMIMI_SAFE_LAUNCH_CHOICE` の press-…・wait)
+@frozen public enum SafeLaunchPress: String, CaseIterable, Sendable {
+    /// 既定のボタン (Return で押される物) を押す
+    case pressDefault = "press-default"
+    case pressLoad = "press-load"
+    case pressSkip = "press-skip"
+    case pressSetAside = "press-set-aside"
+    /// 窓を出したまま、押さずに待つ
+    case wait
+
+    /// 題で探して押すボタンの選び (既定のボタンを押す時と、待つ時は nil)
+    public var choice: SafeLaunchChoice? {
+        switch self {
+        case .pressLoad: return .load
+        case .pressSkip: return .skip
+        case .pressSetAside: return .setAside
+        case .pressDefault, .wait: return nil
+        }
+    }
+}
+
 /// 確認用の起動だけが見る、安全な起動の環境変数。ふつうの起動では、環境変数を見ずに、何もしない値になる
 public struct SafeLaunchSelfTestHooks: Equatable, Sendable {
     /// 窓で選んだ事にする選び (`KIKIMIMI_SAFE_LAUNCH_CHOICE`: load・skip・set-aside。無い・知らない値なら load)
     public var choice: SafeLaunchChoice = .load
+    /// 本物の窓を出して、ボタンを押させる形 (`KIKIMIMI_SAFE_LAUNCH_CHOICE`: press-default・press-load・press-skip・
+    /// press-set-aside・wait)。この時は choice を使わない
+    public var press: SafeLaunchPress?
     /// この結果を読む直前 (印に ID を書いた後) に落ちる (`KIKIMIMI_SELFTEST_CRASH_ON_READ=<結果の ID>`)
     public var crashOnRead: UUID?
     /// 一覧に入れた直後 (印の段階が showing になった後、消す前) に落ちる (`KIKIMIMI_SELFTEST_CRASH_AFTER_LOAD=1`)
     public var crashAfterLoad = false
+    /// 一覧に入れた 1 秒後 (印を消す前) に、ふつうの終了をする。窓で待つ形 (wait) では、窓を出した 1 秒後
+    /// (`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1`)
+    public var quitAfterLoad = false
 
     public init(mode: LaunchMode = LaunchMode.current,
                 environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard mode.isSelfTest else { return }
-        choice = environment["KIKIMIMI_SAFE_LAUNCH_CHOICE"].flatMap { SafeLaunchChoice(rawValue: $0) } ?? .load
+        let value = environment["KIKIMIMI_SAFE_LAUNCH_CHOICE"]
+        choice = value.flatMap { SafeLaunchChoice(rawValue: $0) } ?? .load
+        press = value.flatMap { SafeLaunchPress(rawValue: $0) }
         crashOnRead = environment["KIKIMIMI_SELFTEST_CRASH_ON_READ"].flatMap { UUID(uuidString: $0) }
         crashAfterLoad = environment["KIKIMIMI_SELFTEST_CRASH_AFTER_LOAD"] == "1"
+        quitAfterLoad = environment["KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD"] == "1"
     }
 }

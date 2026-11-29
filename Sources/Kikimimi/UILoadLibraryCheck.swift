@@ -240,6 +240,9 @@ extension LoadRun {
         // 知らせの「Finder で見せる」の並びと、ファイルに触れない事を見る
         await noticeFilesSteps(root: root, step: step)
 
+        // 7. 行を直す画面・訳を直す画面の本物の入力欄に、文を入れて、本物の「保存」を押す (UILoadFieldCheck.swift)
+        await fieldInputSteps(job: job, step: step)
+
         let realLedgerAfter = Self.fileStamp(realLedger)
         step("the self-test does not use the real learned corrections",
              model.ledgerFileURL == nil && realLedgerAfter == realLedgerBefore,

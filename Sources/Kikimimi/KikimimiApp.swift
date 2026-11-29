@@ -180,6 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         endLaunchGuard()
+        // 起動の確認 (`--selftest-launch`) の途中で、ふつうの終了をした時だけ: 終わる前に結果を書く
+        LaunchSelfTest.reportOnQuit?()
     }
 
     /// 開き直している (終了の前の確認を出さない)

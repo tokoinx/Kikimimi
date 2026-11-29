@@ -12,7 +12,11 @@ import KikimimiCore
 /// ウインドウが戻るかも確かめる (`--reopen-external` は合図を送らず、外からの `open` を待つ)。
 ///
 /// 終了コード: 0 = 成功、1 = 見えているウインドウが無い、3 = 画面の準備が終わらない (メインスレッドが止まっている)、
-/// 4 = 呼ばれてもウインドウが戻らない
+/// 4 = 呼ばれてもウインドウが戻らない、5 = 安全な起動の窓のボタンを押させる形 (`KIKIMIMI_SAFE_LAUNCH_CHOICE=press-…`) で、
+/// 窓が出ない・ボタンが無い・押しても窓が閉じない
+///
+/// 確認の途中で、ふつうの終了 (`KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1`) をした時は、終わる前 (applicationWillTerminate の
+/// 印を消した後) に、その時までの行と、印が残っているかを書く (終了コードは、ふつうの終了の 0)
 ///
 /// whisper.cpp / llama.cpp の情報は、別のスレッドで取る。取るのに Metal の準備で 15〜46 秒かかる事があり、
 /// メインスレッドで待つと、止まった時の見張りも仕掛けられず、結果も書かれないため。
@@ -46,6 +50,21 @@ enum LaunchSelfTest {
         let report: ([String], Int32) -> Never = { lines, code in
             finish(header + engines.lines() + lines, code: code, reportPath: reportPath)
         }
+        // 確かめが、ふつうの終了をした時 (KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1。AppDelegate の applicationWillTerminate から):
+        // 終わる前に結果を書く。外から終わらせた時は書かない (確かめの途中で終わったのに、合格の行が出ないように)
+        if SafeLaunchSelfTestHooks().quitAfterLoad {
+            MainActor.assumeIsolated {
+                reportOnQuit = {
+                    var lines: [String] = []
+                    _ = describeWindows(into: &lines)
+                    lines += safeLaunchLines()
+                    let left = AppDelegate.shared?.model?.launchGuard.map { FileManager.default.fileExists(atPath: $0.url.path) }
+                    lines.append("SAFE LAUNCH: quit normally; launch mark left \(left.map { $0 ? "yes" : "no" } ?? "unknown")")
+                    lines.append("LAUNCH SELFTEST OK")
+                    write(header + engines.lines() + lines, code: 0, reportPath: reportPath)
+                }
+            }
+        }
         let hangLimit = seconds + (reopen ? 45 : 20)
         // メインスレッドが止まったまま (画面の準備が終わらない) なら、別のスレッドから知らせて終わる
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
@@ -56,6 +75,10 @@ enum LaunchSelfTest {
             let visible = MainActor.assumeIsolated { describeWindows(into: &first) }
             // 安全な起動の行 (前の起動の印が残っていたか・どれを選んだ事にしたか・読み込んだ数ととっておいた数)
             first += MainActor.assumeIsolated { safeLaunchLines() }
+            // 安全な起動の窓のボタンを押させる形で、押せなかった (SelfTestUI.swift の SafeLaunchPressDriver)
+            if first.contains(where: { $0.hasPrefix("SAFE LAUNCH FAILED") }) {
+                report(first + ["LAUNCH SELFTEST FAILED: the safe launch sheet could not be used as asked"], 5)
+            }
             guard visible > 0 else {
                 report(first + ["LAUNCH SELFTEST FAILED: the app is running but shows no main window"], 1)
             }
@@ -122,7 +145,16 @@ enum LaunchSelfTest {
         _ = try? event.sendEvent(options: [.noReply], timeout: 5)
     }
 
+    /// 確かめが、ふつうの終了をする時に、結果を書く (arm が、KIKIMIMI_SELFTEST_QUIT_AFTER_LOAD=1 の時だけ入れる。ほかは nil)
+    @MainActor static var reportOnQuit: (@MainActor () -> Void)?
+
     private static func finish(_ lines: [String], code: Int32, reportPath: String?) -> Never {
+        write(lines, code: code, reportPath: reportPath)
+        exit(code)
+    }
+
+    /// 結果を書く (終わらない)
+    private static func write(_ lines: [String], code: Int32, reportPath: String?) {
         // macOS が確認のあいだに本物の設定へ書いた物を元に戻し、戻した鍵を合格の行の前に出す (合否・終了コードは変えない)
         let restored = SettingsWriter.putBackAfterSelfTest().map { SettingsSnapshot.reportLines(restored: $0) } ?? []
         let lines = SettingsSnapshot.insert(restored, into: lines, before: "LAUNCH SELFTEST OK")
@@ -132,7 +164,6 @@ enum LaunchSelfTest {
         if let reportPath {
             try? text.write(toFile: (reportPath as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
         }
-        exit(code)
     }
 }
 

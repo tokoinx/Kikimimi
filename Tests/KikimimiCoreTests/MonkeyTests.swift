@@ -834,6 +834,11 @@ final class MonkeyTests: XCTestCase {
                    try Data(bytes).write(to: guardian.url)
                    guard let found = guardian.leftover() else { return "a file is there, but no leftover was reported" }
                    if found.resultID != nil, found.stage != .reading { return "a result ID outside the reading stage" }
+                   // とっておいたファイルの並びも、落ちずに読め、保存先の中の物だけを返す
+                   let base = root.standardizedFileURL.path + "/"
+                   if let outside = guardian.setAsideFiles().first(where: { !$0.standardizedFileURL.path.hasPrefix(base) }) {
+                       return "a set-aside file outside the library: \(outside.path)"
+                   }
                    return nil
                })
     }

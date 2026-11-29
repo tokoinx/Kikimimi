@@ -50,12 +50,17 @@ extension AppModel {
             launchGuard?.begin()
             var chosen: [URL] = []
             if let setAsideID, let aside = store.setAside(id: setAsideID) { chosen.append(aside) }
+            // 前の起動が、知らせを出す前に終わった時に、とっておいたファイル (起動の印の並び。今も在る物だけ)
+            let earlier = launchGuard?.setAsideFiles() ?? []
             let loaded = store.loadAll(willRead: launchGuard.map { mark in
                 { id in
                     mark.reading(id)
                     // 確認用の起動の時だけ: わざと、この結果を読む直前に落ちる (安全な起動の確かめ)
                     if id == crashOnRead { fatalError("self-test: crash on reading \(id.uuidString)") }
                 }
+            }, didSetAside: launchGuard.map { mark in
+                // とっておいたら、その場で印に書く (この後で落ちても、次の起動の知らせに入るように)
+                { file in mark.noteSetAside(file) }
             })
             // 読み終えた。一覧に入れ終えるまでは、どの結果が原因かは分からない
             launchGuard?.reading(nil)
@@ -63,7 +68,9 @@ extension AppModel {
                 RestoredDocument(document: document,
                                  audioExists: document.sourcePath.map { FileManager.default.fileExists(atPath: $0) } ?? false)
             }
-            let aside = loaded.setAside
+            // 読めなかったファイル: この読み込みでとっておいた物と、前の起動でとっておいた物 (同じファイルは 1 度だけ)
+            let now = Set(loaded.setAside.map(\.standardizedFileURL))
+            let aside = loaded.setAside + earlier.filter { !now.contains($0.standardizedFileURL) }
             let newer = loaded.newer
             let chosenAside = chosen
             Task { @MainActor in deliver(restored, aside, newer, chosenAside) }

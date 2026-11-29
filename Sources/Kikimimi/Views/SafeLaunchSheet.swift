@@ -27,17 +27,16 @@ struct SafeLaunchSheet: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
-                Spacer(minLength: 0)
-                Button(L("Open without loading")) { openWithoutLoading() }
-                if prompt.knowsResult {
-                    Button(L("Load saved results")) { loadSaved() }
-                    Button(L("Set that result aside and load")) { setAsideAndLoad() }
-                        .keyboardShortcut(.defaultAction)
-                } else {
-                    Button(L("Load saved results")) { loadSaved() }
-                        .keyboardShortcut(.defaultAction)
+            // ボタンの文は切らない。横 1 段に入らない言語 (ドイツ語など) では、縦に並べる (右寄せ。上から、横の時の左から右と同じ順)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
+                    buttons
                 }
+                VStack(alignment: .trailing, spacing: 8) {
+                    buttons
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -45,6 +44,32 @@ struct SafeLaunchSheet: View {
         .frame(width: 600)
         // 選ぶまで閉じない (Esc でも閉じない)
         .interactiveDismissDisabled()
+    }
+
+    /// 選びのボタン (prompt.choices の順)。既定のボタン (Return) は、結果が分かる時は「とっておいて、読み込む」、分からない時は「読み込む」
+    @ViewBuilder private var buttons: some View {
+        Button(Self.title(of: .skip)) { openWithoutLoading() }
+            .fixedSize()
+        if prompt.knowsResult {
+            Button(Self.title(of: .load)) { loadSaved() }
+                .fixedSize()
+            Button(Self.title(of: .setAside)) { setAsideAndLoad() }
+                .keyboardShortcut(.defaultAction)
+                .fixedSize()
+        } else {
+            Button(Self.title(of: .load)) { loadSaved() }
+                .keyboardShortcut(.defaultAction)
+                .fixedSize()
+        }
+    }
+
+    /// 選びのボタンの題 (確認用の起動が、本物のボタンを題で探すのにも使う)
+    static func title(of choice: SafeLaunchChoice) -> String {
+        switch choice {
+        case .skip: return L("Open without loading")
+        case .load: return L("Load saved results")
+        case .setAside: return L("Set that result aside and load")
+        }
     }
 
     private func openWithoutLoading() {
