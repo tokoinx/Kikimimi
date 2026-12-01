@@ -1005,3 +1005,9 @@ LLM とのチャット (2026-11-20、1ef6407):
 - **この回の CI (62d3009)**: build (run 46268944189) は、Xcode 16.2・26.3 の 2 列とも success、2 列とも「Executed 742 tests, with 0 failures」、参考の段も 2 列で通った。
   - 足した台帳の段は、CI の小さいモデルでも通った (2 列とも、CPU の回と Metal の回で `LLM AUDIT LEDGER: learned correction after the LLM audit ok (…, 0.10〜0.21 s)`)。
   - 「末尾へ」の跳びと、たくさんたまった時の、macOS 15 での値 (小刻みの追いつきは入。3000 行の確認と 8000 行の確認、2 列): 頭から「末尾へ」(6088・11087〜11088 行) = 空くまで 42.3〜72.4 ms・いちばん長い待ち 0.2〜65.9 ms・作った行の body 4〜7。700 行がいっぺんに届く = 空くまで 112.9〜142.0 ms・待ち 16.6〜55.4 ms・body 12〜18。2000 行 = 空くまで 123.1〜169.6 ms・待ち 0.1〜61.7 ms・body 11〜17。目安 (1.5 秒) より、ずっと短い。**この道は、直さない事にした** (心配は当たらなかった。値は、毎回のログに参考の行で出るので、重くなった時は、そこで分かる)。測ったのは、この 1 本の build だけ。
+
+### 2026-12-01 (続き 16): PR 32 のマージ
+
+- **main へのマージ**: 利用者の OK (「main へマージ」) で、PR 31 の後の 6 コミット (bdbfcc9〜4a41dce。1 度だけ落ちた段の捜査と備え、小さい不具合 5 つ、記録) を main にマージした (PR tokoinx/Kikimimi#32、マージ コミット 7dbac4f。マージの直後、main と枝 4a41dce の中身は同じ = `git diff` が 0 行)。
+  - マージの前の確かめ: 枝の先頭 4a41dce の build (run 46271695886) と、PR の build (run 46617422426) は、どちらも success (Xcode 16.2・26.3 の 2 列とも「Executed 742 tests, with 0 failures」、安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ)。PR は CLEAN / MERGEABLE だった。エンジンは変えていないので、finetune は走らない。
+  - マージの後の main の CI (7dbac4f): build (run 46631287958) の 1 回目は failure。中身は、2 列とも、段が 1 つも走らないまま 15 分で取り消し (10:54:48〜11:09:49 UTC。GitHub の側の Mac が付かなかった形。コードの失敗ではない)。決まりの手順どおり `gh run rerun 46631287958 --failed` で走らせ直し、2 回目は、2 列とも success、2 列とも「Executed 742 tests, with 0 failures」、「UI LOAD OK」が 2 つ、安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ。links (run 46631288045) は、1 回目で success。
