@@ -151,6 +151,8 @@ final class ChatController {
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         draft = ""
+        // 前のやり取りまでの、変えられないまま残っている札を閉じる (会話が先へ進んだので)
+        closeUnavailableCards()
         let history = messages
         let user = ChatMessage(role: .user, text: text)
         messages.append(user)
@@ -373,6 +375,23 @@ final class ChatController {
               let index = extra.cards.firstIndex(where: { $0.id == id }), extra.cards[index].state == .pending else { return }
         extra.cards[index].state = .declined
         extras[messageID] = extra
+    }
+
+    /// 次の発言を送る時に呼ぶ: まだ待っている札のうち、今は変えられない札を「変更なし」(`.declined`) にする。
+    /// 変えられる札は残す。どれを閉じるかは ChatStaleCards が決める
+    private func closeUnavailableCards() {
+        guard let model else { return }
+        for (messageID, extra) in extras where !extra.cards.isEmpty {
+            let close = ChatStaleCards.idsToClose(
+                extra.cards.map { ChatStaleCards.Card(id: $0.id, key: $0.proposal.key, isPending: $0.state == .pending) },
+                isUnavailable: { key in SettingKey(rawValue: key).flatMap { model.unavailableReason(for: $0) } != nil })
+            guard !close.isEmpty else { continue }
+            var updated = extra
+            for index in updated.cards.indices where close.contains(updated.cards[index].id) {
+                updated.cards[index].state = .declined
+            }
+            extras[messageID] = updated
+        }
     }
 
     /// 確認用: 窓の中身を空にし、リサーチを切に戻す

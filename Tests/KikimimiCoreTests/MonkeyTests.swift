@@ -646,14 +646,22 @@ final class MonkeyTests: XCTestCase {
                                         sourcePath: rng.int(0...1) == 0 ? nil : rng.text(from: MonkeyPool.textFragments, pieces: 1...2),
                                         isRecording: rng.int(0...1) == 0, createdAt: created,
                                         languageCode: rng.pick([nil, "en", "ja"]), vadSkippedAutomatically: rng.int(0...1) == 0,
-                                        transcript: transcript)
+                                        transcript: transcript,
+                                        // 監査・翻訳の後の知らせ (変な文のかけらを含む。無い時も在る)
+                                        postNote: rng.int(0...2) == 0 ? nil
+                                            : rng.text(from: MonkeyPool.textFragments, pieces: 0...4))
                },
                describe: { document in "\(document.title.prefix(60)) / \(document.transcript.segments.count) segments" },
                check: { document in
                    let data = try LibraryStore.encoder().encode(document)
                    var back = try LibraryStore.decoder().decode(SavedDocument.self, from: data)
                    back.notes = document.notes
-                   return back == document ? nil : "reads back differently"
+                   // 空の知らせは、無いのと同じに読む。長い知らせは、上限で切って読む
+                   var expected = document
+                   expected.postNote = document.postNote.flatMap {
+                       $0.isEmpty ? nil : String($0.prefix(SavedDocument.maxPostNoteLength))
+                   }
+                   return back == expected ? nil : "reads back differently"
                })
     }
 

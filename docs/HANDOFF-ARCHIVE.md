@@ -962,3 +962,46 @@ LLM とのチャット (2026-11-20、1ef6407):
 - **確かめ (769a792 の時点、手元)**: `swift test` は「Executed 731 tests, with 0 failures」(主の会話)。`run_safe_launch.sh` は A〜N の 14 場面とも ok、`REAL SETTINGS DIFF: 0 lines`、終了コード 0 (主の会話。ドイツ語でも 14 場面とも ok = 任せた側)。アプリの確認 (任せた側。3000 行、音声と絵つき) は OK の 7 行・終了コード 0・`time tick` の中央 9.5 ms。
 - **主の会話の誤り (直した)**: 絵を見た側の「中国語の本文に半角の `,` が在る」を確かめる前に、置き換えの台本を走らせ、英語の鍵の中の `”, ` まで全角に変えてしまった (訳の試験が 1 件落ちた)。鍵の側だけを戻し、中国語の表は、元と同じ (差分 0 行)、訳の試験は 14 件で失敗 0。指摘の所は、もともと全角の「，」だった。
 - **見ていない事**: `manual_check.sh` の本番 (窓を人が触る所、⌘Q の後の報告、鍵を戻す道の本物の `defaults write`)。本物の ⌘Q・Return・Finder・説明。CI での、足した場面 L〜N (この記録の後の build で見る。参考の段は、場面が 14 に増えた)。
+
+### 2026-11-29 (続き 13): PR 31 のマージ
+
+- **main へのマージ**: 利用者の OK (「main へマージ」) で、PR 30 の後の 3 コミット (50a1e4b・769a792・6bfe541。安全な起動の窓の「終了」のボタン、キーの確かめ、利用者が手で確かめる道具、記録) を main にマージした (PR tokoinx/Kikimimi#31、マージ コミット cc3521e。マージの直後、main と枝 6bfe541 の中身は同じ = `git diff` が 0 行)。
+  - マージの前の確かめ: 枝の先頭 6bfe541 の build (run 46248509096) と、PR の build (run 46251299130) は、どちらも success (Xcode 16.2・26.3 の 2 列とも「Executed 731 tests, with 0 failures」)。参考の段は、どちらの build でも、安全な起動の 14 場面が 2 列とも ok (計 28。足した L・M・N = 機械が「終了」を押す・Return と ⌘Q のキーを送る、も、macOS 15 で通った)、でたらめに触る確認の種 1・2 が `MONKEY OK`。段の長さは 4 分 18〜26 秒。PR は CLEAN / MERGEABLE だった。エンジンは変えていないので、finetune は走らない。
+  - マージの後の main の CI (cc3521e): build (run 46254053994) は、2 列とも success、2 列とも「Executed 731 tests, with 0 failures」、「UI LOAD OK」が 2 つ、安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ。links (run 46254054001) も success。
+
+### 2026-11-29 (続き 14): 1 度だけ落ちた段の原因の捜査
+
+利用者の言葉「「アプリの確認で 1 度だけ落ちた段の原因」を、無理のない範囲で捜査してください」。コミットは de36607 と、この記録のコミット (main には入れていない)。
+
+- **落ちた回**: 11-28 の 22:34 ごろに始まり、22:35:15 に終わった回 (英語の画面、300 行)。段 `RETRANSLATE: without the LLM nothing changes and a message is shown` が `FAILED (LLM installed false, versions 1 (expected 1), transcript unchanged true, message none)`。ログは、通った回と同じ 323 行で、終わりは、確認が自分で出した終了コード 7 (途中で外から止められた形ではない)。
+- **コードを読んで分かった事 (主の会話)**: 段は、LLM を「無い」事にした直後に、待ちを挟まずに訳し直しを頼む。訳し直しは、その場で知らせの文を入れて戻る。だから、知らせは必ず入っていて、0.5 秒の内に消された。あの時点で、アプリの中で知らせを消す所は、知らせの窓の「OK」のボタンと、その窓が閉じた時の後始末 (Binding の `set`) の 2 つだけ。どちらも、知らせの窓が閉じられた時に動く。前の回の見立て (知らせが入らなかった・シートの上で SwiftUI が消す) は、どちらも当たらない。
+- **起こして確かめた (任せた側。一時の仕掛けは外した)**: 訳し直しを頼んだ 0.2 秒後に、知らせの窓へ入力を 1 つ送った。
+  - Return (keyCode 36): 落ちた時と一字も同じ行になった (終了コード 7)。履歴では、「OK」のボタンの道が先に消し、8 ms 後に、窓が閉じた時の後始末が続いた。キーは `NSApp.sendEvent` の道で届いた (アプリの確認は、アプリを前に出すので、知らせの窓が、キーを受ける窓になっている)。
+  - マウスで「OK」を押した形: 同じ行になった。
+  - Space (49)・Esc (53): 窓は閉じず、段は ok のまま。
+- **利用者の話と、記録に在る事実**: 利用者は「私が 1 度、間違って停止ボタンをクリックした可能性があります」「アプリではなく、claude 側において、停止ボタンを押してしまったと認識しています」と言った。この会話の記録に在る、停止ボタンで命令が止まった出来事は 1 回だけで、11-28 の 19:49:15 (PR 28 を作る命令が途中で止まった時)。落ちた回 (22:34〜22:35) とは、2 時間 45 分ほど離れていて、22:34 の前後に、停止の記録は無い。停止ボタンは Claude の側の命令を止める物で、ききみみの中の知らせを消す道は無い。だから、停止ボタンは、あの段が落ちた原因ではない、と見ている。
+- **見立て (決め手は無い)**: 22:34 ごろに、利用者が Mac で打っていた Return (日本語の変換の確定など) か、クリックが、0.5 秒だけ出ていた知らせの窓に届いた。利用者は、その 7 分半後 (22:42:47) に、この会話に発言を送っている。その間、任せた側の確認が、2 分おきに、ききみみの窓を前に出していた。当時は、届いた入力を記録していなかったので、後からは確かめられない。
+- **入れた備え (de36607。確認の側と、確認用の起動の時だけの見張り。アプリのふつうの動きは変えていない)**
+  - 確認用の起動の時だけ、アプリに届いたキー・マウスの押した回数を数える (`SelfTestInput`。覚えるのは、いちばん新しい物の時刻と、keyCode かボタンの名前だけ。文字の中身は持たない)。確認が自分で作って送るキーは、数えない。
+  - 知らせが消えた記録 (`NoticeHistory`) に、直前 0.3 秒の内の人の入力を足す (` after a key press 0.00 s before (keyCode 36)`)。
+  - 確認の終わりに、人の入力が 1 つでも届いていたら `UI LOAD: note: N key press(es) and M mouse click(s) from a person reached the app during the self-test (the results can be affected)` を出す (合否は変えない)。
+  - 知らせを見る 2 つの段 (この段と、`a notice that comes while the history sheet is shown is kept until it is read`): 頼んだ直後の知らせと、0.5 秒後の知らせを両方見る。直後に入っていて、0.5 秒後に消えていても、直前に人の入力が届いていれば、落とさずに `closed by a key press from a person during the check (keyCode N)` と書く。入力が無いのに消えた時 (= アプリの側が黙って消した) は、今までどおり FAILED と `notice history`。決めは `NoticeKeptVerdict` (試験 5 件)。段の詳しい所に、`post queue`・`post state` も出るようにした。
+  - 効く事を見た: 人の入力として数えられる形で Return を送ると、段は ok で `closed by a key press…`、終わりに `UI LOAD: note: 1 key press(es)…`。数えない形で送ると、段は FAILED (`message cleared with no input from a person (the app cleared it)`)。
+- **確かめ (de36607 の時点、手元)**: `swift test` は「Executed 736 tests, with 0 failures」(主の会話)。アプリの確認 (任せた側。3000 行、音声と絵つき) は 2 回とも OK の 7 行・終了コード 0。`time tick` の中央は 1 回目 15.5 ms (load average 1.60)、2 回目 9.6 ms。2 回とも、人の入力の行は出なかった。`run_safe_launch.sh` は 14 場面とも ok、`run_monkey.sh` の種 1 も `MONKEY OK`、本物の設定の違いは 0 行。
+- **分からないままの事**: あの 1 回が、Return だったか、クリックだったか、ほかの理由だったか。Mac の設定 (キーボードで全部の操作をする、など) によっては、Space でも窓が閉じる見込みは残る。
+
+### 2026-11-29 (続き 15): 小さい不具合を片付けた回
+
+利用者の言葉「あなたのほうで 3 の小さい不具合を先に片付けてください」(残りの一覧のうち、主の会話が「頼まれれば進められる」とした 5 つ)。コミットは 15cbad1 と、この記録のコミット (main には入れていない)。
+
+- **前の回の CI (0e8dfe0。捜査と備えの分)**: build (run 46264481537) は、Xcode 16.2・26.3 の 2 列とも success、2 列とも「Executed 736 tests, with 0 failures」、参考の段も 2 列で通った (安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ)。CI の Mac では、`UI LOAD: note: … from a person …` の行は出ていない。
+- **1. LLM の失敗の知らせを保存する**: 監査・翻訳の後の知らせ (`Job.postNote`。「LLM の答えを N か所で読めなかった…」「翻訳できませんでした: …」) を、`document.json` の項目 `postNote` に書く (無い時は、項目ごと書かない。書き方の番号は 1 のまま。古いファイルは nil と読む)。知らせが変わると、今の「少し待って保存」の道で書き、読み込みで戻す。「録音のあいだ一時停止しています」の知らせは、その時だけの物なので、保存しない。読み込みでは 2,000 字までに切る。版には入れない。アプリの確認の 3 段 (保存される・読み直すと戻る・消すと保存ファイルからも消える) は ok。
+- **2.「末尾へ」の跳びと、たくさんたまった時の重さを測る (動きは変えていない)**: 前から測っていたのは、終わりから約 915 行上から戻る時だけ。頭から跳ぶ時と、700 行・2000 行がいっぺんに届く時を、参考の行として足した (`UILoadTailJump.swift`。目安と比べない。合否を変えない。3000 行の確認と 8000 行の確認の両方で出る。段は 6 秒ほど延びる)。手元 (macOS 14。小刻みの追いつきは切) の値: 頭から「末尾へ」= 空くまで 76〜85 ms・いちばん長い待ち 52〜62 ms・作った行の body 12〜21。700 行 = 115〜137 ms・待ち 50〜58 ms・body 22〜29。2000 行 = 139〜141 ms・待ち 41〜55 ms・body 20〜36。頭まで本当に動いたかは、確かめていない (作った行の初期化が 0 と出たので)。macOS 15 の値は、CI で見る。
+- **3. チャットの古い札を閉じる**: 利用者が次の発言を送った時に、まだ待っていて、その時点で変えられない札を「変更なし」(`.declined`) にする (`ChatStaleCards.idsToClose`)。変えられる札は残す。条件が解ければ「変える」が出る作りは、そのまま。確認の段: `states before ["pending", "pending"], after ["pending", "declined"]`。
+- **4. 台帳の直しが、本物の LLM の監査の後も残る**: `--selftest-llm` に段を足した (一時の台帳。本物の台帳は読まない・書かない。規則だけの監査 → 採る → LLM つきの監査 → 採る、の、アプリと同じ順)。本物の Qwen3.5 4B で `LLM AUDIT LEDGER: learned correction after the LLM audit ok (after rules "Open Roblox Studio first.", after the LLM "Open Roblox Studio first.", change origin ledger, applied true, LLM audit recorded true, 2.97 s)`。
+- **5.「〇〇で訳し直す」を、本物の LLM で通す**: `--selftest-chat` の中に、一時の `AppModel` と一時のライブラリを作り、アプリと同じ `retranslate` の道を通す (`RetranslateRealSelfTest.swift`)。`RETRANSLATE (real LLM): ja result translated into en, then again into fr ok (finished true, automatic versions 1 (expected 1), new translations 4/4, different from the English 4/4, translation language fr, notice none, 5.6 s)`。訳の中身の良し悪しは、見ていない (例: 「再生」が réessai になっていた)。
+- **確かめ (15cbad1 の時点、手元)**: `swift test` は「Executed 742 tests, with 0 failures」(主の会話)。アプリの確認 (任せた側) は、3000 行 (音声と絵つき) で OK の 7 行・終了コード 0・`time tick` の中央 11.1 ms、8000 行でも終了コード 0。`--selftest-llm`・`--selftest-chat` (本物の Qwen3.5 4B) は、どちらも終了コード 0 (`CHAT EVAL: 14/16`)。`run_monkey.sh` の種 1・2、`run_scenes.sh` の 4 場面、`run_safe_launch.sh` の 14 場面も通り、本物の設定の違いは 0 行。
+- **見ていない事**: CI と同じ小さいモデルでの `--selftest-llm` (作るのにネットワークが要るので、手元では走らせていない。足した 4 の段が、小さいモデルでも通るかは、CI で初めて分かる)。2 の、macOS 15 での値。知らせが保存された結果を、ふつうの起動で開き直した時の見え方。
+- **この回の CI (62d3009)**: build (run 46268944189) は、Xcode 16.2・26.3 の 2 列とも success、2 列とも「Executed 742 tests, with 0 failures」、参考の段も 2 列で通った。
+  - 足した台帳の段は、CI の小さいモデルでも通った (2 列とも、CPU の回と Metal の回で `LLM AUDIT LEDGER: learned correction after the LLM audit ok (…, 0.10〜0.21 s)`)。
+  - 「末尾へ」の跳びと、たくさんたまった時の、macOS 15 での値 (小刻みの追いつきは入。3000 行の確認と 8000 行の確認、2 列): 頭から「末尾へ」(6088・11087〜11088 行) = 空くまで 42.3〜72.4 ms・いちばん長い待ち 0.2〜65.9 ms・作った行の body 4〜7。700 行がいっぺんに届く = 空くまで 112.9〜142.0 ms・待ち 16.6〜55.4 ms・body 12〜18。2000 行 = 空くまで 123.1〜169.6 ms・待ち 0.1〜61.7 ms・body 11〜17。目安 (1.5 秒) より、ずっと短い。**この道は、直さない事にした** (心配は当たらなかった。値は、毎回のログに参考の行で出るので、重くなった時は、そこで分かる)。測ったのは、この 1 本の build だけ。

@@ -72,6 +72,50 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(store.load(id: doc.id), doc)
     }
 
+    /// 監査・翻訳の後の知らせ: 在る時だけ書き、読み直すと同じ。項目の無い古いファイルは nil。書き方の番号は 1 のまま
+    func testPostNoteIsWrittenOnlyWhenSetAndRoundTrips() throws {
+        var doc = document()
+        try store.save(doc)
+        var json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("postNote"), "no key when there is no notice")
+        XCTAssertNil(store.load(id: doc.id)?.postNote, "an old document without the key reads as nil")
+        doc.postNote = "LLM の答えを 2 か所で読めなかったため… \"quoted\" \\ \u{0} 🎧\n2 行目"
+        try store.save(doc)
+        json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertTrue(json.contains("\"postNote\""), json)
+        XCTAssertTrue(json.contains("\"formatVersion\" : 1"), "the format number stays 1")
+        XCTAssertEqual(store.load(id: doc.id)?.postNote, doc.postNote)
+        XCTAssertEqual(store.load(id: doc.id), doc)
+        // 空の知らせは、書かない (無いのと同じ)
+        doc.postNote = ""
+        try store.save(doc)
+        json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("postNote"))
+        XCTAssertNil(store.load(id: doc.id)?.postNote)
+    }
+
+    /// とても長い知らせは、読み込みで上限の長さに切る (読み込みで止まらないように)
+    func testVeryLongPostNoteIsCutWhenRead() throws {
+        var doc = document()
+        doc.postNote = String(repeating: "あ", count: SavedDocument.maxPostNoteLength * 50) + "終"
+        try store.save(doc)
+        let back = try XCTUnwrap(store.load(id: doc.id)?.postNote)
+        XCTAssertEqual(back.count, SavedDocument.maxPostNoteLength)
+        XCTAssertTrue(back.allSatisfy { $0 == "あ" })
+        XCTAssertEqual(SavedDocument.maxPostNoteLength, 2_000)
+    }
+
+    /// 知らせは、版には入らない (版は、文字起こしと訳とメモだけ)
+    func testPostNoteIsNotInVersions() throws {
+        var doc = document(notes: "メモ")
+        doc.postNote = "翻訳できませんでした: test"
+        try store.save(doc)
+        doc = try store.addVersion(to: doc, label: "A", origin: .manual, date: Date(timeIntervalSince1970: 1_800_000_500))
+        let data = try Data(contentsOf: store.versionURL(documentID: doc.id, versionID: doc.versions[0].id))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("postNote"))
+        XCTAssertEqual(store.load(id: doc.id)?.postNote, "翻訳できませんでした: test", "the document itself keeps it")
+    }
+
     /// 訳した言語の記録: 入れた時だけ書き、読み直せる。記録の無い古い document.json は nil (その訳は日本語)
     func testTranslationLanguageIsWrittenOnlyWhenSetAndRoundTrips() throws {
         var doc = document()

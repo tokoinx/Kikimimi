@@ -212,6 +212,8 @@ extension LoadRun {
         } else {
             step("reload with a fresh LibraryStore", false, "document.json could not be read")
         }
+        // 4b. 監査・翻訳の後の知らせ (postNote) も、結果と一緒に保存され、読み直すと戻る
+        await postNoteSteps(job: job, root: root, step: step)
 
         // 5. 小さなジョブを、モデルから消す: フォルダが無くなる
         let small = Job(name: "消す確認 (確認用)", url: nil)
@@ -249,6 +251,55 @@ extension LoadRun {
              "ledger file \(model.ledgerFileURL?.path ?? "none") (expected none), real file \(realLedgerBefore) → \(realLedgerAfter)")
         lines.append(failure.map { "LIBRARY CHECK FAILED: \($0)" } ?? "LIBRARY CHECK OK")
         return (lines, failure != nil)
+    }
+
+    /// 保存の確認の段 4b: 結果に知らせ (postNote) を付けると、ふだんの「少し待って保存する」の道で document.json に書かれ、
+    /// 新しい LibraryStore で読み直すと同じ。さらに、その写し (別の ID) を一時のライブラリに置き、ふだんの読み込みの道
+    /// (`loadLibrary` → `restore`) で読むと、ジョブの知らせが戻っている。終わりに、知らせと保存先を元に戻す
+    private func postNoteSteps(job: Job, root: URL, step: (String, Bool, String) -> Void) async {
+        let fm = FileManager.default
+        let before = job.postNote
+        let note = "LLM の答えを 2 か所で読めなかったため、その所は元の文のままです (確認用) \"\\ 🎧"
+        job.postNote = note
+        model.flushLibrary()
+        let loaded = LibraryStore(root: root).load(id: job.id)
+        step("a notice is saved with the result", loaded?.postNote == note,
+             "read back \(loaded.map { $0.postNote.map { "\($0.count) characters" } ?? "none" } ?? "unreadable"), expected \(note.count) characters")
+
+        let other = root.deletingLastPathComponent()
+            .appendingPathComponent("kikimimi-ui-load-note-library-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: other) }
+        var copy = loaded ?? model.snapshot(of: job)
+        let copyID = UUID()
+        copy?.id = copyID
+        copy?.title = "知らせの確認 (確認用)"
+        copy?.postNote = note
+        var written = false
+        if let copy {
+            written = (try? LibraryStore(root: other).save(copy)) != nil
+        }
+        model.useLibrary(at: other)
+        model.loadLibrary()
+        let end = Date().addingTimeInterval(10)
+        while !model.jobs.contains(where: { $0.id == copyID }), Date() < end {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let restored = model.jobs.first { $0.id == copyID }
+        step("a saved notice comes back when the library is read again", written && restored?.postNote == note,
+             "written \(written), job \(restored == nil ? "missing" : "listed"), "
+                + "notice \(restored?.postNote.map { "\($0.count) characters" } ?? "none") (expected \(note.count))")
+        // 元に戻す: 読んだ写しを一覧から外し (保存の受け口も外す)、保存先を元のライブラリにし、知らせを前の値にする
+        if let restored {
+            restored.onChange = nil
+            model.jobs.removeAll { $0 === restored }
+            if model.selectedJobID == copyID { model.select(job) }
+        }
+        model.useLibrary(at: root)
+        job.postNote = before
+        model.flushLibrary()
+        let cleared = LibraryStore(root: root).load(id: job.id)?.postNote
+        step("clearing the notice clears it in the saved file", cleared == before,
+             "saved notice \(cleared == nil ? "none" : "present"), expected \(before == nil ? "none" : "present")")
     }
 
     /// 保存の確認の段 6: 読めない document.json と、書き方の番号が新しい document.json を置いた一時のライブラリを、

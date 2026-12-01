@@ -218,6 +218,9 @@ enum UILoadSelfTest {
         lines += await load.tailCatchUpStopCheck()
         // 実験の段 (UILoadExperiment.swift): 重くなる行の数で、足し方を変えて比べる (目安と比べず、終了コードにも入れない)
         lines += await load.experimentRound()
+        // 参考の段 (UILoadTailJump.swift): 小刻みに追いつかない道 (「末尾へ」で頭から跳ぶ、600 行より多くいっぺんに増える)
+        // の重さ。目安と比べず、終了コードにも入れない。文字起こし中の結果の行が増えるので、いちばん後ろに置く
+        lines += await load.tailJumpReference()
         // 失敗した確認を集め、返す 1 つを UILoadExit の表 (順) で決める
         var failed: Set<UILoadExit> = []
         if slow { failed.insert(.slow) }
@@ -226,6 +229,8 @@ enum UILoadSelfTest {
         if practiceFailed { failed.insert(.practice) }
         if chatFailed { failed.insert(.chat) }
         let code = UILoadExit.decide(failed: failed)
+        // 確認の間に、人の本物の入力がアプリに届いていたら、その数を 1 行出す (合否・終了コードは変えない)
+        if let note = SelfTestInput.shared.summaryLine { lines.append(note) }
         if code == .ok { lines.append("UI LOAD OK") }
         // 書きかけを待ってから、確認用のライブラリの一時フォルダを消す
         model.flushLibrary()

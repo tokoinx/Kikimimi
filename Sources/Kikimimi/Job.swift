@@ -15,7 +15,7 @@ final class Job: Identifiable {
     enum Change {
         /// 状態が変わった (文字起こしが終わったら、はじめて保存する)
         case status
-        /// 文字起こし・言語・版の一覧・音声の場所が変わった (document.json)
+        /// 文字起こし・言語・版の一覧・音声の場所・監査や翻訳の知らせが変わった (document.json)
         case document
         /// メモが変わった (notes.md)
         case notes
@@ -74,9 +74,13 @@ final class Job: Identifiable {
     var postQueue: [PostTask] = []
     /// いま行っている監査・翻訳
     var postState: PostState = .idle
-    /// 監査・翻訳のお知らせ (失敗・一部だけ訳せなかった など)
+    /// 監査・翻訳のお知らせ (失敗・一部だけ訳せなかった など)。変わったら、結果と一緒に保存する
+    /// (「一時停止しています」の知らせは保存しない。AppModel.snapshot を見る)
     var postNote: String? {
-        didSet { postNoteIsPause = false }
+        didSet {
+            postNoteIsPause = false
+            if postNote != oldValue { onChange?(self, .document) }
+        }
     }
     /// postNote が「録音のあいだ一時停止しています」の知らせ (文ではなく、この印で見分ける)
     @ObservationIgnored var postNoteIsPause = false

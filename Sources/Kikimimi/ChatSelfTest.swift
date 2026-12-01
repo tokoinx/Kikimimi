@@ -172,6 +172,21 @@ enum ChatCheck {
             chat.apply(card: twoCards[1].id, in: twoReply)
             step("the second card applies", chat.extras[twoReply]?.cards[1].state == .applied && model.autoVADOff)
         }
+        // 変えられない札は、次の発言を送ると閉じる (「変更なし」)。変えられる札は残る (絵 18 と同じ形の 2 枚で)
+        model.useVAD = false
+        model.autoVADOff = false
+        let staleReply = chat.receive(reply: "I proposed both changes. Please confirm them in the app.\n[[set useVAD=on]]\n[[set autoVADOff=on]]",
+                                      pagesRead: false)
+        let staleBefore = staleReply.flatMap { chat.extras[$0]?.cards } ?? []
+        chat.draft = "Thanks. Something else:"
+        chat.send()
+        let staleAfter = staleReply.flatMap { chat.extras[$0]?.cards } ?? []
+        _ = await waitUntil(5) { !chat.isAnswering }
+        step("the next message closes the unavailable card and keeps the changeable one",
+             staleBefore.map(\.state) == [.pending, .pending] && staleAfter.map(\.state) == [.pending, .declined]
+                && !model.useVAD && !model.autoVADOff,
+             "states before \(staleBefore.map { "\($0.state)" }), after \(staleAfter.map { "\($0.state)" })"
+                + " (expected pending, pending → pending, declined)")
         model.useVAD = false
         step("useVAD off again: autoVADOff is unavailable again", model.unavailableReason(for: .autoVADOff) != nil)
         model.useVAD = true
@@ -519,7 +534,8 @@ enum ChatCheck {
 /// 1. 流れの確認: 1 つの発言で onText が 2 回以上呼ばれ、最後に渡った文が戻り値と同じ (CHAT STREAM OK / FAILED)。
 ///    やめた訳の確認: 小さな上限の答えは「上限」、ふつうの答えは「書き終えた」(CHAT FINISH: … ok / NG)。
 /// 2. 測り: `ChatEvalCases.all` を 1 つずつ (履歴なし) 答えさせ、`ChatEval.score` で採点する (点は参考。落とさない)。
-/// 終了コード: 0 = 流れとやめた訳の確認が通った、1 = 通らない・読み込めない、2 = 使い方の間違い
+/// 3. 「〇〇で訳し直す」を、同じエンジンで 1 回通す (RetranslateRealSelfTest.swift。RETRANSLATE (real LLM): … ok / NG)。
+/// 終了コード: 0 = 流れ・やめた訳・訳し直しの確認が通った、1 = 通らない・読み込めない、2 = 使い方の間違い
 enum ChatSelfTest {
     /// 決めた既定の値 (利用者の設定は読まない)。設定の定義の、確認用の起動で決まった値か既定の値
     static let defaults: [String: String] = ChatSettingsCatalog.selfTestValues()
@@ -591,7 +607,11 @@ enum ChatSelfTest {
                 out("CHAT EVAL: \(item.id) \(ok ? "ok" : "NG") | \(expected) | \(head)")
             }
             out("CHAT EVAL: \(good)/\(ChatEvalCases.all.count)")
-            return streamOK && tinyOK && normalOK ? 0 : 1
+
+            // 3. 「〇〇で訳し直す」を、同じ本物のエンジンで、アプリと同じ AppModel の道で 1 回通す (一時のライブラリで)
+            let retranslate = MainActor.assumeIsolated { RetranslateRealCheck.run(engine: engine) }
+            out(retranslate.line)
+            return streamOK && tinyOK && normalOK && retranslate.ok ? 0 : 1
         } catch {
             out("SELFTEST FAILED: \(error.localizedDescription)")
             return 1
