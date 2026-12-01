@@ -1011,3 +1011,28 @@ LLM とのチャット (2026-11-20、1ef6407):
 - **main へのマージ**: 利用者の OK (「main へマージ」) で、PR 31 の後の 6 コミット (bdbfcc9〜4a41dce。1 度だけ落ちた段の捜査と備え、小さい不具合 5 つ、記録) を main にマージした (PR tokoinx/Kikimimi#32、マージ コミット 7dbac4f。マージの直後、main と枝 4a41dce の中身は同じ = `git diff` が 0 行)。
   - マージの前の確かめ: 枝の先頭 4a41dce の build (run 46271695886) と、PR の build (run 46617422426) は、どちらも success (Xcode 16.2・26.3 の 2 列とも「Executed 742 tests, with 0 failures」、安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ)。PR は CLEAN / MERGEABLE だった。エンジンは変えていないので、finetune は走らない。
   - マージの後の main の CI (7dbac4f): build (run 46631287958) の 1 回目は failure。中身は、2 列とも、段が 1 つも走らないまま 15 分で取り消し (10:54:48〜11:09:49 UTC。GitHub の側の Mac が付かなかった形。コードの失敗ではない)。決まりの手順どおり `gh run rerun 46631287958 --failed` で走らせ直し、2 回目は、2 列とも success、2 列とも「Executed 742 tests, with 0 failures」、「UI LOAD OK」が 2 つ、安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ。links (run 46631288045) は、1 回目で success。
+
+### 2026-12-01 (続き 17): 残っている事を進めた回 (手での確かめ・関門・ゴミ箱・README)
+
+利用者の言葉「「残っている事」を進めて」。始めに 4 つを聞き、利用者は、どれも勧めた方を選んだ: 画面を操作して手での確かめを行ってよい・CI の「Monkey tools」の段を、落とす段にする・ゴミ箱に入れられない時は、消さずに知らせる・README の clone の行を直す。コミットは cff678d と、この記録のコミット (main には入れていない)。
+
+- **前の回の CI (d503282。PR 32 の記録)**: build (run 46639642120) は、Xcode 16.2・26.3 の 2 列とも success、2 列とも「Executed 742 tests, with 0 failures」、参考の段も 2 列で通った。
+- **手での確かめ (主の会話が、画面を操作して行った。確認用の起動、一時のライブラリ。`tools/monkey/manual_check.sh`)**
+  - 安全な起動の窓が出て、4 つのボタンの文は、どれも切れていない。
+  - 本物のキーの Return で、既定の「その結果をとっておいて、読み込む」が選ばれた (2 件を読み込み、1 件をとっておいた)。
+  - 知らせの窓は 2 段で出た。「Finder で表示」で、Finder が本当に開き、とっておいたファイルが選ばれていた (Finder の窓が 2 つ開いた。閉じた)。道具の行: `NOTICE: Show in Finder was pressed; revealed 2 file(s) …; the real Finder was asked to open`。
+  - メニューの「ききみみを終了」で終わると、`SAFE LAUNCH: quit normally; launch mark left no`。
+  - 本物の設定の違いは、どの回も `REAL SETTINGS DIFF: 0 lines` (窓を動かした回も)。
+  - **行っていない事**: 貼り付けと、本物のキーの ⌘Q (エージェントからは送れない。許可が要る)。
+- **マウスを乗せると出る説明 (`.help`) の件: アプリの不具合ではなかった (見誤り)**
+  - 始めに、「対訳」「履歴」「やり直す」では説明が出て、「監査」「残りを翻訳」では出ない、と見た。任せた側が、付け方をそろえる直し (読み上げの名前を、ラベルの中からボタンへ移す) を入れたが、変わらなかった。主の会話が、付け方を 3 通り・9 通り (試しのボタン) に変えた版を作って見ると、試しのボタンは全部で出て、本物の 2 つだけが出なかった。
+  - 出る物は全部、画面の x が 840 より左、出ない物は 878 より右に在った。窓の一覧 (`CGWindowListCopyWindowInfo`) を出すと、Claude の窓 (手前に浮く層 3。x 900〜1420・y 45〜765 点 = 画面写しの x 868 より右) が、ききみみの窓の右側を覆っていた。この窓は、エージェントの画面写しに写らない (クリックは届く)。ききみみの窓を左へ 200 画素ずらすと、「監査」(`繰り返しを見直し、学習した直しを当てる (…)`)・「残りを翻訳」(`日本語以外の区間を、Mac の中の LLM で…`) の説明が、どちらも出た。
+  - 途中で「メモ」「対訳」も出ない回が在った。マウスをいっぺんに跳ばすと、前の説明が画面に残ったままになり、次の説明が出ない事が在る (一覧の空いた所を 1 度クリックすると消える)。3〜4 回に分けて近づけると、「メモ」「対訳」も出た。
+  - 任せた側の直しは、要らなかったので、元に戻した (`TranscriptDetailView.swift` は、d503282 と同じ)。試しの列も外した。
+  - 使い回せる形で残した物: `tools/monkey/list_windows.swift` (窓の一覧を出す。読むだけ) と、`tools/monkey/README.md` の節「画面を操作するエージェントが確かめる時」。
+  - 画面写しには、異常終了の報告の窓 (問題レポーター) も写らない。これは、ききみみの窓の後ろに在った (安全な起動の確かめが、わざと落とす回の物)。閉じていない。
+- **CI の「Monkey tools」の段を、関門にした**: `continue-on-error` を外し、段の名前を `Monkey tools (odd saved files, random pokes and the safe launch)` にした。中身 (8 場面・種 2 つ・安全な起動の 14 場面、上限 10 分) は同じ。
+- **ゴミ箱に入れられない結果を、消さない**: `LibraryWriter.trash` は、ゴミ箱に入れられない時に、その場で消すのをやめ、投げる。`DeletionPlan.carryOut(trash:)` が、保存のフォルダを入れられなければ、何も消さずに `keptBecauseTrashFailed` を返し、`AppModel.delete` が、結果を一覧の元の所へ戻して (`putBackAfterFailedTrash`。選んでいた物は選び直し、止めた保存は書き直す)、知らせ `“%@” could not be moved to the Trash, so it was not deleted.` (「Finder で表示」つき) を出す。前の鍵 `Could not delete “%1$@”: %2$@` は、使う所が無くなったので、12 の表から外した。確認: `DeletionPlanTests` に 4 件、アプリの確認に段 `LIBRARY: a result that cannot go to the Trash is not deleted` (確認用の起動の時だけ効く、入れられなかった事にする口を使う)。
+- **README の clone の行**: `https://github.com/tokoinx/Kikimimi` (`.git` なし。転送にならない)。
+- **確かめ (cff678d の時点、手元)**: `swift test` は「Executed 746 tests, with 0 failures」(主の会話)。アプリの確認 (3000 行、音声と絵つき。主の会話) は、OK の 7 行・終了コード 0。任せた側: `run_scenes.sh` の 4 場面、`run_monkey.sh` の種 1・2、`run_safe_launch.sh` の 14 場面が、どれも終了コード 0、本物の設定の違いは 0 行。
+- **見ていない事**: 本物の、ゴミ箱の無い場所 (外付けの入れ物など) で、結果を消そうとした時。印だけの並び (狭い窓) の「コピー」「書き出す」の説明と、ほかの言語での説明。貼り付けと、本物のキーの ⌘Q。関門にした段の、CI での初めての回 (この記録の後の build)。
