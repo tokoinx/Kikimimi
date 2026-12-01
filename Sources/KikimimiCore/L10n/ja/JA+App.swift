@@ -121,7 +121,7 @@ extension JA {
         "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "%d 件の保存した結果は、新しい版のききみみで作られているため、一覧に入れていません。ファイルは、そのまま残してあります。",
         "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "%d 件の保存した結果は、新しい版のききみみで作られているため、一覧に入れていません。ファイルは、そのまま残してあります。",
         "Could not save “%1$@” (it stays in the list): %2$@": "「%1$@」を保存できませんでした (一覧には残しています): %2$@",
-        "Could not delete “%1$@”: %2$@": "「%1$@」を消せませんでした: %2$@",
+        "“%@” could not be moved to the Trash, so it was not deleted.": "「%@」は、ゴミ箱に入れられなかったので、消していません。",
         "Could not save the version: %@": "版を保存できませんでした: %@",
         "Could not restore the version: %@": "版に戻せませんでした: %@",
         "Could not delete the version: %@": "版を消せませんでした: %@",

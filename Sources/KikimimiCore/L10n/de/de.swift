@@ -107,7 +107,7 @@ extension L10nTables {
         "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "%d gespeichertes Ergebnis wurde mit einer neueren Version von Kikimimi erstellt und steht daher nicht in der Liste. Die Datei bleibt unverändert.",
         "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "%d gespeicherte Ergebnisse wurden mit einer neueren Version von Kikimimi erstellt und stehen daher nicht in der Liste. Die Dateien bleiben unverändert.",
         "Could not save “%1$@” (it stays in the list): %2$@": "„%1$@“ konnte nicht gespeichert werden (bleibt in der Liste): %2$@",
-        "Could not delete “%1$@”: %2$@": "„%1$@“ konnte nicht gelöscht werden: %2$@",
+        "“%@” could not be moved to the Trash, so it was not deleted.": "„%@“ konnte nicht in den Papierkorb gelegt werden und wurde daher nicht gelöscht.",
         "Could not save the version: %@": "Die Version konnte nicht gespeichert werden: %@",
         "Could not restore the version: %@": "Die Version konnte nicht wiederhergestellt werden: %@",
         "Could not delete the version: %@": "Die Version konnte nicht gelöscht werden: %@",

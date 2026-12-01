@@ -33,7 +33,7 @@ Neither your audio nor the transcript leaves your Mac. The only network access i
 ## Build and run
 
 ```bash
-git clone https://github.com/tokoinx/Kikimimi.git
+git clone https://github.com/tokoinx/Kikimimi
 cd Kikimimi
 make run
 ```
@@ -686,7 +686,7 @@ Tests/Fixtures/          A short English/Japanese recording (for --selftest-whis
 - The check for "continuous sound but very little text" is a rule of thumb based on loudness. A recording made in a noisy place with only a little speech can also trigger the automatic second transcription (it takes twice the time, and text that was never spoken can appear over the noise). In that case choose "Transcribe again, skipping silence", or turn the setting off.
 - Changing the display language does not change text that is already saved: it stays in the language it was created in (audit reasons, the version name "Before restoring", recording names such as "Recording 11/15 16:34"). Headings in exported files use the display language at the time of the export.
 - The screen text in the 11 languages other than Japanese and English was translated by AI and has not been checked by speakers of those languages. In languages with long words, some buttons or headings may be cut off. A translation can be corrected by editing the value in `Sources/KikimimiCore/L10n/<code>/<code>.swift` (the chat text is in `<code>+Chat.swift`).
-- "Move to Trash" deletes the item outright when it cannot be moved to the macOS Trash (for example on a volume without one). There is no "restore" button in the app (whether a folder taken out of the Trash and put back into the library folder reappears in the list after a relaunch has not been checked yet).
+- When an item cannot be moved to the macOS Trash (for example on a volume without one), "Move to Trash" does not delete it. The result stays in the list (its saved files are left as they are) and a notice appears; "Show in Finder" in the notice opens the result's folder (to clean it up by hand from there). For a microphone recording, if the result's folder went to the Trash but the recording itself could not, the recording stays where it is (no notice). There is no "restore" button in the app (whether a folder taken out of the Trash and put back into the library folder reappears in the list after a relaunch has not been checked yet).
 - Only one result can be deleted at a time (no multiple selection).
 - For dropped files, the format is judged by the file type (extension). Aliases and symbolic links are not loaded (drop the original file). A file with an audio extension whose contents are not audio fails after it is loaded.
 - Chat conversations with the LLM are not saved. They are gone when you quit the app.

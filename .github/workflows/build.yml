@@ -205,11 +205,11 @@ jobs:
         run: |
           build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 8000 --report build/ui-load-8000.txt
 
-      # 変な保存ファイルの場面 (層 2) と、開いた後の画面をでたらめに触る確認 (層 4) を、参考に走らせる (失敗にしない)。
+      # 変な保存ファイルの場面 (層 2) と、開いた後の画面をでたらめに触る確認 (層 4) と、安全な起動の確認を走らせる。
       # 手元の Mac は macOS 14 なので、macOS 15 で落ちる・止まる所は、ここでしか見つからない。
-      # 道具は、どれかの場面・種が 0 で終わらなければ 1 で終わる。1 つめが失敗しても、2 つめは走らせる
-      - name: Monkey tools (odd saved files and random pokes, informational, does not fail the build)
-        continue-on-error: true
+      # 失敗したら build を落とす。入れてから 20 本ほどの build で、2 列とも通っていたので、参考から関門に変えた (2026-12-01)。
+      # 道具は、どれかの場面・種が 0 で終わらなければ 1 で終わる。1 つが失敗しても、残りは走らせ、最後に失敗を返す
+      - name: Monkey tools (odd saved files, random pokes and the safe launch)
         timeout-minutes: 10
         run: |
           status=0
