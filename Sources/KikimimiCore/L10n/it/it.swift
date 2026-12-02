@@ -442,7 +442,7 @@ extension L10nTables {
         "Learned corrections": "Correzioni apprese",
         "Remember the fixes decided in the audit list and use them from next time": "Ricorda le correzioni decise nell’elenco della verifica e usale dalla prossima volta",
         "Check same-sounding words against the flow of the talk": "Verifica le parole che suonano uguali in base al filo del discorso",
-        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long.": "La verifica chiede all’LLM di cosa tratta la registrazione e ricontrolla le parole che suonano uguali (per esempio 機会 e 機械, oppure break e brake). La verifica richiede circa il triplo del tempo.",
+        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three to four times as long.": "La verifica chiede all’LLM di cosa tratta la registrazione e ricontrolla le parole che suonano uguali (per esempio 機会 e 機械, oppure break e brake). La verifica richiede da tre a quattro volte più tempo.",
         "None yet. When you check or uncheck fixes in the audit list, they are remembered here.": "Ancora nessuna. Quando selezioni o deselezioni correzioni nell’elenco della verifica, vengono ricordate qui.",
         "Misheard term": "Termine sentito male",
         "Misheard term (e.g. Roblocks)": "Termine sentito male (es. Roblocks)",

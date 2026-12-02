@@ -442,7 +442,7 @@ extension L10nTables {
         "Learned corrections": "학습한 수정",
         "Remember the fixes decided in the audit list and use them from next time": "점검 목록에서 결정한 수정을 기억해 두고 다음부터 사용",
         "Check same-sounding words against the flow of the talk": "같은 소리의 단어를 이야기의 흐름에 맞춰 다시 점검",
-        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long.": "점검할 때 LLM에게 녹음의 주제를 묻고, 같은 소리의 단어(예: 機会와 機械, break와 brake)를 다시 점검합니다. 점검 시간이 약 3배 걸립니다.",
+        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three to four times as long.": "점검할 때 LLM에게 녹음의 주제를 묻고, 같은 소리의 단어(예: 機会와 機械, break와 brake)를 다시 점검합니다. 점검 시간이 약 3~4배 걸립니다.",
         "None yet. When you check or uncheck fixes in the audit list, they are remembered here.": "아직 없습니다. 점검 목록에서 수정을 체크하거나 체크 해제하면 여기에 기억됩니다.",
         "Misheard term": "잘못 들은 용어",
         "Misheard term (e.g. Roblocks)": "잘못 들은 용어 (예: Roblocks)",

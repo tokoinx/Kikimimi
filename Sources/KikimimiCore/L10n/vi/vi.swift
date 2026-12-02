@@ -442,7 +442,7 @@ extension L10nTables {
         "Learned corrections": "Chỉnh sửa đã học",
         "Remember the fixes decided in the audit list and use them from next time": "Ghi nhớ các chỉnh sửa đã quyết định trong danh sách rà soát và dùng chúng từ lần sau",
         "Check same-sounding words against the flow of the talk": "Rà soát các từ đồng âm theo mạch câu chuyện",
-        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long.": "Khi rà soát, ứng dụng hỏi LLM bản ghi âm nói về điều gì và rà soát lại các từ đồng âm (ví dụ 機会 và 機械, hoặc break và brake). Việc rà soát mất khoảng gấp ba thời gian.",
+        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three to four times as long.": "Khi rà soát, ứng dụng hỏi LLM bản ghi âm nói về điều gì và rà soát lại các từ đồng âm (ví dụ 機会 và 機械, hoặc break và brake). Việc rà soát mất khoảng gấp ba đến bốn lần thời gian.",
         "None yet. When you check or uncheck fixes in the audit list, they are remembered here.": "Chưa có. Khi bạn đánh dấu hoặc bỏ đánh dấu các chỉnh sửa trong danh sách rà soát, chúng sẽ được ghi nhớ ở đây.",
         "Misheard term": "Từ nghe nhầm",
         "Misheard term (e.g. Roblocks)": "Từ nghe nhầm (ví dụ Roblocks)",
