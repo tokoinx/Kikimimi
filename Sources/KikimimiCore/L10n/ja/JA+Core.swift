@@ -121,5 +121,6 @@ extension JA {
         "The file for %@ was not found at the source. You can also add it with “Add a local GGUF…” in the “Audit & translation” tab of Settings.": "%@ のファイルが配布元で見つかりませんでした。設定の「監査・翻訳」タブの「手元の GGUF を追加…」から取り込むこともできます。",
         "ChatML (thinking skipped)": "ChatML (思考を省く)",
         "The model’s own template": "モデル付属のテンプレート",
+        "This field takes up to %@ characters, so what you entered was not added.": "この欄は %@ 字までなので、入力した分は入っていません。",
     ]
 }

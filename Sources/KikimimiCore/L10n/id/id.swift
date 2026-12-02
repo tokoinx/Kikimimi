@@ -266,6 +266,7 @@ extension L10nTables {
         "You edited this translation. Click to change it.": "Anda telah mengedit terjemahan ini. Klik untuk mengubahnya.",
         "Edit this line…": "Edit baris ini…",
         "Edit this line": "Edit baris ini",
+        "This field takes up to %@ characters, so what you entered was not added.": "Kolom ini menampung hingga %@ karakter, jadi yang Anda masukkan tidak ditambahkan.",
         "Heard text": "Teks yang dikenali",
         "Restore the heard text": "Pulihkan teks yang dikenali",
         "Saving removes this line’s translation. You can translate the line again.": "Menyimpan akan menghapus terjemahan baris ini. Anda dapat menerjemahkan baris ini lagi.",

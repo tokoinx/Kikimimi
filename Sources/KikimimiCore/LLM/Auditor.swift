@@ -129,8 +129,9 @@ public enum Auditor {
             != Script.isJapanese(replacement, transcriptLanguage: language) {
             return (false, false)
         }
-        let distance = TextSimilarity.distance(ko, kr)
         let longest = max(ko.count, kr.count)
+        // 半分を超える距離は数えきらずに打ち切る (1 万字どうしでも、すぐ戻る)。nil は「半分以上が変わる」
+        guard let distance = TextSimilarity.distance(ko, kr, atMost: longest / 2 + 1) else { return (false, false) }
         let ratio = Double(kr.count) / Double(max(1, ko.count))
         // 半分以上が変わる直しは、聞き取りミスではなく書き換え
         guard Double(distance) <= Double(longest) * 0.5 else { return (false, false) }

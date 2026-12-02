@@ -67,6 +67,25 @@ extension LoadRun {
              typedLong.problem ?? "field \(fieldCount2) characters, pressed Save \(typedLong.pressed),"
                 + " saved \(saved2.count) characters (limit \(SegmentTextLimit.maxLength))")
         putBack()
+        // 2b. 長い文を貼った後に、短い文を入れる → 断った 1 行は消え、短い文が保存される
+        let shortLine = "a short line"
+        let typedAgain = await typeIntoSheet(open: { model.requestLineEdit([id], in: job) },
+                                             isOpen: { model.lineEdit != nil },
+                                             close: { model.lineEdit = nil },
+                                             label: L("Edit this line"), text: long, then: shortLine, window: window)
+        let saved2b = job.transcript?.segments.first { $0.id == id }?.text
+        step("the next accepted input after a refusal clears the refusal note",
+             typedAgain.problem == nil && typedAgain.noticeShown && typedAgain.noticeAfterThen == false && saved2b == shortLine,
+             typedAgain.problem ?? "after the paste \(typedAgain.noticeShown), after the short text"
+                + " \(String(describing: typedAgain.noticeAfterThen)), saved \(Self.show(saved2b))")
+        putBack()
+        // シートを閉じた後も、閉じたシートの中身 (と 1 行) は、次にシートを出すまで残る事が在る (2026-12-02 に、閉じて 2 秒
+        // 待っても数が 1 のままだった)。画面には出ていないので、「次に開いた時に出ていない」で見る
+        step("the line edit sheet shows the refusal note under the field after the over-long paste (not after an ordinary edit),"
+                + " and the note is not there when the sheet is opened again",
+             typedLong.problem == nil && typedLong.noticeShown && !typed.noticeShown && typedAgain.noticesAtOpen == 0,
+             "after the paste \(typedLong.noticeShown), after the ordinary edit \(typed.noticeShown),"
+                + " notes when opened again \(typedAgain.noticesAtOpen)")
 
         // 3. 訳を直す画面でも、1 万 2 千字を入れる → 欄も、保存した訳も、1 万字を超えない
         let typedTranslation = await typeIntoSheet(open: { model.requestTranslationEdit(id, in: job) },
@@ -82,6 +101,10 @@ extension LoadRun {
                 + " saved \(saved3.count) characters (limit \(SegmentTextLimit.maxLength))")
         putBack()
         model.translationMemory = memoryBefore
+        step("the translation edit sheet shows the refusal note under the field after the over-long paste,"
+                + " and no note is there when the sheet opens",
+             typedTranslation.problem == nil && typedTranslation.noticeShown && typedTranslation.noticesAtOpen == 0,
+             "after the paste \(typedTranslation.noticeShown), notes when the sheet opened \(typedTranslation.noticesAtOpen)")
 
         step("the job, the translation memory and the ledger are the same as before the typing steps",
              job.transcript == before && model.translationMemory == memoryBefore && model.ledger == ledgerBefore,
@@ -94,12 +117,19 @@ extension LoadRun {
         var field: String?
         var pressed = false
         var problem: String?
+        /// 文を入れた後に、欄の下の「断った」1 行が出ていたか (UILoadHooks.fieldRefusalNotices で見る)
+        var noticeShown = false
+        /// then の文を入れた後に、その 1 行が出ていたか (then が無ければ nil)
+        var noticeAfterThen: Bool?
+        /// シートを開いて、文を入れる前に出ていた 1 行の数 (0 のはず。前に閉じたシートの 1 行を持ち込まない)
+        var noticesAtOpen = 0
     }
 
     /// シートを開き、名前が label の欄 (無ければ初めの欄) に入力の的を移し、文を全部入れ替え、「保存」(既定のボタン) を押す。
-    /// 押せない (変わっていないので押せない、など) 時は、閉じる。どちらでも、閉じきるまで待つ
+    /// 押せない (変わっていないので押せない、など) 時は、閉じる。どちらでも、閉じきるまで待つ。
+    /// then が在れば、text を入れた後に、もう 1 度、文を全部 then に入れ替えてから「保存」を押す
     private func typeIntoSheet(open: () -> Void, isOpen: () -> Bool, close: () -> Void,
-                               label: String, text: String, window: NSWindow) async -> TypedField {
+                               label: String, text: String, then: String? = nil, window: NSWindow) async -> TypedField {
         var result = TypedField()
         open()
         await settle()
@@ -115,6 +145,9 @@ extension LoadRun {
             result.problem = "no editable field on the sheet"
             return result
         }
+        // 入れる前から出ている 1 行の数 (0 のはず)。出たかは、これより増えたかで見る
+        let noticesBefore = UILoadHooks.fieldRefusalNotices
+        result.noticesAtOpen = noticesBefore
         guard SelfTestUI.focus(field), SelfTestUI.replaceFocusedText(with: text, in: sheet) else {
             close()
             await settle()
@@ -122,6 +155,17 @@ extension LoadRun {
             return result
         }
         await settle()
+        result.noticeShown = UILoadHooks.fieldRefusalNotices > noticesBefore
+        if let then {
+            guard SelfTestUI.replaceFocusedText(with: then, in: sheet) else {
+                close()
+                await settle()
+                result.problem = "could not insert the second text"
+                return result
+            }
+            await settle()
+            result.noticeAfterThen = UILoadHooks.fieldRefusalNotices > noticesBefore
+        }
         result.field = SelfTestUI.focusedEditor(in: sheet)?.string ?? field.stringValue
         if let save = SelfTestUI.defaultButton(in: sheet), SelfTestUI.press(save) {
             result.pressed = true
@@ -132,6 +176,45 @@ extension LoadRun {
         _ = await SelfTestUI.wait(seconds: 3) { window.attachedSheet == nil }
         await settle()
         return result
+    }
+
+    /// 絵 29: 行を直す画面の欄に上限より長い文を入れ、断った 1 行が出たところを撮る。保存せずに閉じる (結果は変わらない)
+    func refusedPasteScreenshot(of job: Job, window: NSWindow, into directory: URL) async -> String {
+        let name = "29-line-edit-refused"
+        guard let before = job.transcript,
+              let segment = before.segments.first(where: { s in
+                  s.translation != nil && (s.translationCovers ?? []).isEmpty && !before.coveredIDs.contains(s.id)
+                      && before.audit?.change(forSegment: s.id) == nil && before.translationNote(for: s.id) == nil
+              }) else {
+            return "UI LOAD: screenshot failed \(name).png: no translated row without an audit change or a note"
+        }
+        model.requestLineEdit([segment.id], in: job)
+        await settle()
+        _ = await SelfTestUI.wait(seconds: 3) { window.attachedSheet != nil && model.lineEdit != nil }
+        var line: String
+        if let sheet = window.attachedSheet, model.lineEdit != nil,
+           let field = SelfTestUI.field(labeled: L("Edit this line"), in: sheet),
+           SelfTestUI.focus(field), SelfTestUI.replaceFocusedText(with: Self.overLongText(), in: sheet) {
+            await settle()
+            await UILoadSelfTest.sleep(0.6)
+            await settle()
+            if UILoadHooks.fieldRefusalNotices > 0 {
+                line = shot(name, in: sheet, to: directory)
+            } else {
+                line = "UI LOAD: screenshot failed \(name).png: the refusal note is not shown"
+            }
+        } else {
+            line = "UI LOAD: screenshot failed \(name).png: the line edit sheet or its field is not shown"
+        }
+        model.lineEdit = nil
+        await settle()
+        _ = await SelfTestUI.wait(seconds: 3) { window.attachedSheet == nil }
+        await UILoadSelfTest.sleep(0.6)
+        await settle()
+        if job.transcript != before {
+            line += " (the job was not left as it was)"
+        }
+        return line
     }
 
     /// 報告に出す、短くした文 (長い文は、初めの 40 字と字の数)

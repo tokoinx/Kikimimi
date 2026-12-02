@@ -851,6 +851,154 @@ final class MonkeyTests: XCTestCase {
                })
     }
 
+    // MARK: - ネットワークの答えと、編集距離の打ち切り (2026-12-02 に足した)
+
+    // 形 1「落ちない」: Hugging Face の tree API の答え (ネットワークから来たデータ) は、見張り (JSONInput) を通して読むので、
+    // 名前の壊れた JSON でも落ちずに nil になる。正しい答えは、JSONDecoder でじかに読んだのと同じに読める
+    func testTreeResponseTakesAnyBytes() throws {
+        // macOS 14 の JSONDecoder が落ちる形 (JSONInput の説明に在る物)
+        let crashing: [[UInt8]] = [
+            [0x5B, 0x7B, 0x22, 0x01, 0x22, 0x3A, 0x30, 0x7D, 0x5D],
+            [0x5B, 0x7B, 0x22, 0xFF, 0x22, 0x3A, 0x30, 0x7D, 0x5D],
+            Array(#"[{"\q":0}]"#.utf8), Array(#"[{"\uZZZZ":0}]"#.utf8),
+            Array(#"[{"\uD800":0}]"#.utf8), Array(#"[{"\uDC00":0}]"#.utf8)
+        ]
+        for bytes in crashing {
+            XCTAssertNil(HFFileEntry.entries(fromTreeResponse: Data(bytes)))
+        }
+        let valid = """
+        [{"type":"file","oid":"1","size":1500,"path":"README.md"},
+         {"type":"file","oid":"4","size":135,"path":"Qwen_Qwen3.5-4B-Q4_K_M.gguf",
+          "lfs":{"oid":"\(String(repeating: "c", count: 64))","size":2780000000,"pointerSize":135}}]
+        """
+        let data = Data(valid.utf8)
+        let read = try XCTUnwrap(HFFileEntry.entries(fromTreeResponse: data))
+        XCTAssertEqual(read, try JSONDecoder().decode([HFFileEntry].self, from: data))
+        XCTAssertEqual(read.count, 2)
+        XCTAssertEqual(read[1].fileSize, 2_780_000_000)
+        XCTAssertNil(HFFileEntry.entries(fromTreeResponse: Data("{}".utf8)))
+        monkey("tree response", rounds: 300,
+               make: { rng -> [UInt8] in
+                   var bytes: [UInt8] = Array("[{\"".utf8)
+                   for _ in 0..<rng.int(0...12) { bytes += rng.pick(MonkeyPool.jsonFragments) }
+                   if rng.int(0...1) == 0 { bytes += Array("\":\"file\"}]".utf8) }
+                   return bytes
+               },
+               describe: { bytes in String(decoding: bytes, as: UTF8.self).debugDescription },
+               check: { bytes in
+                   _ = HFFileEntry.entries(fromTreeResponse: Data(bytes))
+                   return nil
+               })
+    }
+
+    /// 編集距離の試験に使う文のかけら (同じ字が出やすいよう、少なめ)
+    static let distanceFragments: [String] = ["a", "b", "c", "ab", "あ", "い", "漢", "😀", "e\u{301}", " ", "1"]
+
+    /// 2 つ目の文を、1 つ目から作る (同じ・頭だけ違う・尻だけ違う・少し変える・まったく別・空)
+    static func companion(of a: String, _ rng: inout Monkey) -> String {
+        let pieces = distanceFragments
+        switch rng.int(0...6) {
+        case 0: return a
+        case 1: return rng.text(from: pieces, pieces: 0...3) + a
+        case 2: return a + rng.text(from: pieces, pieces: 0...3)
+        case 3: return ""
+        case 4: return rng.text(from: pieces, pieces: 0...14)
+        default:
+            var chars = Array(a)
+            for _ in 0..<rng.int(1...3) {
+                let kind = rng.int(0...2)
+                let piece = Character(rng.pick(pieces.filter { $0.count == 1 }))
+                if kind == 0 || chars.isEmpty {
+                    chars.insert(piece, at: rng.int(0...chars.count))
+                } else if kind == 1 {
+                    chars.remove(at: rng.int(0...(chars.count - 1)))
+                } else {
+                    chars[rng.int(0...(chars.count - 1))] = piece
+                }
+            }
+            return String(chars)
+        }
+    }
+
+    // 形 2「行って戻る」の仲間: 打ち切りつきの距離は、打ち切り無しの距離が limit 以下なら同じ値、超えるなら nil
+    func testBoundedDistanceMatchesFullDistance() {
+        let fixed: [(String, String, Int)] = [
+            ("", "", 0), ("", "abc", 3), ("abc", "", 2), ("abc", "abc", 0), ("kitten", "sitting", 3),
+            ("kitten", "sitting", 2), ("xabc", "yabc", 0), ("abcx", "abcy", 1), ("a", "b", 0), ("ab", "ba", 1)
+        ]
+        for (a, b, limit) in fixed {
+            let full = TextSimilarity.distance(Array(a), Array(b))
+            XCTAssertEqual(TextSimilarity.distance(Array(a), Array(b), atMost: limit), full <= limit ? full : nil,
+                           "\(a) / \(b) / limit \(limit)")
+        }
+        monkey("bounded distance", rounds: 400,
+               make: { rng -> (String, String, Int) in
+                   let a = rng.text(from: Self.distanceFragments, pieces: 0...14)
+                   let b = Self.companion(of: a, &rng)
+                   let limit = rng.int(0...3) == 0 ? rng.int(0...40) : rng.int(0...6)
+                   return (a, b, limit)
+               },
+               describe: { "\($0.0.debugDescription) / \($0.1.debugDescription) / limit \($0.2)" },
+               check: { a, b, limit in
+                   let full = TextSimilarity.distance(Array(a), Array(b))
+                   let bounded = TextSimilarity.distance(Array(a), Array(b), atMost: limit)
+                   let expected: Int? = full <= limit ? full : nil
+                   return bounded == expected ? nil : "full \(full), bounded \(String(describing: bounded))"
+               })
+    }
+
+    // 形 2「行って戻る」の仲間: isNearDuplicate の答えは、打ち切りを入れる前の決め方 (下に写した式) と同じ
+    func testNearDuplicateMatchesTheOldRule() {
+        func oldRule(_ a: String, _ b: String, minimumRatio: Double) -> Bool {
+            let ka = TextSimilarity.key(a), kb = TextSimilarity.key(b)
+            guard ka.filter(\.isNumber) == kb.filter(\.isNumber) else { return false }
+            return TextSimilarity.ratio(ka, kb) >= minimumRatio
+        }
+        let fragments = Self.distanceFragments + ["2", "二", "A", "B", ".", "、", "Ａ", "ﾊﾟ", "\n"]
+        let ratios: [Double] = [0, 0.5, 0.8, 0.85, 0.9, 0.99, 1, 1.2, -0.5, .infinity, -.infinity, .nan]
+        monkey("near duplicate", rounds: 400,
+               make: { rng -> (String, String, Double) in
+                   let a = rng.text(from: fragments, pieces: 0...20)
+                   let b = Self.companion(of: a, &rng)
+                   let ratio = rng.int(0...1) == 0 ? rng.pick(ratios) : Double(rng.int(0...100)) / 100
+                   return (a, b, ratio)
+               },
+               describe: { "\($0.0.debugDescription) / \($0.1.debugDescription) / \($0.2)" },
+               check: { a, b, ratio in
+                   let now = TextSimilarity.isNearDuplicate(a, b, minimumRatio: ratio)
+                   let before = oldRule(a, b, minimumRatio: ratio)
+                   return now == before ? nil : "now \(now), before \(before)"
+               })
+    }
+
+    // 形 3「時間の内に終わる」: 1 万字 (区間の文の上限) どうしの isNearDuplicate と、監査の直しの見積もりが、すぐ終わる。
+    // 打ち切り無しでは、本番の組み立てで 1 回 1.9 秒かかった (2026-12-02 に測った)。
+    // 打ち切りを入れた後、試験の組み立てで測ると、1 字だけ違う物は 0.02 秒、まったく違う物は 1.7 秒 (2026-12-02、M 系の Mac)
+    func testNearDuplicateFinishesOnLongTexts() {
+        let length = SegmentTextLimit.maxLength
+        var rng = Monkey(seed: 7)
+        let base = String((0..<length).map { _ in Character(rng.pick(["a", "b", "c", "d", "e", "f", "g", "h"])) })
+        var changed = Array(base)
+        changed[length / 2] = changed[length / 2] == "a" ? "z" : "a"
+        let nearlySame = String(changed)
+        MonkeyTrail.mark("near duplicate long", seed: 7, round: 0, input: "one character differs")
+        let box = MonkeyBox(false)
+        XCTAssertTrue(finishes(within: 2) {
+            box.value = TextSimilarity.isNearDuplicate(base, nearlySame, minimumRatio: 0.85)
+            _ = Auditor.fixAssessment(original: base, replacement: nearlySame, language: "en")
+        }, "one character differs: did not finish in 2 s")
+        XCTAssertTrue(box.value)
+        // まったく違う 2 つの文 (使う字が重ならない)
+        let other = String((0..<length).map { _ in Character(rng.pick(["あ", "い", "う", "え", "お", "か", "き"])) })
+        MonkeyTrail.mark("near duplicate long", seed: 7, round: 1, input: "entirely different")
+        let farBox = MonkeyBox(true)
+        XCTAssertTrue(finishes(within: 10) {
+            farBox.value = TextSimilarity.isNearDuplicate(base, other, minimumRatio: 0.85)
+            _ = Auditor.fixAssessment(original: base, replacement: other, language: "en")
+        }, "entirely different: did not finish in 10 s")
+        XCTAssertFalse(farBox.value)
+    }
+
     /// 結果の時刻のうち、使える範囲の外の物・終わりが始まりより前の物 (無ければ nil)
     static func timeProblem(in t: Transcript) -> String? {
         func bad(_ x: Double) -> Bool { !(x >= 0 && x <= TimeRange.maxSeconds) }

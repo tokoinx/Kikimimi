@@ -15,7 +15,9 @@ import KikimimiCore
 /// 3 = メインスレッドが 20 秒進まない・1 つの操作が 60 秒終わらない (`MONKEY FAILED: stuck …`)、
 /// 10 = いつも成り立つ事が破れた (`MONKEY FAILED: <訳> at step N: …`)。
 ///
-/// 行わない事: 結果を消す (macOS のゴミ箱に入る)・文字起こし・監査・翻訳・チャット (LLM を呼ばない)・ネットワーク・
+/// 結果を消す操作は、ゴミ箱が断る形だけを行う (始めに `LibraryWriter.setTrashFailsForSelfTest(true)` を入れるので、
+/// macOS のゴミ箱には何も入らない。結果は消えずに一覧へ戻る)。版を消す操作は、一時のライブラリの版のファイルを消す。
+/// 行わない事: ゴミ箱に入る消し方・文字起こし・監査・翻訳・チャット (LLM を呼ばない)・ネットワーク・
 /// ファイルを選ぶ画面と、利用者の答えを待つ窓。知らせの窓 (errorMessage) が出たら、文を足あとに書いてから消して進む。
 /// 確認用の起動なので、設定は書かない (SettingsWriter が書かない。macOS が書いた物は、終わりに元に戻す)
 @MainActor
@@ -28,6 +30,9 @@ enum MonkeyRun {
         /// 何をするかを決める (乱数は、ここでだけ使う。状態は変えない)。足あとに書く文と、行う中身を返す
         let prepare: @MainActor (AppModel, inout SeededRandom) -> (trail: String, perform: @MainActor () async -> Void)?
     }
+
+    /// その操作だけで見る事が破れた時の訳 (操作の中で入れる。行った後に、いつも成り立つ事と一緒に見て、空に戻す)
+    static var actionProblem: String?
 
     /// 書き出しの文を書く、一時のフォルダ (終わりに消す)
     nonisolated static let exportFolder = FileManager.default.temporaryDirectory
@@ -76,6 +81,23 @@ enum MonkeyRun {
         Action(name: "close history") { model, _ in
             guard model.historyJobID != nil else { return nil }
             return ("close history", { model.historyJobID = nil })
+        },
+        // 履歴の画面の「版を削除」(確かめの窓で「版を削除」を押した後と同じ AppModel.deleteVersion)。
+        // 版の数が 1 つ減り、ほかの版は同じ並びで残る
+        Action(name: "delete version") { model, rng in
+            guard let job = historyJob(model), model.canEditVersions(job), !job.versions.isEmpty else { return nil }
+            let version = rng.pick(job.versions)
+            return ("delete version \(show(version.label)) (\(job.versions.count) version(s))", {
+                let others = job.versions.map(\.id).filter { $0 != version.id }
+                let deleted = await model.deleteVersion(job, versionID: version.id)
+                let after = job.versions.map(\.id)
+                if !deleted {
+                    actionProblem = "deleting a version failed (\(show(model.errorMessage ?? "no notice")))"
+                } else if after != others {
+                    actionProblem = "after deleting a version, \(after.count) version(s) are left (expected \(others.count),"
+                        + " the others in the same order)"
+                }
+            })
         },
         Action(name: "save version") { model, rng in
             guard let job = historyJob(model), model.canEditVersions(job) else { return nil }
@@ -227,7 +249,43 @@ enum MonkeyRun {
             guard model.translationEdit != nil else { return nil }
             return ("close translation edit", { model.translationEdit = nil })
         },
-        // 10. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
+        // 10. 結果を消す (確かめの画面で「ゴミ箱に入れる」を押した後と同じ AppModel.delete)。この確認では、ゴミ箱が
+        // いつも断るので、結果は一覧の同じ所に戻り、保存のフォルダは残り、そのフォルダを「Finder で表示」で開ける知らせが出る。
+        // シートが出ている間は、消す画面を出せないので行わない
+        Action(name: "delete (Trash refuses)") { model, rng in
+            guard model.historyJobID == nil, model.lineEdit == nil, model.translationEdit == nil,
+                  let store = model.library?.store else { return nil }
+            let fm = FileManager.default
+            let saved = ordered(model.jobs).filter { job in
+                job.inLibrary && !job.isActive && !job.isPostActive
+                    && fm.fileExists(atPath: store.folder(for: job.id).appendingPathComponent("document.json").path)
+            }
+            guard !saved.isEmpty else { return nil }
+            let job = rng.pick(saved)
+            return ("delete \(show(job.name)) (the Trash refuses)", {
+                let id = job.id
+                let folder = store.folder(for: id)
+                let index = model.jobs.firstIndex { $0.id == id }
+                model.delete(job)
+                // 保存の列 (ゴミ箱に入れるのも同じ列) が片付くのを待ち、結果が一覧に戻るのを待つ (5 秒まで)
+                model.flushLibrary()
+                let end = Date().addingTimeInterval(5)
+                while !model.jobs.contains(where: { $0.id == id }), Date() < end {
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                }
+                model.flushLibrary()
+                let copies = model.jobs.filter { $0.id == id }.count
+                let indexAfter = model.jobs.firstIndex { $0.id == id }
+                let documentKept = fm.fileExists(atPath: folder.appendingPathComponent("document.json").path)
+                let revealed = model.noticeFiles.map(\.standardizedFileURL).contains(folder.standardizedFileURL)
+                if copies != 1 || indexAfter != index || !job.inLibrary || !documentKept || !revealed {
+                    actionProblem = "after a delete the Trash refused: in the list \(copies) time(s) at"
+                        + " \(indexAfter.map(String.init) ?? "none") (was \(index.map(String.init) ?? "none")),"
+                        + " saved \(job.inLibrary), document.json kept \(documentKept), Show in Finder has the folder \(revealed)"
+                }
+            })
+        },
+        // 11. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
         Action(name: "ui language") { model, rng in
             let language = rng.pick(UILanguage.allCases.filter { $0 != model.uiLanguage })
             return ("ui language \(language.rawValue)", { model.uiLanguage = language })
@@ -319,6 +377,8 @@ enum MonkeyRun {
             finish(log, "MONKEY FAILED: no main window or the library did not load in 60 s at step 0: wait", code: 10)
         }
         AppDelegate.shared?.keepRunningWithoutWindows = true
+        // 結果を消す操作は、ゴミ箱が断る形だけにする (本物のゴミ箱に物を入れない)
+        LibraryWriter.setTrashFailsForSelfTest(true)
         try? FileManager.default.createDirectory(at: exportFolder, withIntermediateDirectories: true)
         await MainRunLoopTurn.afterRedraw()
         noteNotice(model, log: log, step: 0)
@@ -353,7 +413,9 @@ enum MonkeyRun {
             watch.endStep()
             done[item.action.name, default: 0] += 1
             noteNotice(model, log: log, step: step)
-            if let broken = invariantProblem(model, count: count) {
+            let problem = actionProblem
+            actionProblem = nil
+            if let broken = problem ?? invariantProblem(model, count: count) {
                 finish(log, "MONKEY FAILED: \(broken) at \(trail)", code: 10)
             }
         }

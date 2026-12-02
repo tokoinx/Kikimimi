@@ -28,6 +28,52 @@ public enum TextSimilarity {
         return previous[b.count]
     }
 
+    /// 打ち切りつきの編集距離。距離が limit 以下なら、その距離 (打ち切り無しの distance と同じ値)。超えるなら nil。
+    /// 打ち切り無しは長さの 2 乗の手間なので (1 万字どうしで 1.9 秒)、「近いか」だけを知りたい所はこちらを使う。
+    /// 手間は、頭と尻の同じ並びを除いた残りの長さ × (2 × limit + 1) より小さい
+    static func distance(_ a: [Character], _ b: [Character], atMost limit: Int) -> Int? {
+        guard limit >= 0 else { return nil }
+        // 1. 頭と尻の、同じ字の並びを先に除く (距離は変わらない)
+        var start = 0
+        let shorter = min(a.count, b.count)
+        while start < shorter, a[start] == b[start] { start += 1 }
+        var endA = a.count, endB = b.count
+        while endA > start, endB > start, a[endA - 1] == b[endB - 1] {
+            endA -= 1
+            endB -= 1
+        }
+        let n = endA - start, m = endB - start
+        // 2. 長さの差だけで、limit を超える
+        if abs(n - m) > limit { return nil }
+        if n == 0 { return m }
+        if m == 0 { return n }
+        // 3. 帯つきの表で数える。i 行目は、j が i - limit ... i + limit の所だけ。帯の外は limit + 1 として扱う
+        let outside = limit + 1
+        var previous = [Int](repeating: outside, count: m + 1)
+        var current = [Int](repeating: outside, count: m + 1)
+        for j in 0...min(m, limit) { previous[j] = j }
+        for i in 1...n {
+            let low = max(1, i - limit), high = min(m, i + limit)
+            current[0] = i <= limit ? i : outside
+            // 帯の左の外 (前の前の行の値が残っている) を、帯の外の値にする
+            if low > 1 { current[low - 1] = outside }
+            var rowMinimum = current[0]
+            let ai = a[start + i - 1]
+            for j in low...high {
+                let cost = ai == b[start + j - 1] ? 0 : 1
+                let value = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost, outside)
+                current[j] = value
+                if value < rowMinimum { rowMinimum = value }
+            }
+            // 1 行のいちばん小さい値が limit を超えたら、終わりの値も超える
+            if rowMinimum > limit { return nil }
+            swap(&previous, &current)
+        }
+        // 4. 終わりの値
+        let result = previous[m]
+        return result <= limit ? result : nil
+    }
+
     /// 0...1 の似ている度合い (1 = 同じ)。比較用キーどうしで測る
     public static func ratio(_ a: String, _ b: String) -> Double {
         let ka = Array(key(a)), kb = Array(key(b))
@@ -40,7 +86,18 @@ public enum TextSimilarity {
     public static func isNearDuplicate(_ a: String, _ b: String, minimumRatio: Double) -> Bool {
         let ka = key(a), kb = key(b)
         guard ka.filter(\.isNumber) == kb.filter(\.isNumber) else { return false }
-        return ratio(ka, kb) >= minimumRatio
+        // 前は ratio(ka, kb) で決めていた。ratio は中でもう 1 度 key() を掛けるので、ここも同じにする
+        let kka = Array(key(ka)), kkb = Array(key(kb))
+        let longest = max(kka.count, kkb.count)
+        guard longest > 0 else { return 1 >= minimumRatio }
+        guard !minimumRatio.isNaN else { return false }
+        // 打ち切り: 似ている度合いが minimumRatio 以上になれる距離の上限 (余裕を 1 つ)。
+        // 長さを超える打ち切りは要らない (距離は長い方の長さを超えない)
+        let slack = ((1 - minimumRatio) * Double(longest)).rounded(.up)
+        let limit = slack >= Double(longest) ? longest + 1 : (slack < 0 ? 0 : Int(slack) + 1)
+        guard let d = distance(kka, kkb, atMost: limit) else { return false }
+        // 決め方は、今までと同じ式
+        return 1 - Double(d) / Double(longest) >= minimumRatio
     }
 }
 

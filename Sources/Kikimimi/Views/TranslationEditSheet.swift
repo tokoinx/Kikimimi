@@ -14,6 +14,10 @@ struct TranslationEditSheet: View {
     /// 開いた行の区間 (行のどの区間でもよい。保存する時に、その区間を含む訳のまとまりに置く)
     let segmentID: UUID
     @State private var draft = ""
+    /// 上限を超える入力を断ったか (欄の下に 1 行を出す)。次に受けた入力で消す
+    @State private var refused = false
+    /// 断って元の文に戻した時の、その文 (戻した事で、もう 1 度 onChange が来る。それを「受けた入力」と数えないため)
+    @State private var refusalEcho: String?
     @State private var started = false
     /// 訳語の対の下書き (原文の語・訳語)
     @State private var termSource = ""
@@ -90,9 +94,24 @@ struct TranslationEditSheet: View {
                     // 区間の訳の上限 (`SegmentTextLimit`) を超えて長くなる入力は受けない (設定の語彙のヒントの欄と同じ決まり)。
                     // 上限に届かない間の入力は、そのまま返るので入れ直さない (入れ直すと日本語の変換が切れる)
                     .onChange(of: draft) { old, new in
-                        let kept = SegmentTextLimit.fieldValue(new: new, old: old)
-                        if kept != new { draft = kept }
+                        let result = SegmentTextLimit.fieldResult(new: new, old: old)
+                        if result.refused {
+                            // 断った: 元の文に戻し、欄の下に 1 行を出す
+                            refused = true
+                            refusalEcho = result.kept
+                            draft = result.kept
+                        } else if refusalEcho == new {
+                            // 断って元に戻した時の知らせ (利用者の入力ではない)。1 行は残す
+                            refusalEcho = nil
+                        } else {
+                            // 次に受けた入力で、1 行を消す
+                            refusalEcho = nil
+                            refused = false
+                        }
                     }
+                if refused {
+                    FieldRefusalNotice()
+                }
             }
             section(L("Always translate a word as (optional)")) {
                 HStack {

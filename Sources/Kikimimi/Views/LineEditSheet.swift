@@ -16,6 +16,10 @@ struct LineEditSheet: View {
     let segmentIDs: [UUID]
     /// 下書き (区間の id ごと)
     @State private var drafts: [UUID: String] = [:]
+    /// 上限を超える入力を断った欄 (欄の下に 1 行を出す)。次に受けた入力で消す
+    @State private var refusedLines: Set<UUID> = []
+    /// 断って元の文に戻した時の、その文 (戻した事で、もう 1 度 onChange が来る。それを「受けた入力」と数えないため)
+    @State private var refusalEcho: [UUID: String] = [:]
     @State private var started = false
     /// 「この直しを覚える」を利用者が触った値 (区間ごと。無ければ、切り出した組で決める)
     @State private var learnOn: [UUID: Bool] = [:]
@@ -316,19 +320,36 @@ struct LineEditSheet: View {
     /// 入力欄。枠つきの決まりの見た目 (.roundedBorder) は、macOS では 1 行のままで折り返さない。
     /// 長い文を全部見て直せるよう、枠を自分で描き、何行かに広がる入力欄にする (訳を直す画面と同じ)
     private func field(_ line: Line, lines: ClosedRange<Int>) -> some View {
-        TextField("", text: binding(line), axis: .vertical)
-            .lineLimit(lines)
-            .textFieldStyle(.plain)
-            .padding(6)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
-            .accessibilityLabel(Text(L("Edit this line")))
-            // 区間の文の上限 (`SegmentTextLimit`) を超えて長くなる入力は受けない (設定の語彙のヒントの欄と同じ決まり)。
-            // 上限に届かない間の入力は、そのまま返るので入れ直さない (入れ直すと日本語の変換が切れる)
-            .onChange(of: draft(of: line)) { old, new in
-                let kept = SegmentTextLimit.fieldValue(new: new, old: old)
-                if kept != new { drafts[line.id] = kept }
+        VStack(alignment: .leading, spacing: 4) {
+            TextField("", text: binding(line), axis: .vertical)
+                .lineLimit(lines)
+                .textFieldStyle(.plain)
+                .padding(6)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+                .accessibilityLabel(Text(L("Edit this line")))
+                // 区間の文の上限 (`SegmentTextLimit`) を超えて長くなる入力は受けない (設定の語彙のヒントの欄と同じ決まり)。
+                // 上限に届かない間の入力は、そのまま返るので入れ直さない (入れ直すと日本語の変換が切れる)
+                .onChange(of: draft(of: line)) { old, new in
+                    let result = SegmentTextLimit.fieldResult(new: new, old: old)
+                    if result.refused {
+                        // 断った: 元の文に戻し、欄の下に 1 行を出す
+                        refusedLines.insert(line.id)
+                        refusalEcho[line.id] = result.kept
+                        drafts[line.id] = result.kept
+                    } else if refusalEcho[line.id] == new {
+                        // 断って元に戻した時の知らせ (利用者の入力ではない)。1 行は残す
+                        refusalEcho[line.id] = nil
+                    } else {
+                        // 次に受けた入力で、1 行を消す
+                        refusalEcho[line.id] = nil
+                        refusedLines.remove(line.id)
+                    }
+                }
+            if refusedLines.contains(line.id) {
+                FieldRefusalNotice()
             }
+        }
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -342,5 +363,45 @@ struct LineEditSheet: View {
 
     private func close() {
         model.lineEdit = nil
+    }
+}
+
+/// 行を直す画面・訳を直す画面の欄の下に出す 1 行: 上限 (`SegmentTextLimit.maxLength`) を超える入力を断った事。
+/// 小さい字・薄い色 (誤りではなく、入らなかった事の知らせなので、赤にしない)
+struct FieldRefusalNotice: View {
+    /// 確認用の起動 (--selftest-ui-load) が、1 行が出ている事を数える札 (ふだんは Bool を 1 つ見るだけ)
+    @State private var token = FieldRefusalNoticeToken()
+
+    var body: some View {
+        Text(SegmentTextLimit.refusalNotice())
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .onAppear { token.appeared() }
+            .onDisappear { token.disappeared() }
+    }
+}
+
+/// 断った 1 行が出ている事を、確認用の口 (UILoadHooks.fieldRefusalNotices) に数える札。
+/// シートを閉じた時は onDisappear が来ない事が在る (2026-12-02 の確認で、閉じた後も数が残った) ので、
+/// 札そのものが片付けられた時 (シートの中身が消えた時) にも、数から引く
+final class FieldRefusalNoticeToken {
+    private var counted = false
+
+    @MainActor func appeared() {
+        guard !counted else { return }
+        counted = true
+        UILoadHooks.fieldRefusalNotice(shown: true)
+    }
+
+    @MainActor func disappeared() {
+        guard counted else { return }
+        counted = false
+        UILoadHooks.fieldRefusalNotice(shown: false)
+    }
+
+    deinit {
+        guard counted else { return }
+        Task { @MainActor in UILoadHooks.fieldRefusalNotice(shown: false) }
     }
 }

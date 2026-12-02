@@ -266,6 +266,7 @@ extension L10nTables {
         "You edited this translation. Click to change it.": "Bạn đã sửa bản dịch này. Bấm để thay đổi.",
         "Edit this line…": "Sửa dòng này…",
         "Edit this line": "Sửa dòng này",
+        "This field takes up to %@ characters, so what you entered was not added.": "Ô này chỉ nhận tối đa %@ ký tự, nên nội dung bạn nhập chưa được thêm vào.",
         "Heard text": "Văn bản nhận dạng",
         "Restore the heard text": "Khôi phục văn bản nhận dạng",
         "Saving removes this line’s translation. You can translate the line again.": "Khi lưu, bản dịch của dòng này sẽ bị xóa. Bạn có thể dịch lại dòng này.",

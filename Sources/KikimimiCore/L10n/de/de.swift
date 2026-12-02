@@ -266,6 +266,7 @@ extension L10nTables {
         "You edited this translation. Click to change it.": "Sie haben diese Übersetzung bearbeitet. Klicken, um sie zu ändern.",
         "Edit this line…": "Diese Zeile bearbeiten…",
         "Edit this line": "Diese Zeile bearbeiten",
+        "This field takes up to %@ characters, so what you entered was not added.": "Dieses Feld fasst bis zu %@ Zeichen, daher wurde Ihre Eingabe nicht hinzugefügt.",
         "Heard text": "Erkannter Text",
         "Restore the heard text": "Erkannten Text wiederherstellen",
         "Saving removes this line’s translation. You can translate the line again.": "Beim Speichern wird die Übersetzung dieser Zeile entfernt. Sie können die Zeile erneut übersetzen.",

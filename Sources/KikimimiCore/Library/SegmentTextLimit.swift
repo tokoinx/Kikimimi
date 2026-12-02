@@ -32,8 +32,20 @@ public enum SegmentTextLimit {
     /// 入力の欄: 打った後の文 `new` と打つ前の文 `old` から、残す文を返す (設定の欄の `SettingTextRule.fieldValue` と同じ決まり)。
     /// 上限を超えていて、`old` より長くなる入力は受け付けない (`old` を返す)。短くなる編集は受ける
     public static func fieldValue(new: String, old: String) -> String {
-        if !fits(new) && new.count > old.count { return old }
-        return new
+        fieldResult(new: new, old: old).kept
+    }
+
+    /// 入力の欄: 残す文と、入力を断ったか (`fieldValue` と同じ決まり)。
+    /// 断った時 (refused が true) は、欄の下に `refusalNotice()` の 1 行を出す
+    public static func fieldResult(new: String, old: String) -> (kept: String, refused: Bool) {
+        if !fits(new) && new.count > old.count { return (old, true) }
+        return (new, false)
+    }
+
+    /// 入力を断った時に、欄の下に出す 1 行。数は、画面の言語の区切りで出す (日本語・英語なら 10,000)
+    public static func refusalNotice() -> String {
+        let locale = Locale(identifier: L10n.language.localeIdentifier)
+        return L("This field takes up to %@ characters, so what you entered was not added.", maxLength.formatted(.number.locale(locale)))
     }
 
     /// 読んだ結果を断るか (上限を超える文が 1 つでも在れば true)。

@@ -193,7 +193,7 @@ public enum HuggingFaceResolver {
                 continue
             }
             guard let http = fetched.1 as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let entries = try? JSONDecoder().decode([HFFileEntry].self, from: fetched.0) else { continue }
+                  let entries = HFFileEntry.entries(fromTreeResponse: fetched.0) else { continue }
             listed = true
             guard let file = spec.pickFile(from: entries),
                   let url = LLMModelSpec.downloadURL(repository: repository, path: file.path) else { continue }

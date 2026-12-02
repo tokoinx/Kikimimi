@@ -155,4 +155,40 @@ final class SegmentTextLimitTests: XCTestCase {
         let over = String(repeating: "a", count: max + 9)
         XCTAssertEqual(SegmentTextLimit.fieldValue(new: String(over.dropLast()), old: over), String(over.dropLast()))
     }
+
+    /// 入力の欄: 断ったか (欄の下に 1 行を出すか) の決め。断るのは、上限を超えて長くなる入力だけ
+    func testFieldResult() {
+        let full = String(repeating: "a", count: max)
+        let over = String(repeating: "a", count: max + 9)
+        // 断る: 上限を超えて長くなる
+        let refused = SegmentTextLimit.fieldResult(new: full + "b", old: full)
+        XCTAssertEqual(refused.kept, full)
+        XCTAssertTrue(refused.refused)
+        let pasted = SegmentTextLimit.fieldResult(new: String(repeating: "a", count: max + 5), old: "x")
+        XCTAssertEqual(pasted.kept, "x")
+        XCTAssertTrue(pasted.refused)
+        // 受ける: 上限の内 (ちょうど上限も)・空にする
+        XCTAssertEqual(SegmentTextLimit.fieldResult(new: full, old: "").kept, full)
+        XCTAssertFalse(SegmentTextLimit.fieldResult(new: full, old: "").refused)
+        XCTAssertFalse(SegmentTextLimit.fieldResult(new: "", old: full).refused)
+        XCTAssertFalse(SegmentTextLimit.fieldResult(new: "abc", old: "ab").refused)
+        // 受ける: 上限を超えていても、短くなる編集・長さの変わらない編集
+        let shorter = SegmentTextLimit.fieldResult(new: String(over.dropLast()), old: over)
+        XCTAssertEqual(shorter.kept, String(over.dropLast()))
+        XCTAssertFalse(shorter.refused)
+        XCTAssertFalse(SegmentTextLimit.fieldResult(new: String(over.dropLast()) + "b", old: over).refused)
+    }
+
+    /// 断った時の 1 行: 数は、画面の言語の区切りで出る
+    func testRefusalNotice() {
+        let saved = L10n.language
+        defer { L10n.language = saved }
+        L10n.language = .ja
+        XCTAssertEqual(SegmentTextLimit.refusalNotice(), "この欄は 10,000 字までなので、入力した分は入っていません。")
+        L10n.language = .en
+        XCTAssertEqual(SegmentTextLimit.refusalNotice(),
+                       "This field takes up to 10,000 characters, so what you entered was not added.")
+        L10n.language = .de
+        XCTAssertTrue(SegmentTextLimit.refusalNotice().contains("10.000"), SegmentTextLimit.refusalNotice())
+    }
 }
