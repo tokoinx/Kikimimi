@@ -100,7 +100,7 @@ final class ChatParserTests: XCTestCase {
         let keys = Set(catalog.map(\.key))
         let expected: Set<String> = ["uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
                                      "filterHallucinations", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
-                                     "autoAudit", "autoTranslate", "translationLanguage", "showBilingual", "showNotes",
+                                     "autoAudit", "auditContextCheck", "autoTranslate", "translationLanguage", "showBilingual", "showNotes",
                                      "useLedger", "reuseTranslationMemory", "useAdapter", "practiceDictation"]
         XCTAssertEqual(keys, expected)
         XCTAssertFalse(keys.contains(ChatSettingsCatalog.researchKey))

@@ -12,14 +12,35 @@ public struct AuditOptions: Sendable {
     /// 前の監査で、利用者がこの文字起こしについて決めたこと (`AuditReport.userDecisions`)。
     /// 利用者がこの行では元に戻した「学習した直し」を、LLM の直しとまとめて反映し直さないために使う
     public var decisions: [String: Bool]
+    /// 同じ音の語を、話の流れで見直す (設定の「同じ音の語を、話の流れで見直す」)。下の 4 つをまとめて切る口。
+    /// false の時は、前の作りと同じ (話題・音の関門・穴埋めを行わない。LLM に渡す文も、直しの採り方も同じ)
+    public var contextCheck: Bool
+    /// 見直しの前に、録音の話題を LLM に 1 文で言わせ、見直しの文の頭に置く
+    public var topic: Bool
+    /// 音の関門: LLM の直しのうち、元の語と音が近くない物は、自動にせず提案どまりにする
+    /// (聞き取りミスなら、正しい語は、書かれた語と音が同じか近いはず)
+    public var sound: Bool
+    /// 日本語の行の漢字の語を、読み (ひらがな) に戻し、漢字に書かせ直す (穴埋め)
+    public var roundtrip: Bool
+    /// 英語の行の、同じ音の組に在る語を、選択肢にして選ばせる (穴埋め)
+    public var homophones: Bool
 
+    /// contextCheck などを省くと、既定 (入)。`--eval-llm` で起こした時だけ、実験用の環境変数で既定を変えられる (`AuditLab`)
     public init(glossary: String? = nil, maxLinesPerChunk: Int = 20, maxTokensPerChunk: Int = 900,
-                ledger: CorrectionLedger? = nil, decisions: [String: Bool] = [:]) {
+                ledger: CorrectionLedger? = nil, decisions: [String: Bool] = [:],
+                contextCheck: Bool? = nil, topic: Bool? = nil, sound: Bool? = nil,
+                roundtrip: Bool? = nil, homophones: Bool? = nil) {
         self.glossary = glossary
         self.maxLinesPerChunk = maxLinesPerChunk
         self.maxTokensPerChunk = maxTokensPerChunk
         self.ledger = ledger
         self.decisions = decisions
+        let lab = AuditLab.settings
+        self.contextCheck = contextCheck ?? lab.contextCheck ?? true
+        self.topic = topic ?? lab.topic ?? true
+        self.sound = sound ?? lab.sound ?? true
+        self.roundtrip = roundtrip ?? lab.roundtrip ?? true
+        self.homophones = homophones ?? lab.homophones ?? true
     }
 }
 
@@ -403,8 +424,12 @@ public enum Auditor {
         """
     }
 
-    static func userPrompt(lines: [String], context: [String], glossary: String?) -> String {
+    /// topic: 録音の話題 (1 文)。nil なら、前の作りと同じ文 (追加学習の学習データ `FineTuneData` も、この形)
+    static func userPrompt(lines: [String], context: [String], glossary: String?, topic: String? = nil) -> String {
         var parts: [String] = []
+        if let t = topic?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+            parts.append("Topic of this recording: \(t)")
+        }
         if let g = glossary?.trimmingCharacters(in: .whitespacesAndNewlines), !g.isEmpty {
             parts.append("Correct spellings of names and terms in this recording: \(g)")
         }
@@ -415,9 +440,64 @@ public enum Auditor {
         return parts.joined(separator: "\n\n")
     }
 
+    // MARK: 話題
+
+    /// 話題と穴埋めは、見直す行がこの数に満たない時は行わない (流れを見る材料が無い)
+    static let minimumLinesForFlow = 3
+
+    static let topicSystemPrompt = "You read the beginning of an automatic speech recognition (ASR) transcript. Say what the recording is about."
+
+    static func topicUserPrompt(lines: [String]) -> String {
+        "Transcript:\n" + lines.map { "- \($0)" }.joined(separator: "\n")
+            + "\n\nIn one short sentence in English, what is this recording about?"
+    }
+
+    /// 話題を言わせる時に見せる行: 見直す文の全体から、同じ間隔で拾い、重さ maxTokens まで
+    /// (短い録音なら全部。長い録音なら、頭・中ほど・終わりが入る)。順は元のまま
+    static func topicLines(_ lines: [String], cost: (String) -> Int, maxTokens: Int) -> [String] {
+        let spoken = lines.filter { !TextSimilarity.key($0).isEmpty }
+        let costs = spoken.map(cost)
+        let total = costs.reduce(0, +)
+        let picked: [Int]
+        if total <= maxTokens {
+            picked = Array(spoken.indices)
+        } else {
+            let average = max(1, Double(total) / Double(max(1, spoken.count)))
+            let count = max(1, min(spoken.count, Int(Double(maxTokens) / average)))
+            picked = (0..<count).map { $0 * spoken.count / count }
+        }
+        var shown: [String] = []
+        var used = 0
+        for i in picked {
+            if !shown.isEmpty && used + costs[i] > maxTokens { break }
+            shown.append(spoken[i])
+            used += costs[i]
+        }
+        return shown
+    }
+
+    /// 録音の話題を、LLM に 1 文で言わせる。空・読めない答えの時は nil (話題なしで続ける)。
+    /// LLM の失敗 (投げる物) は、見直しと同じく、そのまま投げる
+    static func recordingTopic(lines: [String], generator: any TextGenerating, shouldCancel: () -> Bool,
+                               maxTokens: Int = 600) throws -> String? {
+        let shown = topicLines(lines, cost: { generator.tokenCount($0) + 2 }, maxTokens: maxTokens)
+        guard !shown.isEmpty else { return nil }
+        AuditLab.log("topic lines: \(shown.count)")
+        let output = try generator.generate(
+            LLMPrompt(system: topicSystemPrompt, user: topicUserPrompt(lines: shown),
+                      grammar: GBNF.oneLine(), maxTokens: 60, maxLineBytes: 400),
+            shouldCancel: shouldCancel)
+        let first = output.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let topic = first.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 文字の無い答え (記号だけなど) は、読めない答えとして話題なしにする
+        return Script.hasLetters(topic) ? topic : nil
+    }
+
     /// LLM で見直す。onChunk には、まとまりごとの結果を渡す (途中で止めても、見終えた所までを使えるように)。
     /// onUnread には、LLM の答えを読めなかった所の数 (書き切っていない見直しの答え・評価役の答えが 2 回とも読めない直し) を、
-    /// 終わる前に 1 度だけ渡す
+    /// 終わる前に 1 度だけ渡す。
+    /// `options.contextCheck` が入の時は、加えて: 見直しの前に録音の話題を 1 度聞き (見直しの文の頭に置く)、
+    /// まとまりごとに「穴埋め」(同じ音の語を機械で候補にし、LLM に選ばせる) を行い、音の近くない直しを提案どまりにする
     public static func review(_ segments: [TranscriptSegment], language: String?, options: AuditOptions,
                               generator: any TextGenerating, shouldCancel: () -> Bool,
                               onProgress: (_ done: Int, _ total: Int) -> Void,
@@ -434,11 +514,19 @@ public enum Auditor {
         var changes: [AuditChange] = []
         var unread = 0
         onProgress(0, chunks.count)
+        // 話の流れを見る段 (話題・穴埋め)。見直す行が少なすぎる時は行わない
+        let flowCheck = options.contextCheck && candidates.count >= minimumLinesForFlow
+        var topic: String?
+        if flowCheck && options.topic {
+            if shouldCancel() { throw LLMError.cancelled }
+            topic = try recordingTopic(lines: lines, generator: generator, shouldCancel: shouldCancel)
+            AuditLab.log("topic: \(topic ?? "(none)")")
+        }
         for (done, chunk) in chunks.enumerated() {
             if shouldCancel() { throw LLMError.cancelled }
             let contextStart = max(0, (chunk.first ?? 0) - 2)
             let context = Array(lines[contextStart..<(chunk.first ?? 0)])
-            let user = userPrompt(lines: chunk.map { lines[$0] }, context: context, glossary: options.glossary)
+            let user = userPrompt(lines: chunk.map { lines[$0] }, context: context, glossary: options.glossary, topic: topic)
             let promptTokens = generator.tokenCount(system) + generator.tokenCount(user) + 32
             // 答えは問題のある行だけの短い指摘 (1 行あたり十数トークン)
             let budget = min(generator.contextLength - promptTokens - 8, 48 + chunk.count * 32)
@@ -460,10 +548,71 @@ public enum Auditor {
                 if case .delete = item.value { return chunk[item.key - 1] }
                 return nil
             })
+
+            /// 直し (行 index を fixed にする。聞き間違えた語 wrong → 正しい語 right) を、今の道に流す:
+            /// 学習した直しで断られた組・言語の変わる直しを除き、`fixAssessment` → 評価役 → `meaningRisk` で、自動か提案かを決める。
+            /// 使わない直しは nil。使う直しは、評価役の票 (1・2) と一緒に返す。
+            /// cap は、ほかが良くても自動にしない理由 (音の関門・話題が分からない穴埋め)。filled は、穴埋めから来た直し
+            func assessFix(index: Int, segment: TranscriptSegment, wrong: String, right: String, fixed: String,
+                           lineLanguage: String?, cap: String?, filled: Bool) throws -> (change: AuditChange, votes: Int)? {
+                // 利用者が前に元に戻した直しは、また出してきても使わない (評価役にも聞かない)
+                if options.ledger?.blocks(wrong: wrong, right: right) == true { return nil }
+                // 「日本語＋英語」: 行の言語 (日・英) が文字の上で変わる直しは、聞き取りミスの直しではなく訳なので使わない
+                // (「Ruth先生」→「Ruth-san」のように、かなの無い日本語の行は、文字だけの判定では言語の変化に気づけない)
+                if let own = segment.language,
+                   Script.spokenLanguage(of: fixed, among: ["ja", "en"], fallback: own) != own {
+                    return nil
+                }
+                let assessment = fixAssessment(original: segment.text, replacement: fixed, language: lineLanguage)
+                guard assessment.keep else { return nil }
+                // 評価役: 直す前と後のどちらが正しいかを、もう一度たずねる。どちらの並びでも直す前を選んだら捨てる
+                let judged = try judgeVotes(original: segment.text, proposed: fixed,
+                                            context: Array(lines[max(0, index - 2)..<index]), language: lineLanguage,
+                                            generator: generator, shouldCancel: shouldCancel)
+                AuditLab.log("judge\(filled ? " (fill)" : ""): \(segment.text) -> \(fixed): votes \(judged.votes)")
+                // 2 回とも「1」でも「2」でもない答え: 直しを捨てる (今までどおり) が、読めなかった所として数える
+                if judged.unreadable { unread += 1 }
+                let votes = judged.votes
+                guard votes > 0 else { return nil }
+                // 行の大部分を差し替える直しは、聞き取りミスではなく書き換えの疑い
+                let wholesale = TextSimilarity.key(wrong).count > TextSimilarity.key(segment.text).count * 6 / 10
+                let risk = meaningRisk(original: segment.text, fixed: fixed, wrong: wrong, right: right)
+                let confident = assessment.confident && !wholesale && risk == nil && votes == 2 && cap == nil
+                let reason: String
+                if confident {
+                    reason = filled
+                        ? L("Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)", wrong, right)
+                        : L("Mishearing: “%1$@” → “%2$@”", wrong, right)
+                } else if let risk = risk ?? cap {
+                    reason = L("Mishearing: “%1$@” → “%2$@” (needs review: %3$@)", wrong, right, risk)
+                } else if votes < 2 {
+                    reason = L("Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)", wrong, right)
+                } else {
+                    reason = L("Mishearing: “%1$@” → “%2$@” (needs review: a large change)", wrong, right)
+                }
+                return (AuditChange(kind: .fix, origin: .llm, original: segment, replacement: fixed,
+                                    reason: reason,
+                                    isConfident: confident, wrong: wrong, right: right), votes)
+            }
+
             var found: [AuditChange] = []
+            // 穴埋め: 同じ区間に LLM の見直しの FIX も在れば、両方を評価役に通し、票の多い方を採る (同じ票なら穴埋め)。
+            // 穴埋めの直しが在る区間では、LLM の見直しの DEL は使わない (1 区間 1 件)
+            var filled: [Int: (change: AuditChange, votes: Int)] = [:]
+            if flowCheck && (options.roundtrip || options.homophones) {
+                filled = try fillChanges(chunk: chunk, segments: segments, lines: lines, language: language,
+                                         options: options, context: context, topic: topic,
+                                         generator: generator, shouldCancel: shouldCancel,
+                                         assess: { index, segment, wrong, right, fixed, cap in
+                                             try assessFix(index: index, segment: segment, wrong: wrong, right: right,
+                                                           fixed: fixed, lineLanguage: segment.language ?? language,
+                                                           cap: cap, filled: true)
+                                         })
+            }
             for (n, action) in actions {
                 let index = chunk[n - 1]
                 let segment = segments[index]
+                if filled[index] != nil, case .delete = action { continue }
                 switch action {
                 case .delete(let note):
                     // 理由に別の行の文を書いている: 番号の取り違え (4B で実際にあった)。使わない
@@ -483,43 +632,36 @@ public enum Auditor {
                     // 「正しい語」に説明を書いている直しは使わない
                     if isCommentary(wrong: wrong, right: right) { continue }
                     guard let fixed = applyFix(to: segment.text, wrong: wrong, right: right) else { continue }
-                    // 利用者が前に元に戻した直しは、また出してきても使わない (評価役にも聞かない)
-                    if options.ledger?.blocks(wrong: wrong, right: right) == true { continue }
-                    // 「日本語＋英語」: 行の言語 (日・英) が文字の上で変わる直しは、聞き取りミスの直しではなく訳なので使わない
-                    // (「Ruth先生」→「Ruth-san」のように、かなの無い日本語の行は、文字だけの判定では言語の変化に気づけない)
-                    if let own = segment.language,
-                       Script.spokenLanguage(of: fixed, among: ["ja", "en"], fallback: own) != own {
-                        continue
-                    }
                     let lineLanguage = segment.language ?? language
-                    let assessment = fixAssessment(original: segment.text, replacement: fixed, language: lineLanguage)
-                    guard assessment.keep else { continue }
-                    // 評価役: 直す前と後のどちらが正しいかを、もう一度たずねる。どちらの並びでも直す前を選んだら捨てる
-                    let judged = try judgeVotes(original: segment.text, proposed: fixed,
-                                                context: Array(lines[max(0, index - 2)..<index]), language: lineLanguage,
-                                                generator: generator, shouldCancel: shouldCancel)
-                    // 2 回とも「1」でも「2」でもない答え: 直しを捨てる (今までどおり) が、読めなかった所として数える
-                    if judged.unreadable { unread += 1 }
-                    let votes = judged.votes
-                    guard votes > 0 else { continue }
-                    // 行の大部分を差し替える直しは、聞き取りミスではなく書き換えの疑い
-                    let wholesale = TextSimilarity.key(wrong).count > TextSimilarity.key(segment.text).count * 6 / 10
-                    let risk = meaningRisk(original: segment.text, fixed: fixed, wrong: wrong, right: right)
-                    let confident = assessment.confident && !wholesale && risk == nil && votes == 2
-                    let reason: String
-                    if confident {
-                        reason = L("Mishearing: “%1$@” → “%2$@”", wrong, right)
-                    } else if let risk {
-                        reason = L("Mishearing: “%1$@” → “%2$@” (needs review: %3$@)", wrong, right, risk)
-                    } else if votes < 2 {
-                        reason = L("Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)", wrong, right)
-                    } else {
-                        reason = L("Mishearing: “%1$@” → “%2$@” (needs review: a large change)", wrong, right)
+                    // 音の関門: 聞き取りミスなら、正しい語は、書かれた語と音が同じか近い。近くない直しは提案どまり
+                    // (読みが取れない文字の言語では、関門を掛けない)
+                    var cap: String?
+                    if options.contextCheck && options.sound,
+                       Phonetics.isSimilar(wrong, right, language: lineLanguage) == false {
+                        AuditLab.log("sound gate: \(wrong) => \(right) not similar; suggestion only")
+                        cap = L("a correction that does not sound like the original word")
                     }
-                    found.append(AuditChange(kind: .fix, origin: .llm, original: segment, replacement: fixed,
-                                             reason: reason,
-                                             isConfident: confident, wrong: wrong, right: right))
+                    guard let kept = try assessFix(index: index, segment: segment, wrong: wrong, right: right, fixed: fixed,
+                                                   lineLanguage: lineLanguage, cap: cap, filled: false) else { continue }
+                    if let fill = filled[index] {
+                        // 穴埋めと LLM の FIX の両方: 票の多い方 (同じなら穴埋め)
+                        if kept.votes > fill.votes {
+                            AuditLab.log("fill vs review [line \(index + 1)]: review wins (\(kept.votes) > \(fill.votes))")
+                            filled[index] = nil
+                            found.append(kept.change)
+                        } else {
+                            AuditLab.log("fill vs review [line \(index + 1)]: fill wins (\(fill.votes) >= \(kept.votes))")
+                        }
+                    } else {
+                        found.append(kept.change)
+                    }
                 }
+            }
+            if !filled.isEmpty {
+                // 穴埋めの直しも、行の順に並べる
+                found += filled.values.map(\.change)
+                let position = Dictionary(chunk.map { (segments[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+                found.sort { (position[$0.original.id] ?? 0) < (position[$1.original.id] ?? 0) }
             }
             // 半分近くの行を直したがる答えは、聞き取りミスの指摘ではなく書き換え。すべて提案どまりにする
             if isTooMany(found.filter { $0.kind == .fix }.count, of: chunk.count) {
@@ -531,6 +673,64 @@ public enum Auditor {
         }
         onUnread(unread)
         return changes
+    }
+
+    /// まとまり 1 つの穴埋め: 日本語の行は読みに戻して書かせ直し (roundtrip)、英語の行は同じ音の語から選ばせる (homophones)。
+    /// 候補を区間ごとにまとめ、assess (今の道。cap は自動にしない理由) に通した物を、区間ごとに返す。
+    /// 話題が無い時は、英語の同じ音の語の候補を自動にしない (話題なしで、正しい行を壊した事が在ったため)
+    static func fillChanges(chunk: [Int], segments: [TranscriptSegment], lines: [String], language: String?,
+                            options: AuditOptions, context: [String], topic: String?,
+                            generator: any TextGenerating, shouldCancel: () -> Bool,
+                            assess: (_ index: Int, _ segment: TranscriptSegment, _ wrong: String, _ right: String,
+                                     _ fixed: String, _ cap: String?) throws -> (change: AuditChange, votes: Int)?)
+        throws -> [Int: (change: AuditChange, votes: Int)] {
+        var candidates: [HoleFill.Candidate] = []
+        if options.roundtrip {
+            if shouldCancel() { throw LLMError.cancelled }
+            candidates += try HoleFill.candidates(
+                mode: .roundtrip, chunk: chunk, lines: lines,
+                isTarget: { Script.isJapanese(lines[$0], transcriptLanguage: segments[$0].language ?? language) },
+                glossary: options.glossary, before: context, topic: topic,
+                generator: generator, shouldCancel: shouldCancel)
+        }
+        if options.homophones {
+            if shouldCancel() { throw LLMError.cancelled }
+            candidates += try HoleFill.candidates(
+                mode: .homophones, chunk: chunk, lines: lines,
+                isTarget: { (segments[$0].language ?? language)?.lowercased() == "en" },
+                glossary: options.glossary, before: context, topic: topic,
+                generator: generator, shouldCancel: shouldCancel)
+        }
+        if shouldCancel() { throw LLMError.cancelled }
+        var result: [Int: (change: AuditChange, votes: Int)] = [:]
+        for (index, group) in Dictionary(grouping: candidates, by: \.index).sorted(by: { $0.key < $1.key }) {
+            let segment = segments[index]
+            // 穴の場所は、前後の空白を除いた行 (lines) の上の位置。元の文の前後の空白は、そのまま残す
+            let lead = String(segment.text.prefix(while: { $0.isWhitespace || $0.isNewline }))
+            let trail = String(segment.text.reversed().prefix(while: { $0.isWhitespace || $0.isNewline }).reversed())
+            let filledLine = HoleFill.apply(group, to: lines[index])
+            let fixed = lead + filledLine + trail
+            let wrong: String, right: String
+            if group.count == 1 {
+                wrong = group[0].hole.surface
+                right = group[0].right
+            } else {
+                // 穴が 2 つ以上: 最初の穴の頭から最後の穴の尻まで
+                let low = group.map(\.hole.range.location).min() ?? 0
+                let high = group.map { $0.hole.range.location + $0.hole.range.length }.max() ?? 0
+                let delta = group.reduce(0) { $0 + NSString(string: $1.right).length - $1.hole.range.length }
+                wrong = NSString(string: lines[index]).substring(with: NSRange(location: low, length: high - low))
+                right = NSString(string: filledLine).substring(with: NSRange(location: low, length: high - low + delta))
+            }
+            if group.contains(where: { options.ledger?.blocks(wrong: $0.hole.surface, right: $0.right) == true }) { continue }
+            let englishWithoutTopic = topic == nil && group.contains { $0.mode == .homophones }
+            let cap = englishWithoutTopic ? L("a correction made without knowing the topic of the recording") : nil
+            if let kept = try assess(index, segment, wrong, right, fixed, cap) {
+                AuditLab.log("fill kept [line \(index + 1)]: \(wrong) => \(right) (votes \(kept.votes), \(kept.change.isConfident ? "automatic" : "suggestion"))")
+                result[index] = kept
+            }
+        }
+        return result
     }
 
     // MARK: 評価役

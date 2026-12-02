@@ -107,6 +107,8 @@ extension JA {
         // 学習した直し (LearnedCorrectionsSection)
         "Learned corrections": "学習した直し",
         "Remember the fixes decided in the audit list and use them from next time": "監査の一覧で決めた直しを覚えて、次から使う",
+        "Check same-sounding words against the flow of the talk": "同じ音の語を、話の流れで見直す",
+        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long.": "監査の時に、録音の話題を LLM に聞き、同じ音の語 (機会と機械、break と brake など) を見直します。監査は、およそ 3 倍の時間がかかります。",
         "None yet. When you check or uncheck fixes in the audit list, they are remembered here.": "まだありません。監査の一覧で直しのチェックを入れたり外したりすると、ここに覚えます。",
         "Misheard term": "聞き間違えた語",
         "Misheard term (e.g. Roblocks)": "聞き間違えた語 (例: Roblocks)",

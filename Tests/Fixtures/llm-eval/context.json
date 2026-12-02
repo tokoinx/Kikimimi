@@ -1,0 +1,392 @@
+{
+ "name": "context",
+ "audit": [
+  {
+   "id": "ja-factory",
+   "language": "ja",
+   "lines": [
+    "今日は、工場の新しい生産ラインについて説明します。",
+    "このラインでは、三台の機会が順番に部品を加工します。",
+    "一台目は金属の板を切り、二台目は穴を開けます。",
+    "三台目は、表面を磨いて仕上げます。",
+    "温度が八十度を超えると、センサーが以上を知らせます。",
+    "そのときは、ラインが自動で止まります。",
+    "作業員は、原因を確かめてから、もう一度動かします。",
+    "点検は、毎週月曜日の朝に行います。",
+    "質問があれば、いつでも聞いてください。"
+   ],
+   "expected": [
+    "今日は、工場の新しい生産ラインについて説明します。",
+    "このラインでは、三台の機械が順番に部品を加工します。",
+    "一台目は金属の板を切り、二台目は穴を開けます。",
+    "三台目は、表面を磨いて仕上げます。",
+    "温度が八十度を超えると、センサーが異常を知らせます。",
+    "そのときは、ラインが自動で止まります。",
+    "作業員は、原因を確かめてから、もう一度動かします。",
+    "点検は、毎週月曜日の朝に行います。",
+    "質問があれば、いつでも聞いてください。"
+   ]
+  },
+  {
+   "id": "ja-lecture",
+   "language": "ja",
+   "lines": [
+    "来月の十日に、大学のホールで特別な催しがあります。",
+    "宇宙飛行士の山田さんが、一時間ほど話をします。",
+    "公園の題は、「宇宙から見た地球」です。",
+    "会場には、三百人まで入れます。",
+    "入場は無料ですが、申し込みが必要です。",
+    "申し込みは、大学のホームページから行えます。",
+    "話のあとには、質問の時間もあります。",
+    "子どもから大人まで、多くの人が感心を持っています。",
+    "早めの申し込みをおすすめします。"
+   ],
+   "expected": [
+    "来月の十日に、大学のホールで特別な催しがあります。",
+    "宇宙飛行士の山田さんが、一時間ほど話をします。",
+    "講演の題は、「宇宙から見た地球」です。",
+    "会場には、三百人まで入れます。",
+    "入場は無料ですが、申し込みが必要です。",
+    "申し込みは、大学のホームページから行えます。",
+    "話のあとには、質問の時間もあります。",
+    "子どもから大人まで、多くの人が関心を持っています。",
+    "早めの申し込みをおすすめします。"
+   ]
+  },
+  {
+   "id": "ja-warranty",
+   "language": "ja",
+   "lines": [
+    "この製品をお買い上げいただき、ありがとうございます。",
+    "製品には、一年間の保障が付いています。",
+    "ふつうに使っていて壊れた場合は、無料で修理します。",
+    "修理を申し込むときは、レシートが必要です。",
+    "落としたり、水にぬらしたりして壊れた場合は、有料になります。",
+    "部品の交換にかかる機関は、一週間ほどです。",
+    "送料は、当社が負担します。",
+    "分からないことは、お客様センターにお問い合わせください。"
+   ],
+   "expected": [
+    "この製品をお買い上げいただき、ありがとうございます。",
+    "製品には、一年間の保証が付いています。",
+    "ふつうに使っていて壊れた場合は、無料で修理します。",
+    "修理を申し込むときは、レシートが必要です。",
+    "落としたり、水にぬらしたりして壊れた場合は、有料になります。",
+    "部品の交換にかかる期間は、一週間ほどです。",
+    "送料は、当社が負担します。",
+    "分からないことは、お客様センターにお問い合わせください。"
+   ]
+  },
+  {
+   "id": "ja-weather",
+   "language": "ja",
+   "lines": [
+    "続いて、天気予報です。",
+    "起床庁によると、明日は全国的に雨になる見込みです。",
+    "特に西日本では、昼過ぎから激しく降るところがあります。",
+    "川の水が増えるおそれがあるので、注意してください。",
+    "気温は今日より低く、東京の最高気温は十五度です。",
+    "風も強く、海は大荒れになるでしょう。",
+    "明後日は雨が上がり、晴れ間が戻ります。",
+    "週末は、洗濯物がよく乾く天気になりそうです。"
+   ],
+   "expected": [
+    "続いて、天気予報です。",
+    "気象庁によると、明日は全国的に雨になる見込みです。",
+    "特に西日本では、昼過ぎから激しく降るところがあります。",
+    "川の水が増えるおそれがあるので、注意してください。",
+    "気温は今日より低く、東京の最高気温は十五度です。",
+    "風も強く、海は大荒れになるでしょう。",
+    "明後日は雨が上がり、晴れ間が戻ります。",
+    "週末は、洗濯物がよく乾く天気になりそうです。"
+   ]
+  },
+  {
+   "id": "ja-cooking",
+   "language": "ja",
+   "lines": [
+    "今日は、簡単な野菜炒めを作ります。",
+    "まず、キャベツとにんじんを食べやすい大きさに切ります。",
+    "フライパンに油をひいて、強い日で温めます。",
+    "にんじんを先に入れて、一分ほど炒めます。",
+    "次にキャベツを入れ、橋で大きく混ぜます。",
+    "塩とこしょうで味をつけます。",
+    "最後に、しょうゆを少しだけ回しかけます。",
+    "お皿に盛りつけたら、出来上がりです。"
+   ],
+   "expected": [
+    "今日は、簡単な野菜炒めを作ります。",
+    "まず、キャベツとにんじんを食べやすい大きさに切ります。",
+    "フライパンに油をひいて、強い火で温めます。",
+    "にんじんを先に入れて、一分ほど炒めます。",
+    "次にキャベツを入れ、箸で大きく混ぜます。",
+    "塩とこしょうで味をつけます。",
+    "最後に、しょうゆを少しだけ回しかけます。",
+    "お皿に盛りつけたら、出来上がりです。"
+   ]
+  },
+  {
+   "id": "ja-meeting",
+   "language": "ja",
+   "lines": [
+    "それでは、今月の定例会議を始めます。",
+    "はじめに、人事についてお知らせします。",
+    "四月から、佐藤さんが大阪支店に移動になります。",
+    "後任は、営業部の鈴木さんです。",
+    "引き継ぎは、三月の終わりまでに済ませてください。",
+    "次に、新しい経費のルールです。",
+    "五万円を超える買い物は、部長の支持を受けてから行ってください。",
+    "領収書は、その月のうちに提出します。",
+    "以上で、連絡は終わりです。"
+   ],
+   "expected": [
+    "それでは、今月の定例会議を始めます。",
+    "はじめに、人事についてお知らせします。",
+    "四月から、佐藤さんが大阪支店に異動になります。",
+    "後任は、営業部の鈴木さんです。",
+    "引き継ぎは、三月の終わりまでに済ませてください。",
+    "次に、新しい経費のルールです。",
+    "五万円を超える買い物は、部長の指示を受けてから行ってください。",
+    "領収書は、その月のうちに提出します。",
+    "以上で、連絡は終わりです。"
+   ]
+  },
+  {
+   "id": "ja-clean-machine",
+   "language": "ja",
+   "lines": [
+    "今日は、新しい印刷の機械を見学する機会をいただきました。",
+    "この機械は、一時間に五千枚以上を刷ることができます。",
+    "これまでの倍の速さです。",
+    "見学のあとには、工場長の講演もありました。",
+    "講演のあと、近くの公園で昼ごはんを食べました。",
+    "天気がよく、気持ちのいい一日でした。",
+    "また機会があれば、ぜひ参加したいです。"
+   ],
+   "expected": [
+    "今日は、新しい印刷の機械を見学する機会をいただきました。",
+    "この機械は、一時間に五千枚以上を刷ることができます。",
+    "これまでの倍の速さです。",
+    "見学のあとには、工場長の講演もありました。",
+    "講演のあと、近くの公園で昼ごはんを食べました。",
+    "天気がよく、気持ちのいい一日でした。",
+    "また機会があれば、ぜひ参加したいです。"
+   ]
+  },
+  {
+   "id": "ja-clean-insurance",
+   "language": "ja",
+   "lines": [
+    "今日は、年金と保険の話をします。",
+    "年金は、老後の生活を保障する大切な制度です。",
+    "一方、家電の保証は、製品が壊れたときのためのものです。",
+    "似た言葉ですが、意味は違います。",
+    "若い人たちの間でも、老後のお金への関心が高まっています。",
+    "アンケートに丁寧に答える学生が多く、私は感心しました。",
+    "次回は、税金の仕組みを取り上げます。"
+   ],
+   "expected": [
+    "今日は、年金と保険の話をします。",
+    "年金は、老後の生活を保障する大切な制度です。",
+    "一方、家電の保証は、製品が壊れたときのためのものです。",
+    "似た言葉ですが、意味は違います。",
+    "若い人たちの間でも、老後のお金への関心が高まっています。",
+    "アンケートに丁寧に答える学生が多く、私は感心しました。",
+    "次回は、税金の仕組みを取り上げます。"
+   ]
+  },
+  {
+   "id": "en-driving",
+   "language": "en",
+   "lines": [
+    "Welcome to lesson three of the driving course.",
+    "Today we will practice stopping the car smoothly.",
+    "Press the break gently before you reach the stop line.",
+    "Do not wait until the last moment.",
+    "On a wet road, the car needs more distance to stop.",
+    "Keep both hands on the wheel and look far ahead.",
+    "If the car in front slows down, ease off the gas first.",
+    "Check your mirrors before you change lanes.",
+    "We will take a short brake after this exercise."
+   ],
+   "expected": [
+    "Welcome to lesson three of the driving course.",
+    "Today we will practice stopping the car smoothly.",
+    "Press the brake gently before you reach the stop line.",
+    "Do not wait until the last moment.",
+    "On a wet road, the car needs more distance to stop.",
+    "Keep both hands on the wheel and look far ahead.",
+    "If the car in front slows down, ease off the gas first.",
+    "Check your mirrors before you change lanes.",
+    "We will take a short break after this exercise."
+   ]
+  },
+  {
+   "id": "en-baking",
+   "language": "en",
+   "lines": [
+    "Today we are going to bake a simple sponge cake.",
+    "First, preheat the oven to 180 degrees.",
+    "Sift two cups of flower into a large bowl.",
+    "Add a pinch of salt and a teaspoon of baking powder.",
+    "In another bowl, beat three eggs with the sugar until pale.",
+    "Fold the dry ingredients into the eggs a little at a time.",
+    "Pour the batter into the tin and bake for 25 minutes.",
+    "Let it cool before you cut it.",
+    "It makes a lovely desert with fresh berries."
+   ],
+   "expected": [
+    "Today we are going to bake a simple sponge cake.",
+    "First, preheat the oven to 180 degrees.",
+    "Sift two cups of flour into a large bowl.",
+    "Add a pinch of salt and a teaspoon of baking powder.",
+    "In another bowl, beat three eggs with the sugar until pale.",
+    "Fold the dry ingredients into the eggs a little at a time.",
+    "Pour the batter into the tin and bake for 25 minutes.",
+    "Let it cool before you cut it.",
+    "It makes a lovely dessert with fresh berries."
+   ]
+  },
+  {
+   "id": "en-sailing",
+   "language": "en",
+   "lines": [
+    "Good morning and welcome aboard.",
+    "Before we leave the harbor, let me go over the plan.",
+    "The whether looks calm this morning, with light wind from the west.",
+    "We will raise the main sale once we pass the breakwater.",
+    "Everyone must wear a life jacket on deck.",
+    "If you feel seasick, look at the horizon and tell me.",
+    "We expect to reach the island by noon.",
+    "Lunch will be served on the beach."
+   ],
+   "expected": [
+    "Good morning and welcome aboard.",
+    "Before we leave the harbor, let me go over the plan.",
+    "The weather looks calm this morning, with light wind from the west.",
+    "We will raise the main sail once we pass the breakwater.",
+    "Everyone must wear a life jacket on deck.",
+    "If you feel seasick, look at the horizon and tell me.",
+    "We expect to reach the island by noon.",
+    "Lunch will be served on the beach."
+   ]
+  },
+  {
+   "id": "en-school",
+   "language": "en",
+   "lines": [
+    "Good afternoon, students and parents.",
+    "Thank you for coming to the opening ceremony.",
+    "I would like to introduce our new principle, Ms. Carter.",
+    "She has taught science for twenty years.",
+    "This year we are opening a new library on the second floor.",
+    "Phones are not aloud in the reading room.",
+    "The library is open until six every weekday.",
+    "Please ask the staff if you need help finding a book."
+   ],
+   "expected": [
+    "Good afternoon, students and parents.",
+    "Thank you for coming to the opening ceremony.",
+    "I would like to introduce our new principal, Ms. Carter.",
+    "She has taught science for twenty years.",
+    "This year we are opening a new library on the second floor.",
+    "Phones are not allowed in the reading room.",
+    "The library is open until six every weekday.",
+    "Please ask the staff if you need help finding a book."
+   ]
+  },
+  {
+   "id": "en-clinic",
+   "language": "en",
+   "lines": [
+    "This morning I want to talk about how the clinic handles appointments.",
+    "We see about forty patience a day.",
+    "Most of them book online the day before.",
+    "Walk-in visitors usually wait about thirty minutes.",
+    "Follow-up visits are scheduled one weak after the first visit.",
+    "Please bring your insurance card every time.",
+    "If you cannot come, call us as early as you can.",
+    "That helps us give the slot to someone else."
+   ],
+   "expected": [
+    "This morning I want to talk about how the clinic handles appointments.",
+    "We see about forty patients a day.",
+    "Most of them book online the day before.",
+    "Walk-in visitors usually wait about thirty minutes.",
+    "Follow-up visits are scheduled one week after the first visit.",
+    "Please bring your insurance card every time.",
+    "If you cannot come, call us as early as you can.",
+    "That helps us give the slot to someone else."
+   ]
+  },
+  {
+   "id": "en-office",
+   "language": "en",
+   "lines": [
+    "Let's go over the plan for the new office.",
+    "The construction sight is next to the train station.",
+    "Work will start in March and finish by the end of the year.",
+    "The building will have five floors and a roof garden.",
+    "Each team will get there own meeting room.",
+    "Parking is limited, so we encourage people to take the train.",
+    "We will send the floor plan by email this afternoon.",
+    "Please reply with any questions by Friday."
+   ],
+   "expected": [
+    "Let's go over the plan for the new office.",
+    "The construction site is next to the train station.",
+    "Work will start in March and finish by the end of the year.",
+    "The building will have five floors and a roof garden.",
+    "Each team will get their own meeting room.",
+    "Parking is limited, so we encourage people to take the train.",
+    "We will send the floor plan by email this afternoon.",
+    "Please reply with any questions by Friday."
+   ]
+  },
+  {
+   "id": "en-clean-drive",
+   "language": "en",
+   "lines": [
+    "Before a long drive, check the brake fluid and the tires.",
+    "Plan to take a break every two hours.",
+    "Check the weather forecast before you leave.",
+    "It helps you decide whether to take the mountain road.",
+    "If there is snow, use the main highway instead.",
+    "Keep some water and a blanket in the car.",
+    "And make sure your phone is fully charged."
+   ],
+   "expected": [
+    "Before a long drive, check the brake fluid and the tires.",
+    "Plan to take a break every two hours.",
+    "Check the weather forecast before you leave.",
+    "It helps you decide whether to take the mountain road.",
+    "If there is snow, use the main highway instead.",
+    "Keep some water and a blanket in the car.",
+    "And make sure your phone is fully charged."
+   ]
+  },
+  {
+   "id": "en-clean-shops",
+   "language": "en",
+   "lines": [
+    "The principal reason for the change is cost.",
+    "As a matter of principle, we do not cut corners on safety.",
+    "The bakery buys its flour from a local mill.",
+    "There is a flower shop next door that shares the delivery van.",
+    "Both shops close their doors at seven.",
+    "On Sundays they open only in the morning.",
+    "Customers seem happy with the new hours."
+   ],
+   "expected": [
+    "The principal reason for the change is cost.",
+    "As a matter of principle, we do not cut corners on safety.",
+    "The bakery buys its flour from a local mill.",
+    "There is a flower shop next door that shares the delivery van.",
+    "Both shops close their doors at seven.",
+    "On Sundays they open only in the morning.",
+    "Customers seem happy with the new hours."
+   ]
+  }
+ ],
+ "translation": []
+}

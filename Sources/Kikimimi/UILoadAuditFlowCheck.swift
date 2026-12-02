@@ -152,7 +152,11 @@ extension LoadRun {
             lines.append(await noteScreenshot("23-audit-unread-note", of: unread.job, note: unread.note, into: screenshots))
         }
 
-        // 6. 終わり: 本物の台帳は変わっていない (戻すのは defer。ここでは本物のファイルだけを見る)
+        // 6. 話の流れの見直し (設定「同じ音の語を、話の流れで見直す」): 入の時は、話題を聞き、同じ音の語の穴埋めが
+        // 自動の直しになって、その理由の文が出る。切の時は、話題も穴埋めも聞かない (前の作りの監査)
+        await contextCheckSteps(standIn: standIn, step: step, made: &made)
+
+        // 7. 終わり: 本物の台帳は変わっていない (戻すのは defer。ここでは本物のファイルだけを見る)
         step("the check does not touch the real learned corrections", Self.fileStamp(realLedger) == realLedgerBefore,
              "real file \(realLedgerBefore) → \(Self.fileStamp(realLedger))")
         return finish(lines, failure: failure)
@@ -211,7 +215,9 @@ extension LoadRun {
         let partway = makeJob("Audit flow check D (self-test)", lines: texts)
         made.append(partway)
         let partwayBefore = partway.transcript?.segments.map(\.text) ?? []
-        standIn.configure(fixes: [(line: "small game", wrong: "bild", right: "build")], failAfter: 3)
+        // 1 つ目のまとまりで答える数: 話題 1 + 見直し 1 + 同じ音の語の穴埋め 1 (「lesson」「Our」が表に在る) + 評価役 2 = 5。
+        // 2 つ目のまとまりの見直しで失敗する (前は、話題と穴埋めが無かったので 3)
+        standIn.configure(fixes: [(line: "small game", wrong: "bild", right: "build")], failAfter: 5)
         let failuresBeforePartway = standIn.failures
         let finishedPartway = await audit(partway)
         let notePartway = partway.postNote ?? ""
@@ -265,6 +271,46 @@ extension LoadRun {
                 + "note \"\(noteCut)\"")
         standIn.configure(fixes: [])
         return (cut, expectedCut)
+    }
+
+    /// 話の流れの見直しの段 (6)。設定は、確かめる間だけ変える (確認用の起動では、SettingsWriter が本物の設定に書かない。終わりに元に戻す)
+    private func contextCheckSteps(standIn: AuditFlowStandIn, step: (String, Bool, String) -> Void, made: inout [Job]) async {
+        let settingBefore = model.auditContextCheck
+        defer { model.auditContextCheck = settingBefore }
+        let texts = ["Welcome to the driving class.", "Today we practice stopping.",
+                     "Press the break gently before the line.", "Keep both hands on the wheel."]
+        let fixedLine = "Press the brake gently before the line."
+        // (a) 入: 偽の LLM は、話題に 1 文で答え、穴埋めでは「break」の代わりに同じ音の「brake」を選び、評価役は 2 回とも直した方を選ぶ。
+        // 見直しの答えは、何も指摘しない (直しは、穴埋めから来る)
+        model.auditContextCheck = true
+        let on = makeJob("Audit flow check F (self-test)", lines: texts)
+        made.append(on)
+        standIn.configure(fixes: [(line: "no such line", wrong: "break", right: "brake")],
+                          topic: "A driving lesson about stopping the car.", choose: ["break": "brake"])
+        let before = standIn.flowCalls
+        let finishedOn = await audit(on)
+        let change = on.transcript?.audit?.change(forSegment: on.transcript?.segments[2].id ?? UUID())
+        let reason = L("Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)", "break", "brake")
+        let askedOn = (topic: standIn.flowCalls.topic - before.topic, fill: standIn.flowCalls.fill - before.fill)
+        step("context check on: the topic and same-sounding words are asked, and the fix is automatic with its reason",
+             finishedOn && askedOn.topic == 1 && askedOn.fill >= 1
+                && on.transcript?.segments[2].text == fixedLine && change?.isApplied == true && change?.reason == reason,
+             "finished \(finishedOn), topic asked \(askedOn.topic), fill asked \(askedOn.fill), "
+                + "line \(on.transcript?.segments[2].text ?? "none"), applied \(change?.isApplied ?? false), reason \"\(change?.reason ?? "none")\"")
+        // (b) 切: 話題も穴埋めも聞かない。見直しの答えも何も指摘しないので、行は直らない
+        model.auditContextCheck = false
+        let off = makeJob("Audit flow check G (self-test)", lines: texts)
+        made.append(off)
+        standIn.configure(fixes: [(line: "no such line", wrong: "break", right: "brake")],
+                          topic: "A driving lesson about stopping the car.", choose: ["break": "brake"])
+        let beforeOff = standIn.flowCalls
+        let finishedOff = await audit(off)
+        let askedOff = (topic: standIn.flowCalls.topic - beforeOff.topic, fill: standIn.flowCalls.fill - beforeOff.fill)
+        step("context check off: neither the topic nor same-sounding words are asked",
+             finishedOff && askedOff.topic == 0 && askedOff.fill == 0 && off.transcript?.audit?.model != nil
+                && off.transcript?.segments[2].text == texts[2],
+             "finished \(finishedOff), topic asked \(askedOff.topic), fill asked \(askedOff.fill), "
+                + "line \(off.transcript?.segments[2].text ?? "none")")
     }
 
     private func finish(_ lines: [String], failure: String?) -> (lines: [String], failed: Bool) {
@@ -336,6 +382,10 @@ final class AuditFlowStandIn: TextGenerating, @unchecked Sendable {
     private var sinceConfigure = 0
     private var failedCount = 0
     private var cutOff = false
+    private var topic: String?
+    private var choose: [String: String] = [:]
+    private var topicCount = 0
+    private var fillCount = 0
 
     /// これまでに答えた回数 (失敗を投げた回は数えない)
     var calls: Int {
@@ -351,10 +401,22 @@ final class AuditFlowStandIn: TextGenerating, @unchecked Sendable {
         return failedCount
     }
 
-    func configure(fixes: [Fix], hold: Bool = false, failAfter: Int? = nil, cutOff: Bool = false) {
+    /// これまでに答えた、話題の問いと穴埋めの問いの数
+    var flowCalls: (topic: Int, fill: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (topicCount, fillCount)
+    }
+
+    /// topic: 話題の問い (「Transcript:」で始まる) への答え (nil なら、前と同じく「1」と答える。文字が無いので、話題なしになる)。
+    /// choose: 穴埋めの問い ({a|b} の選択肢) で、書かれた語の代わりに選ぶ語 (無い語は、書かれた語 = 先頭を選ぶ)
+    func configure(fixes: [Fix], hold: Bool = false, failAfter: Int? = nil, cutOff: Bool = false,
+                   topic: String? = nil, choose: [String: String] = [:]) {
         lock.lock()
         self.fixes = fixes
         self.cutOff = cutOff
+        self.topic = topic
+        self.choose = choose
         gate = hold ? DispatchSemaphore(value: 0) : nil
         self.failAfter = failAfter
         sinceConfigure = 0
@@ -388,7 +450,31 @@ final class AuditFlowStandIn: TextGenerating, @unchecked Sendable {
         count += 1
         let fixes = self.fixes
         let cutOff = self.cutOff
+        let topic = self.topic
+        let choose = self.choose
+        if prompt.user.hasPrefix("Transcript:\n") { topicCount += 1 }
+        let isFill = prompt.user.contains("Lines:\n") && !prompt.user.contains("Lines to check:\n")
+        if isFill { fillCount += 1 }
         lock.unlock()
+        if prompt.user.hasPrefix("Transcript:\n"), let topic { return topic }
+        if isFill, let range = prompt.user.range(of: "Lines:\n") {
+            // 番号の行ごとに、{a|b} の選択肢から 1 つずつ選ぶ (choose に在れば、その語。無ければ先頭 = 書かれた語)。
+            // 読みの穴埋め (【】) には、何も答えない (日本語の行は、この確認では使わない)
+            var answer: [String] = []
+            for line in prompt.user[range.upperBound...].split(separator: "\n") where line.hasPrefix("[") {
+                guard let close = line.firstIndex(of: "]") else { continue }
+                var picks: [String] = []
+                var rest = line[close...]
+                while let open = rest.firstIndex(of: "{"), let end = rest[open...].firstIndex(of: "}") {
+                    let options = rest[rest.index(after: open)..<end].split(separator: "|").map(String.init)
+                    if let first = options.first { picks.append(choose[first] ?? first) }
+                    rest = rest[rest.index(after: end)...]
+                }
+                guard !picks.isEmpty else { continue }
+                answer.append(line[...close] + " " + picks.joined(separator: " / "))
+            }
+            return answer.map { $0 + "\n" }.joined()
+        }
         if let range = prompt.user.range(of: "Lines to check:\n") {
             var answer: [String] = []
             for line in prompt.user[range.upperBound...].split(separator: "\n") {

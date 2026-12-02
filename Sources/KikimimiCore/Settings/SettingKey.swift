@@ -21,6 +21,7 @@ import Foundation
     // 監査・翻訳
     case llmModelID
     case autoAudit
+    case auditContextCheck
     case translationLanguage
     case autoTranslate
     case useLedger
@@ -177,6 +178,9 @@ extension SettingKey {
             return SettingDefinition(kind: .choice(.llmModels), defaultValue: .string(LLMCatalog.defaultModelID))
         case .autoAudit:
             return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
+        case .auditContextCheck:
+            // 監査で、話題を聞き、同じ音の語を話の流れで見直す (`AuditOptions.contextCheck`)
+            return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
         case .translationLanguage:
             // 確認用の起動は日本語 (絵と確認が、日本語へ訳す前提のため)
             return SettingDefinition(kind: .choice(.translationTargets), defaultValue: nil, selfTestValue: .string("ja"))
@@ -216,7 +220,7 @@ extension SettingKey {
         case .translationLanguage: return TranslationTarget.normalized(raw)
         case .initialPrompt, .practice: return raw
         case .preferAccuracy, .useVAD, .autoVADOff, .filterHallucinations, .autoMixedLanguage, .livePreview,
-             .autoAudit, .autoTranslate, .useLedger, .reuseTranslationMemory, .useAdapter,
+             .autoAudit, .auditContextCheck, .autoTranslate, .useLedger, .reuseTranslationMemory, .useAdapter,
              .showBilingual, .showNotes, .notesWidth, .practiceDictation:
             return raw
         }

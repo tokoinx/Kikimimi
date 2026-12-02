@@ -240,7 +240,8 @@ final class AuditorTests: XCTestCase {
             XCTAssertTrue(prompt.user.contains("Roblox Studio"), "語彙のヒントを渡す")
             return "[1] FIX Roblocks => Roblox\n[3] DEL hallucination\nEND\n"
         }
-        let report = try Auditor.audit(segments, language: "en", options: AuditOptions(glossary: "Roblox Studio"),
+        // 前の作り (話題・穴埋め・音の関門なし) の問いの数と文を見る。既定の作りは AuditLabTests が見る
+        let report = try Auditor.audit(segments, language: "en", options: AuditOptions(glossary: "Roblox Studio", contextCheck: false),
                                        generator: fake, modelName: "fake", shouldCancel: { false })
         XCTAssertEqual(report.changes.count, 2)
         XCTAssertEqual(report.model, "fake")

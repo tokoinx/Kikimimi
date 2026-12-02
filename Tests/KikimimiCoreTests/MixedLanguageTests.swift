@@ -898,10 +898,16 @@ final class MixedLanguageTests: XCTestCase {
         XCTAssertTrue(mixed.contains("The transcript mixes English and Japanese; each line is in one of them."))
         XCTAssertEqual(Auditor.systemPrompt(language: "en", mixed: nil), Auditor.systemPrompt(language: "en"))
         XCTAssertTrue(Auditor.systemPrompt(language: "en").contains("The transcript is mostly in English. Each numbered line"))
+        // 前の作り: 最初の問いが見直し
         let generator = FakeGenerator { _ in "END" }
-        _ = try Auditor.review(mixedTranscript.segments, language: "en", options: AuditOptions(), generator: generator,
+        _ = try Auditor.review(mixedTranscript.segments, language: "en", options: AuditOptions(contextCheck: false), generator: generator,
                                shouldCancel: { false }, onProgress: { _, _ in })
         XCTAssertEqual(generator.prompts.first?.system, mixed)
+        // 既定 (話の流れも見る): 話題の問いが先に来るが、見直しの問いの指示文は同じ
+        let withFlow = FakeGenerator { _ in "END" }
+        _ = try Auditor.review(mixedTranscript.segments, language: "en", options: AuditOptions(), generator: withFlow,
+                               shouldCancel: { false }, onProgress: { _, _ in })
+        XCTAssertEqual(withFlow.prompts.first { $0.user.contains("Lines to check:") }?.system, mixed)
     }
 
     // MARK: - 文字起こし (区間の言語)
