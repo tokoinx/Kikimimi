@@ -102,6 +102,12 @@ public struct HFFileEntry: Decodable, Hashable, Sendable {
         self.lfs = lfs
     }
 
+    /// tree API の答え (ネットワークから来たデータ) を読む。読めなければ nil。
+    /// macOS 14 の JSONDecoder は、名前 (鍵) の文字列が壊れていると投げずに落ちるので、見張り (JSONInput) を通してから読む
+    public static func entries(fromTreeResponse data: Data) -> [HFFileEntry]? {
+        try? JSONInput.decode([HFFileEntry].self, from: data, with: JSONDecoder())
+    }
+
     /// ファイルの大きさ (LFS の値を優先)
     public var fileSize: Int64? { lfs?.size ?? size }
 

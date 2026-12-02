@@ -47,6 +47,15 @@ enum UILoadHooks {
     /// 練習を見ていると、それが変わるたびに増える (行は作り直されないので、上の 2 つでは分からない)
     static var listBodies = 0
 
+    /// 行を直す画面・訳を直す画面の、入力を断った時の 1 行 (欄の下) が、いま出ている数 (確認の最中だけ数える。
+    /// 1 行が現れた時に 1 つ増え、消えた時に 1 つ減る)
+    static var fieldRefusalNotices = 0
+
+    /// 入力を断った時の 1 行が呼ぶ: 現れた (shown が true)・消えた
+    static func fieldRefusalNotice(shown: Bool) {
+        if isActive { fieldRefusalNotices += shown ? 1 : -1 }
+    }
+
     /// 一覧の body が呼ぶ: 確認の最中なら listBodies を 1 つ増やす (ふだんは Bool を 1 つ見るだけ)
     static func listBodyRan() {
         if isActive { listBodies += 1 }

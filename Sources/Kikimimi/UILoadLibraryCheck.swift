@@ -776,6 +776,11 @@ extension LoadRun {
             lines.append("UI LOAD: screenshot failed 20-line-edit-two-segments.png: no pair of rows to group")
         }
 
+        // 29. 同じジョブの、行を直す画面で、上限 (1 万字) より長い文を貼って断られたところ (欄の下に、入らなかった事の 1 行)。
+        // 撮ったら、保存せずに閉じる (結果は変わらない)
+        Self.live("scene 29: the line edit sheet after an over-long paste")
+        lines.append(await refusedPasteScreenshot(of: job, window: window, into: directory))
+
         // 11. 同じジョブの、ゴミ箱に入れるかの確かめの画面 (保存した結果と、残る元の音声ファイル)。
         // 撮ったら閉じる (このジョブは消さない)
         Self.live("scene 11: the delete confirmation sheet")

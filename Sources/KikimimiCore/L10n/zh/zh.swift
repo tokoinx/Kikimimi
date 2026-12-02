@@ -266,6 +266,7 @@ extension L10nTables {
         "You edited this translation. Click to change it.": "这是你编辑过的译文。点按可修改。",
         "Edit this line…": "编辑这一行…",
         "Edit this line": "编辑这一行",
+        "This field takes up to %@ characters, so what you entered was not added.": "此栏最多可输入 %@ 个字符，因此您输入的内容未被添加。",
         "Heard text": "识别出的文本",
         "Restore the heard text": "恢复为识别出的文本",
         "Saving removes this line’s translation. You can translate the line again.": "保存后，这一行的译文将被移除。你可以重新翻译这一行。",

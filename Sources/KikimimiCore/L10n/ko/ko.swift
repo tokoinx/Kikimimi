@@ -266,6 +266,7 @@ extension L10nTables {
         "You edited this translation. Click to change it.": "직접 편집한 번역입니다. 클릭하면 수정할 수 있습니다.",
         "Edit this line…": "이 줄 편집…",
         "Edit this line": "이 줄 편집",
+        "This field takes up to %@ characters, so what you entered was not added.": "이 칸에는 최대 %@자까지 입력할 수 있으므로, 입력한 내용은 추가되지 않았습니다.",
         "Heard text": "인식된 텍스트",
         "Restore the heard text": "인식된 텍스트로 되돌리기",
         "Saving removes this line’s translation. You can translate the line again.": "저장하면 이 줄의 번역이 제거됩니다. 이 줄을 다시 번역할 수 있습니다.",

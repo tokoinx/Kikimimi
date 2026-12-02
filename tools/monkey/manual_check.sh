@@ -175,10 +175,12 @@ echo
 defaults read "$DOMAIN" > "$RUNDIR/defaults-before-$N.txt" 2>&1
 defaults export "$DOMAIN" "$RUNDIR/defaults-before-$N.plist" 2> /dev/null || : > "$RUNDIR/defaults-before-$N.plist"
 
+# 環境変数 KIKIMIMI_MONKEY_UI_LANGUAGE=<コード> で、画面の言語を変えて起こせる (例: de。字の長い言語で、狭い窓の並びを見る時)
 echo "アプリを起こします (終わるまで、この道具は待ちます)…"
 env KIKIMIMI_LIBRARY_DIR="$LIB" KIKIMIMI_MODELS_DIR="$WORK/models-empty" \
   KIKIMIMI_SAFE_LAUNCH_CHOICE=wait KIKIMIMI_SELFTEST_REAL_FINDER=1 \
-  "$BIN" --selftest-launch 600 --report "$REPORT" > "$LOG" 2>&1
+  "$BIN" --selftest-launch 600 ${KIKIMIMI_MONKEY_UI_LANGUAGE:+--ui-language "$KIKIMIMI_MONKEY_UI_LANGUAGE"} \
+  --report "$REPORT" > "$LOG" 2>&1
 CODE=$?
 
 echo
