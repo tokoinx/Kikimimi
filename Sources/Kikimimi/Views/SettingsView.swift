@@ -186,7 +186,7 @@ struct LLMSettingsForm: View {
             Section(L("Audit & translation (local LLM)")) {
                 Toggle(L("Audit after transcription (check for repetitions and mishearings)"), isOn: $model.autoAudit)
                 Toggle(L("Check same-sounding words against the flow of the talk"), isOn: $model.auditContextCheck)
-                Text(L("The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long."))
+                Text(L("The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three to four times as long."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

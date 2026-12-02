@@ -442,7 +442,7 @@ extension L10nTables {
         "Learned corrections": "Koreksi yang dipelajari",
         "Remember the fixes decided in the audit list and use them from next time": "Ingat perbaikan yang diputuskan di daftar audit dan gunakan mulai berikutnya",
         "Check same-sounding words against the flow of the talk": "Periksa kata yang bunyinya sama menurut alur pembicaraan",
-        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long.": "Audit menanyakan kepada LLM tentang apa rekaman itu dan memeriksa ulang kata yang bunyinya sama (misalnya 機会 dan 機械, atau break dan brake). Audit memakan waktu sekitar tiga kali lipat.",
+        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three to four times as long.": "Audit menanyakan kepada LLM tentang apa rekaman itu dan memeriksa ulang kata yang bunyinya sama (misalnya 機会 dan 機械, atau break dan brake). Audit memakan waktu sekitar tiga sampai empat kali lipat.",
         "None yet. When you check or uncheck fixes in the audit list, they are remembered here.": "Belum ada. Saat Anda mencentang atau menghapus centang perbaikan di daftar audit, perbaikan itu diingat di sini.",
         "Misheard term": "Istilah yang salah dengar",
         "Misheard term (e.g. Roblocks)": "Istilah yang salah dengar (mis. Roblocks)",

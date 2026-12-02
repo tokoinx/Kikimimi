@@ -442,7 +442,7 @@ extension L10nTables {
         "Learned corrections": "已学习的修正",
         "Remember the fixes decided in the audit list and use them from next time": "记住在审核列表中决定的修正，并从下次起使用",
         "Check same-sounding words against the flow of the talk": "根据谈话内容复查同音词",
-        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long.": "审核时会向 LLM 询问录音的主题，并复查同音词（例如 機会 和 機械，或 break 和 brake）。审核大约需要 3 倍的时间。",
+        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three to four times as long.": "审核时会向 LLM 询问录音的主题，并复查同音词（例如 機会 和 機械，或 break 和 brake）。审核大约需要 3 到 4 倍的时间。",
         "None yet. When you check or uncheck fixes in the audit list, they are remembered here.": "还没有。在审核列表中勾选或取消勾选修正时，会记在这里。",
         "Misheard term": "听错的词",
         "Misheard term (e.g. Roblocks)": "听错的词（例如 Roblocks）",

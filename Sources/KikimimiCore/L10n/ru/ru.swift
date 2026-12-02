@@ -442,7 +442,7 @@ extension L10nTables {
         "Learned corrections": "Усвоенные исправления",
         "Remember the fixes decided in the audit list and use them from next time": "Запоминать исправления, принятые в списке проверки, и использовать их со следующего раза",
         "Check same-sounding words against the flow of the talk": "Проверять одинаково звучащие слова по смыслу разговора",
-        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long.": "При проверке LLM определяет тему записи и заново проверяет одинаково звучащие слова (например, 機会 и 機械 или break и brake). Проверка занимает примерно втрое больше времени.",
+        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three to four times as long.": "При проверке LLM определяет тему записи и заново проверяет одинаково звучащие слова (например, 機会 и 機械 или break и brake). Проверка занимает примерно в три–четыре раза больше времени.",
         "None yet. When you check or uncheck fixes in the audit list, they are remembered here.": "Пока ничего нет. Когда вы отмечаете или снимаете отметки с исправлений в списке проверки, они запоминаются здесь.",
         "Misheard term": "Ослышка",
         "Misheard term (e.g. Roblocks)": "Ослышка (например, Roblocks)",

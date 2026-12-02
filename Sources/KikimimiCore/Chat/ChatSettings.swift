@@ -198,7 +198,7 @@ extension SettingKey {
                                            page: .llm)
         case .auditContextCheck:
             return ChatSettingPresentation(labelKey: LKey("Check same-sounding words against the flow of the talk"),
-                                           summary: "In the audit, ask what the recording is about and re-check words that sound the same (homophones) against the flow of the talk. The audit takes about three times as long.",
+                                           summary: "In the audit, ask what the recording is about and re-check words that sound the same (homophones) against the flow of the talk. The audit takes about three to four times as long.",
                                            page: .llm)
         case .translationLanguage:
             return ChatSettingPresentation(labelKey: LKey("Translate into"),

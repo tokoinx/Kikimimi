@@ -442,7 +442,7 @@ extension L10nTables {
         "Learned corrections": "การแก้ไขที่เรียนรู้",
         "Remember the fixes decided in the audit list and use them from next time": "จดจำการแก้ไขที่ตัดสินในรายการตรวจสอบและใช้ตั้งแต่ครั้งถัดไป",
         "Check same-sounding words against the flow of the talk": "ตรวจสอบคำที่ออกเสียงเหมือนกันตามเนื้อหาที่พูด",
-        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long.": "ขณะตรวจสอบ จะถาม LLM ว่าการบันทึกเสียงเกี่ยวกับเรื่องอะไร และตรวจสอบคำที่ออกเสียงเหมือนกันอีกครั้ง (เช่น 機会 กับ 機械 หรือ break กับ brake) การตรวจสอบจะใช้เวลาประมาณ 3 เท่า",
+        "The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three to four times as long.": "ขณะตรวจสอบ จะถาม LLM ว่าการบันทึกเสียงเกี่ยวกับเรื่องอะไร และตรวจสอบคำที่ออกเสียงเหมือนกันอีกครั้ง (เช่น 機会 กับ 機械 หรือ break กับ brake) การตรวจสอบจะใช้เวลาประมาณ 3 ถึง 4 เท่า",
         "None yet. When you check or uncheck fixes in the audit list, they are remembered here.": "ยังไม่มี เมื่อคุณเลือกหรือยกเลิกการเลือกการแก้ไขในรายการตรวจสอบ ระบบจะจำไว้ที่นี่",
         "Misheard term": "คำที่ฟังผิด",
         "Misheard term (e.g. Roblocks)": "คำที่ฟังผิด (เช่น Roblocks)",
