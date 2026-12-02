@@ -1037,3 +1037,10 @@ LLM とのチャット (2026-11-20、1ef6407):
 - **確かめ (cff678d の時点、手元)**: `swift test` は「Executed 746 tests, with 0 failures」(主の会話)。アプリの確認 (3000 行、音声と絵つき。主の会話) は、OK の 7 行・終了コード 0。任せた側: `run_scenes.sh` の 4 場面、`run_monkey.sh` の種 1・2、`run_safe_launch.sh` の 14 場面が、どれも終了コード 0、本物の設定の違いは 0 行。
 - **見ていない事**: 本物の、ゴミ箱の無い場所 (外付けの入れ物など) で、結果を消そうとした時。印だけの並び (狭い窓) の「コピー」「書き出す」の説明と、ほかの言語での説明。貼り付けと、本物のキーの ⌘Q。関門にした段の、CI での初めての回 (この記録の後の build)。
 - **この回の CI (8ef1378)**: build (run 46659061164) は、Xcode 16.2・26.3 の 2 列とも success、2 列とも「Executed 746 tests, with 0 failures」。関門にした「Monkey tools」の段は、初めての回で、2 列とも通った (安全な起動の 28 場面が ok、`MONKEY OK` が 4 つ、FAILED の行は 0)。links (run 46659061072) は success で `LINK CHECK OK (32 urls)`。ただ、`MOVED 1` が残っていた: clone の行は直っていたが、README の検証状況の表の中の、古い結果の書き写しに、`.git` 付きの URL が残っていた。その文を、URL を書かない形に直した (README の 2 つ。この記録のコミット)。直した後も、手元の `make check-links` は `MOVED 1` のまま: 残りの 1 本は、この記録 (`docs/HANDOFF-ARCHIVE.md`) の 11-20 の所に書いてある、昔の結果の写し。昔の記録は書き換えないので、`MOVED 1` は残る (失敗にはならない。README には、もう無い)。
+
+### 2026-12-02 (続き 18): PR 33 のマージ
+
+- **main へのマージ**: 利用者の OK (「main へマージ」) で、PR 32 の後の 4 コミット (d503282・cff678d・8ef1378・e660b9c) を、PR tokoinx/Kikimimi#33 で main に入れた (マージのコミットは 254e8ee。マージの後、main と枝の違いは 0 行)。
+  - マージの前の確かめ: 枝の先頭 e660b9c の build (run 46665959112) は、Xcode 16.2・26.3 の 2 列とも success・746 件で失敗 0。links (run 46665959352) は success (`LINK CHECK OK (32 urls)`、`MOVED 1` は、この記録の 11-20 の所に在る昔の URL の写し)。
+  - PR の build (run 46669434516) の 1 回目は failure。中身は、2 列とも「取り消し」で、段が 1 つも走っていなかった (GitHub の Mac が 15 分付かなかった形。コードの失敗ではない)。`gh run rerun … --failed` で走らせ直した 2 回目は、2 列とも success・746 件で失敗 0、`MONKEY OK` が 4 つ。その後、PR は CLEAN・MERGEABLE。
+  - マージの後の main の CI (254e8ee): build (run 46786323627) は、1 回目で、2 列とも success・「Executed 746 tests, with 0 failures」、`MONKEY OK` が 4 つ。links (run 46786323644) も success。
