@@ -552,7 +552,7 @@ public enum Auditor {
             /// 直し (行 index を fixed にする。聞き間違えた語 wrong → 正しい語 right) を、今の道に流す:
             /// 学習した直しで断られた組・言語の変わる直しを除き、`fixAssessment` → 評価役 → `meaningRisk` で、自動か提案かを決める。
             /// 使わない直しは nil。使う直しは、評価役の票 (1・2) と一緒に返す。
-            /// cap は、ほかが良くても自動にしない理由 (音の関門・話題が分からない穴埋め)。filled は、穴埋めから来た直し
+            /// cap は、ほかが良くても自動にしない理由 (話題が分からない穴埋め)。filled は、穴埋めから来た直し
             func assessFix(index: Int, segment: TranscriptSegment, wrong: String, right: String, fixed: String,
                            lineLanguage: String?, cap: String?, filled: Bool) throws -> (change: AuditChange, votes: Int)? {
                 // 利用者が前に元に戻した直しは、また出してきても使わない (評価役にも聞かない)
@@ -633,16 +633,16 @@ public enum Auditor {
                     if isCommentary(wrong: wrong, right: right) { continue }
                     guard let fixed = applyFix(to: segment.text, wrong: wrong, right: right) else { continue }
                     let lineLanguage = segment.language ?? language
-                    // 音の関門: 聞き取りミスなら、正しい語は、書かれた語と音が同じか近い。近くない直しは提案どまり
-                    // (読みが取れない文字の言語では、関門を掛けない)
-                    var cap: String?
+                    // 音の関門: 聞き取りミスなら、正しい語は、書かれた語と音が同じか近い。近くない直しは、提案にも残さず捨てる
+                    // (評価役にも聞かない。本物の音声認識の出力で測ると、音の違う直しは、どれも外れか不正確だった)。
+                    // 読みが取れない文字の言語では、関門を掛けない
                     if options.contextCheck && options.sound,
                        Phonetics.isSimilar(wrong, right, language: lineLanguage) == false {
-                        AuditLab.log("sound gate: \(wrong) => \(right) not similar; suggestion only")
-                        cap = L("a correction that does not sound like the original word")
+                        AuditLab.log("sound gate: \(wrong) => \(right) not similar; dropped")
+                        continue
                     }
                     guard let kept = try assessFix(index: index, segment: segment, wrong: wrong, right: right, fixed: fixed,
-                                                   lineLanguage: lineLanguage, cap: cap, filled: false) else { continue }
+                                                   lineLanguage: lineLanguage, cap: nil, filled: false) else { continue }
                     if let fill = filled[index] {
                         // 穴埋めと LLM の FIX の両方: 票の多い方 (同じなら穴埋め)
                         if kept.votes > fill.votes {

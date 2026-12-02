@@ -194,7 +194,6 @@ extension L10nTables {
         "Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)": "Salah dengar: “%1$@” → “%2$@” (perlu ditinjau: para peninjau tidak sepakat)",
         "Mishearing: “%1$@” → “%2$@” (needs review: a large change)": "Salah dengar: “%1$@” → “%2$@” (perlu ditinjau: perubahan besar)",
         "Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)": "Salah dengar: “%1$@” → “%2$@” (dipilih dari kata yang bunyinya sama, sesuai alur pembicaraan)",
-        "a correction that does not sound like the original word": "koreksi yang bunyinya tidak seperti kata aslinya",
         "a correction made without knowing the topic of the recording": "koreksi yang dibuat tanpa mengetahui topik rekaman",
         "Repetition (the same sentence is nearby. Needs review)": "Pengulangan (kalimat yang sama ada di dekatnya. Perlu ditinjau)",
         "Repetition (weak evidence, so needs review)": "Pengulangan (bukti lemah, jadi perlu ditinjau)",

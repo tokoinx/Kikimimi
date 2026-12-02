@@ -5,35 +5,54 @@ import XCTest
 final class AuditLabTests: XCTestCase {
     // MARK: 音の近さ
 
+    /// 落ちた時に、2 つの読みも書く (決めの直しに使う)
+    private func readings(_ a: String, _ b: String, _ language: String) -> String {
+        "\(a) / \(b): \(Phonetics.reading(a, language: language) ?? "nil") / \(Phonetics.reading(b, language: language) ?? "nil")"
+    }
+
     func testJapaneseHomophonesAreSimilar() {
         let pairs = [("橋", "箸"), ("機会", "機械"), ("公園", "講演"), ("移動", "異動"), ("支持", "指示"),
-                     ("起床", "気象"), ("感心", "関心"), ("保障", "保証"), ("日", "火"),
+                     ("起床", "気象"), ("感心", "関心"), ("保障", "保証"), ("日", "火"), ("電気", "天気"), ("四角", "近く"),
                      ("感心を持っています", "関心を持っています"), ("機関は", "期間は")]
         for (a, b) in pairs {
-            XCTAssertEqual(Phonetics.isSimilar(a, b, language: "ja"), true, "\(a) / \(b)")
+            XCTAssertEqual(Phonetics.isSimilar(a, b, language: "ja"), true, readings(a, b, "ja"))
         }
     }
 
     func testJapaneseDifferentSoundsAreNotSimilar() {
+        // 「回しかけます」→「回し混ぜます」は、本物の音声認識の出力で、正しい行を自動で壊した直し
         let pairs = [("橋", "鍋"), ("強い日", "火日"), ("移動になります", "移ります"),
-                     ("感心を持っています", "興味を持っています"), ("橋で", "鍋で"), ("強い日で", "中火で")]
+                     ("感心を持っています", "興味を持っています"), ("橋で", "鍋で"), ("強い日で", "中火で"),
+                     ("回しかけます", "回し混ぜます"), ("かけ", "混ぜ"), ("検査", "見解"), ("あさっては", "明日は"),
+                     ("家電", "年金")]
         for (a, b) in pairs {
-            XCTAssertEqual(Phonetics.isSimilar(a, b, language: "ja"), false, "\(a) / \(b)")
+            XCTAssertEqual(Phonetics.isSimilar(a, b, language: "ja"), false, readings(a, b, "ja"))
         }
     }
 
     func testEnglishHomophonesAreSimilar() {
         let pairs = [("break", "brake"), ("whether", "weather"), ("sight", "site"), ("principle", "principal"),
                      ("flower", "flour"), ("desert", "dessert"), ("aloud", "allowed"), ("there", "their"),
-                     ("sale", "sail"), ("weak", "week"), ("patience", "patients")]
+                     ("sale", "sail"), ("weak", "week"), ("patience", "patients"), ("whirled", "world"),
+                     ("Kikimi", "Kikimimi")]
         for (a, b) in pairs {
-            XCTAssertEqual(Phonetics.isSimilar(a, b, language: "en"), true, "\(a) / \(b)")
+            XCTAssertEqual(Phonetics.isSimilar(a, b, language: "en"), true, readings(a, b, "en"))
         }
     }
 
     func testEnglishDifferentWordsAreNotSimilar() {
-        XCTAssertEqual(Phonetics.isSimilar("cat", "dog", language: "en"), false)
-        XCTAssertEqual(Phonetics.isSimilar("machine", "chance", language: "en"), false)
+        let pairs = [("cat", "dog"), ("machine", "chance"), ("far", "ahead"), ("too", "big"), ("seasick", "sick")]
+        for (a, b) in pairs {
+            XCTAssertEqual(Phonetics.isSimilar(a, b, language: "en"), false, readings(a, b, "en"))
+        }
+    }
+
+    func testOnlyTheChangedPartDecides() {
+        // 頭と尻の同じ字を除いた、変わった所だけで決める
+        XCTAssertTrue(Phonetics.readingsAreSimilar(Array("kikimi"), Array("kikimimi")))
+        XCTAssertTrue(Phonetics.readingsAreSimilar(Array("abc"), Array("abc")))
+        XCTAssertFalse(Phonetics.readingsAreSimilar(Array("mawashikakemasu"), Array("mawashimazemasu")))
+        XCTAssertFalse(Phonetics.readingsAreSimilar(Array("ab"), Array("abcdef")))
     }
 
     func testOtherScriptsHaveNoReading() {
@@ -251,21 +270,28 @@ final class AuditLabTests: XCTestCase {
         XCTAssertFalse(fake.prompts.contains { $0.system == HoleFill.homophonesSystemPrompt })
     }
 
-    func testSoundGateKeepsAFixThatSoundsDifferentAsASuggestion() throws {
-        // 見直しが「wheel → steering」(音が違う) と直し、評価役は 2 回とも認める: 音の関門で提案どまり
+    func testSoundGateDropsAFixThatSoundsDifferent() throws {
+        // 見直しが「wheel → steering」(音が違う) と直す: 音の関門で捨てる。提案にも残さず、評価役にも聞かない
         let fake = Self.driver(topic: "A driving lesson.", review: "[4] FIX wheel => steering\nEND\n", fill: "[1] break\n",
                                marker: "steering")
         let report = try Auditor.audit(lines(Self.driving, language: "en"), language: "en", generator: fake,
                                        modelName: "fake", shouldCancel: { false })
-        let change = try XCTUnwrap(report.changes.first { $0.replacement?.contains("steering") == true })
-        XCTAssertFalse(change.isConfident)
-        XCTAssertEqual(change.reason, L("Mishearing: “%1$@” → “%2$@” (needs review: %3$@)", "wheel", "steering",
-                                        L("a correction that does not sound like the original word")))
+        XCTAssertFalse(report.changes.contains { $0.replacement?.contains("steering") == true })
+        XCTAssertFalse(fake.prompts.contains { $0.grammar == GBNF.choice && $0.user.contains("steering") })
         // 前の作りでは、自動の直し
         let old = try Auditor.audit(lines(Self.driving, language: "en"), language: "en", options: AuditOptions(contextCheck: false),
                                     generator: Self.driver(topic: "", review: "[4] FIX wheel => steering\nEND\n", marker: "steering"),
                                     modelName: "fake", shouldCancel: { false })
         XCTAssertEqual(old.changes.first?.isConfident, true)
+    }
+
+    func testSoundGateKeepsAFixThatSoundsAlike() throws {
+        // 見直しが「break → brake」(音が同じ) と直す: 関門を通り、評価役に聞かれる
+        let fake = Self.driver(topic: "A driving lesson.", review: "[3] FIX break => brake\nEND\n", fill: "[1] break\n")
+        let report = try Auditor.audit(lines(Self.driving, language: "en"), language: "en", generator: fake,
+                                       modelName: "fake", shouldCancel: { false })
+        XCTAssertTrue(fake.prompts.contains { $0.grammar == GBNF.choice && $0.user.contains("brake") })
+        XCTAssertTrue(report.changes.contains { $0.replacement == "Press the brake gently before the line." })
     }
 
     func testAFailingTopicCallStopsTheAudit() {

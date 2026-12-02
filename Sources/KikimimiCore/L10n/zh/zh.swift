@@ -194,7 +194,6 @@ extension L10nTables {
         "Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)": "听错：“%1$@” → “%2$@”（需确认：审核者意见不一致）",
         "Mishearing: “%1$@” → “%2$@” (needs review: a large change)": "听错：“%1$@” → “%2$@”（需确认：改动较大）",
         "Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)": "听错：“%1$@” → “%2$@”（从同音词中选出符合谈话内容的词）",
-        "a correction that does not sound like the original word": "与原词发音不同的修正",
         "a correction made without knowing the topic of the recording": "在不知道录音主题的情况下做出的修正",
         "Repetition (the same sentence is nearby. Needs review)": "重复（附近有相同的句子。需要确认）",
         "Repetition (weak evidence, so needs review)": "重复（证据较弱，需要确认）",

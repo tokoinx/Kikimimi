@@ -194,7 +194,6 @@ extension L10nTables {
         "Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)": "Ослышка: «%1$@» → «%2$@» (нужна проверка: проверяющие не согласились)",
         "Mishearing: “%1$@” → “%2$@” (needs review: a large change)": "Ослышка: «%1$@» → «%2$@» (нужна проверка: большое изменение)",
         "Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)": "Ослышка: «%1$@» → «%2$@» (выбрано из одинаково звучащих слов по смыслу разговора)",
-        "a correction that does not sound like the original word": "исправление, которое звучит не так, как исходное слово",
         "a correction made without knowing the topic of the recording": "исправление, сделанное без знания темы записи",
         "Repetition (the same sentence is nearby. Needs review)": "Повтор (то же предложение рядом. Нужна проверка)",
         "Repetition (weak evidence, so needs review)": "Повтор (слабые основания, нужна проверка)",

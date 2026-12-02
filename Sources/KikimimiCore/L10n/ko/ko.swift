@@ -194,7 +194,6 @@ extension L10nTables {
         "Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)": "오인식: “%1$@” → “%2$@” (확인 필요: 검토자들의 의견이 엇갈림)",
         "Mishearing: “%1$@” → “%2$@” (needs review: a large change)": "오인식: “%1$@” → “%2$@” (확인 필요: 큰 변경)",
         "Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)": "오인식: “%1$@” → “%2$@” (같은 소리의 단어 중에서 이야기의 흐름에 맞는 것을 골랐습니다)",
-        "a correction that does not sound like the original word": "원래 단어와 소리가 다른 수정",
         "a correction made without knowing the topic of the recording": "녹음의 주제를 모르는 채로 한 수정",
         "Repetition (the same sentence is nearby. Needs review)": "반복 (같은 문장이 근처에 있습니다. 확인 필요)",
         "Repetition (weak evidence, so needs review)": "반복 (근거가 약해 확인 필요)",

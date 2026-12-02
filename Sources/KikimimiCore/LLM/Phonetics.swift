@@ -18,7 +18,8 @@ public enum Phonetics {
         classified(text, language: language)?.reading
     }
 
-    /// 2 つの語の読みが近いか (編集距離 ÷ 長い方の長さ が 0.34 以下)。読みが取れない・種類が違う時は nil
+    /// 2 つの語の読みが近いか。読みの頭と尻の同じ字を除いた「変わった所」だけで決める (`readingsAreSimilar`)。
+    /// 読みが取れない・種類が違う時は nil
     public static func isSimilar(_ wrong: String, _ right: String, language: String?) -> Bool? {
         guard let a = classified(wrong, language: language), let b = classified(right, language: language),
               a.kind == b.kind else { return nil }
@@ -42,10 +43,31 @@ public enum Phonetics {
                 y = Array(core2)
             }
         }
-        let longest = max(x.count, y.count)
-        guard longest > 0 else { return nil }
-        let distance = TextSimilarity.distance(x, y)
-        return Double(distance) / Double(longest) <= 0.34
+        guard max(x.count, y.count) > 0 else { return nil }
+        return readingsAreSimilar(x, y)
+    }
+
+    /// 2 つの読みが近いか。読み全体の編集距離では、長い語の中の小さな違い (回しかけ → 回し混ぜ) が通ってしまうので、
+    /// 頭と尻の同じ字の並びを除いた、変わった所だけで決める:
+    /// - 変わった所が両方とも空 (読みが同じ): 近い
+    /// - 片方だけが空 (字を足した・消しただけ): 足した・消した字の数 ÷ 長い方の読みの長さ が 0.34 以下なら近い
+    ///   (名前の音が 1 つ落ちた・増えただけ、を通す。kikimi → kikimimi)
+    /// - 両方とも空でない: 変わった所どうしの編集距離が 1 以下、または 編集距離 ÷ 長い方の長さ が 0.34 以下なら近い
+    static func readingsAreSimilar(_ x: [Character], _ y: [Character]) -> Bool {
+        var head = 0
+        while head < x.count, head < y.count, x[head] == y[head] { head += 1 }
+        // 尻の同じ字は、頭で除いた字と重ならない所までにする
+        var tail = 0
+        while tail < x.count - head, tail < y.count - head, x[x.count - 1 - tail] == y[y.count - 1 - tail] { tail += 1 }
+        let cx = Array(x[head..<(x.count - tail)]), cy = Array(y[head..<(y.count - tail)])
+        if cx.isEmpty && cy.isEmpty { return true }
+        if cx.isEmpty || cy.isEmpty {
+            let longest = max(x.count, y.count)
+            return Double(abs(x.count - y.count)) / Double(longest) <= 0.34
+        }
+        let distance = TextSimilarity.distance(cx, cy)
+        let longest = max(cx.count, cy.count)
+        return distance <= 1 || Double(distance) / Double(longest) <= 0.34
     }
 
     /// 日本語の語の、ひらがなの読み (ローマ字の読みを、ひらがなに直した物)。日本語の文字が無い・読めない時は nil
@@ -155,7 +177,8 @@ public enum Phonetics {
     }
 
     static func latinWordKey(_ word: String) -> String {
-        var s = word
+        // x は ks と読む (Roblox と Roblocks をそろえる)。ch・sh を x の印にする前に置き換える
+        var s = word.replacingOccurrences(of: "x", with: "ks")
         if s.hasPrefix("wh") { s = "w" + s.dropFirst(2) }
         for (from, to) in [("ph", "f"), ("ck", "k"), ("gh", ""), ("ch", "x"), ("sh", "x"), ("qu", "kw")] {
             s = s.replacingOccurrences(of: from, with: to)

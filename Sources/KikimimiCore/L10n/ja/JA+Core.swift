@@ -86,7 +86,6 @@ extension JA {
         "Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)": "聞き取りミス: 「%1$@」→「%2$@」 (評価役の判断が割れたため要確認)",
         "Mishearing: “%1$@” → “%2$@” (needs review: a large change)": "聞き取りミス: 「%1$@」→「%2$@」 (直す量が多いため要確認)",
         "Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)": "聞き取りミス: 「%1$@」→「%2$@」 (同じ音の語の中から、話の流れに合う物を選びました)",
-        "a correction that does not sound like the original word": "元の語と音が違う直し",
         "a correction made without knowing the topic of the recording": "録音の話題が分からないままの直し",
         "Repetition (the same sentence is nearby. Needs review)": "繰り返し (近くに同じ文があります。要確認)",
         "Repetition (weak evidence, so needs review)": "繰り返し (裏付けが弱いため要確認)",

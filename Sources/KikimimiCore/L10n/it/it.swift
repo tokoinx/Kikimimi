@@ -194,7 +194,6 @@ extension L10nTables {
         "Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)": "Errore di ascolto: “%1$@” → “%2$@” (da controllare: i revisori non erano d’accordo)",
         "Mishearing: “%1$@” → “%2$@” (needs review: a large change)": "Errore di ascolto: “%1$@” → “%2$@” (da controllare: una modifica ampia)",
         "Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)": "Errore di ascolto: “%1$@” → “%2$@” (scelta tra parole che suonano uguali, in base al filo del discorso)",
-        "a correction that does not sound like the original word": "una correzione che non suona come la parola originale",
         "a correction made without knowing the topic of the recording": "una correzione fatta senza conoscere l’argomento della registrazione",
         "Repetition (the same sentence is nearby. Needs review)": "Ripetizione (la stessa frase è vicina. Da controllare)",
         "Repetition (weak evidence, so needs review)": "Ripetizione (indizi deboli, quindi da controllare)",

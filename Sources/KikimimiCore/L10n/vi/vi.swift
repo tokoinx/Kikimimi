@@ -194,7 +194,6 @@ extension L10nTables {
         "Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)": "Nghe nhầm: “%1$@” → “%2$@” (cần xem lại: các bên rà soát không đồng ý với nhau)",
         "Mishearing: “%1$@” → “%2$@” (needs review: a large change)": "Nghe nhầm: “%1$@” → “%2$@” (cần xem lại: thay đổi lớn)",
         "Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)": "Nghe nhầm: “%1$@” → “%2$@” (chọn trong các từ đồng âm, cho hợp với mạch câu chuyện)",
-        "a correction that does not sound like the original word": "chỉnh sửa có âm khác với từ gốc",
         "a correction made without knowing the topic of the recording": "chỉnh sửa được làm khi chưa biết chủ đề của bản ghi âm",
         "Repetition (the same sentence is nearby. Needs review)": "Lặp câu (có câu giống hệt ở gần đó. Cần xem lại)",
         "Repetition (weak evidence, so needs review)": "Lặp câu (bằng chứng yếu nên cần xem lại)",

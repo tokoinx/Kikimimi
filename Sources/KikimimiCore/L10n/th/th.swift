@@ -194,7 +194,6 @@ extension L10nTables {
         "Mishearing: “%1$@” → “%2$@” (needs review: the reviewers disagreed)": "ฟังผิด: “%1$@” → “%2$@” (ต้องตรวจทาน: ผู้ประเมินเห็นไม่ตรงกัน)",
         "Mishearing: “%1$@” → “%2$@” (needs review: a large change)": "ฟังผิด: “%1$@” → “%2$@” (ต้องตรวจทาน: เปลี่ยนมาก)",
         "Mishearing: “%1$@” → “%2$@” (chosen from words that sound the same, to fit the flow of the talk)": "ฟังผิด: “%1$@” → “%2$@” (เลือกจากคำที่ออกเสียงเหมือนกัน ให้เข้ากับเนื้อหาที่พูด)",
-        "a correction that does not sound like the original word": "การแก้ไขที่ออกเสียงไม่เหมือนคำเดิม",
         "a correction made without knowing the topic of the recording": "การแก้ไขที่ทำโดยไม่รู้หัวข้อของการบันทึกเสียง",
         "Repetition (the same sentence is nearby. Needs review)": "การพูดซ้ำ (มีประโยคเดียวกันอยู่ใกล้ๆ ต้องตรวจทาน)",
         "Repetition (weak evidence, so needs review)": "การพูดซ้ำ (หลักฐานอ่อน จึงต้องตรวจทาน)",

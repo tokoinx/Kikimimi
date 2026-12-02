@@ -1,0 +1,478 @@
+{
+ "name": "context-tts",
+ "audit": [
+  {
+   "id": "tts-ja-factory",
+   "language": "ja",
+   "lines": [
+    "今日は、工場の新しい生産ラインについて説明します。",
+    "このラインでは、3台の機械が順番に部品を加工します。",
+    "1台目は金属の板を切り、2台目は穴を開けます。",
+    "3台目は、表面を磨いて仕上げます。",
+    "温度が80度を超えると、センサーが異常を知らせます。",
+    "その時は、ラインが自動で止まります。",
+    "作業員は、原因を確かめてから、もう一度動かします。",
+    "点検は、毎週月曜日の朝に行います。",
+    "質問があれば、いつでも聞いてください。"
+   ],
+   "expected": [
+    "今日は、工場の新しい生産ラインについて説明します。",
+    "このラインでは、3台の機械が順番に部品を加工します。",
+    "1台目は金属の板を切り、2台目は穴を開けます。",
+    "3台目は、表面を磨いて仕上げます。",
+    "温度が80度を超えると、センサーが異常を知らせます。",
+    "その時は、ラインが自動で止まります。",
+    "作業員は、原因を確かめてから、もう一度動かします。",
+    "点検は、毎週月曜日の朝に行います。",
+    "質問があれば、いつでも聞いてください。"
+   ]
+  },
+  {
+   "id": "tts-ja-lecture",
+   "language": "ja",
+   "lines": [
+    "来月の10日に、大学のホールで特別な催しがあります。",
+    "宇宙飛行士の山田さんが、1時間ほど話をします。",
+    "公演の台は、宇宙から見た地球です。",
+    "会場には、300人まで入れます。",
+    "入場は無料ですが、申し込みが必要です。",
+    "申し込みは、大学のホームページから行えます。",
+    "話の後には、質問の時間もあります。",
+    "子供から大人まで、多くの人が関心を持っています。",
+    "早めの申し込みをお勧めします。"
+   ],
+   "expected": [
+    "来月の10日に、大学のホールで特別な催しがあります。",
+    "宇宙飛行士の山田さんが、1時間ほど話をします。",
+    "講演の題は、宇宙から見た地球です。",
+    "会場には、300人まで入れます。",
+    "入場は無料ですが、申し込みが必要です。",
+    "申し込みは、大学のホームページから行えます。",
+    "話の後には、質問の時間もあります。",
+    "子供から大人まで、多くの人が関心を持っています。",
+    "早めの申し込みをお勧めします。"
+   ]
+  },
+  {
+   "id": "tts-ja-warranty",
+   "language": "ja",
+   "lines": [
+    "この製品をお買い上げいただきありがとうございます。",
+    "製品には1年間の保証が付いています。",
+    "普通に使っていて壊れた場合は無料で修理します。",
+    "修理を申し込むときはレシートが必要です。",
+    "落としたり水に濡らしたりして壊れた場合は有料になります。",
+    "部品の交換にかかる期間は1週間ほどです。",
+    "送料は当社が負担します。",
+    "わからないことは、お客様センターにお問い合わせください。"
+   ],
+   "expected": [
+    "この製品をお買い上げいただきありがとうございます。",
+    "製品には1年間の保証が付いています。",
+    "普通に使っていて壊れた場合は無料で修理します。",
+    "修理を申し込むときはレシートが必要です。",
+    "落としたり水に濡らしたりして壊れた場合は有料になります。",
+    "部品の交換にかかる期間は1週間ほどです。",
+    "送料は当社が負担します。",
+    "わからないことは、お客様センターにお問い合わせください。"
+   ]
+  },
+  {
+   "id": "tts-ja-weather",
+   "language": "ja",
+   "lines": [
+    "続いて、電気予報です。気象庁によると、明日は全国的に雨になる見込みです。特に西日本では、昼過ぎから激しく降るところがあります。川の水が増える恐れがあるので、注意してください。",
+    "気温は今日より低く、東京の最高気温は15度です。風も強く、海は大荒れになるでしょう。",
+    "あさっては雨が上がり、晴れ間が戻ります。週末は、洗濯物がよく乾く天気になりそうです。"
+   ],
+   "expected": [
+    "続いて、天気予報です。気象庁によると、明日は全国的に雨になる見込みです。特に西日本では、昼過ぎから激しく降るところがあります。川の水が増える恐れがあるので、注意してください。",
+    "気温は今日より低く、東京の最高気温は15度です。風も強く、海は大荒れになるでしょう。",
+    "あさっては雨が上がり、晴れ間が戻ります。週末は、洗濯物がよく乾く天気になりそうです。"
+   ]
+  },
+  {
+   "id": "tts-ja-cooking",
+   "language": "ja",
+   "lines": [
+    "今日は簡単な野菜炒めを作ります",
+    "まずキャベツと人参を食べやすい大きさに切ります",
+    "フライパンに油をひいて強い火で温めます",
+    "人参を先に入れて1分ほど炒めます",
+    "次にキャベツを入れ端で大きく混ぜます",
+    "塩と胡椒で味をつけます",
+    "最後に醤油を少しだけ回しかけます",
+    "お皿に盛り付けたら出来上がりです"
+   ],
+   "expected": [
+    "今日は簡単な野菜炒めを作ります",
+    "まずキャベツと人参を食べやすい大きさに切ります",
+    "フライパンに油をひいて強い火で温めます",
+    "人参を先に入れて1分ほど炒めます",
+    "次にキャベツを入れ箸で大きく混ぜます",
+    "塩と胡椒で味をつけます",
+    "最後に醤油を少しだけ回しかけます",
+    "お皿に盛り付けたら出来上がりです"
+   ]
+  },
+  {
+   "id": "tts-ja-meeting",
+   "language": "ja",
+   "lines": [
+    "それでは、今月の定例会議を始めます。",
+    "はじめに、人事についてお知らせします。",
+    "4月から、佐藤さんが大阪支店に移動になります。",
+    "公認は、営業部の鈴木さんです。",
+    "引き継ぎは、3月の終わりまでに済ませてください。",
+    "次に、新しい経費のルールです。",
+    "5万円を超える買い物は、部長の指示を受けてから行ってください。",
+    "領収書は、その月のうちに提出します。",
+    "以上で連絡は終わりです"
+   ],
+   "expected": [
+    "それでは、今月の定例会議を始めます。",
+    "はじめに、人事についてお知らせします。",
+    "4月から、佐藤さんが大阪支店に異動になります。",
+    "後任は、営業部の鈴木さんです。",
+    "引き継ぎは、3月の終わりまでに済ませてください。",
+    "次に、新しい経費のルールです。",
+    "5万円を超える買い物は、部長の指示を受けてから行ってください。",
+    "領収書は、その月のうちに提出します。",
+    "以上で連絡は終わりです"
+   ]
+  },
+  {
+   "id": "tts-ja-clean-machine",
+   "language": "ja",
+   "lines": [
+    "今日は、新しい印刷の機械を、見学する機械をいただきました。",
+    "この機械は、1時間に5000枚以上をすることができます。",
+    "これまでの倍の速さです。",
+    "見学の後には、工場町の公園もありました。",
+    "公園の後、四角の公園で昼ご飯を食べました。",
+    "天気が良く、気持ちの良い一日でした。",
+    "また機会があれば、ぜひ参加したいです。"
+   ],
+   "expected": [
+    "今日は、新しい印刷の機械を、見学する機会をいただきました。",
+    "この機械は、1時間に5000枚以上を刷ることができます。",
+    "これまでの倍の速さです。",
+    "見学の後には、工場長の講演もありました。",
+    "講演の後、近くの公園で昼ご飯を食べました。",
+    "天気が良く、気持ちの良い一日でした。",
+    "また機会があれば、ぜひ参加したいです。"
+   ]
+  },
+  {
+   "id": "tts-ja-clean-insurance",
+   "language": "ja",
+   "lines": [
+    "今日は、年金と保険の話をします。",
+    "年金は、老後の生活を保障する大切な制度です。",
+    "一方、家電の保障は、製品が壊れた時のためのものです。",
+    "似た言葉ですが、意味は違います。",
+    "若い人たちの間でも、老後のお金への関心が高まっています。",
+    "アンケートに丁寧に答える学生が多く、私は、感心しました。",
+    "次回は、税金の仕組みを取り上げます。"
+   ],
+   "expected": [
+    "今日は、年金と保険の話をします。",
+    "年金は、老後の生活を保障する大切な制度です。",
+    "一方、家電の保証は、製品が壊れた時のためのものです。",
+    "似た言葉ですが、意味は違います。",
+    "若い人たちの間でも、老後のお金への関心が高まっています。",
+    "アンケートに丁寧に答える学生が多く、私は、感心しました。",
+    "次回は、税金の仕組みを取り上げます。"
+   ]
+  },
+  {
+   "id": "tts-en-driving",
+   "language": "en",
+   "lines": [
+    "Welcome to lesson 3 of the driving course. Today we will practice stopping the car smoothly.",
+    "Press the brake gently before you reach the stop line. Do not wait until the last moment.",
+    "On a wet road, the car needs more distance to stop. Keep both hands on the wheel and look far",
+    "ahead. If the car in front slows down, ease off the gas first. Check your mirrors before",
+    "you change lanes. We will take a short break after this exercise."
+   ],
+   "expected": [
+    "Welcome to lesson 3 of the driving course. Today we will practice stopping the car smoothly.",
+    "Press the brake gently before you reach the stop line. Do not wait until the last moment.",
+    "On a wet road, the car needs more distance to stop. Keep both hands on the wheel and look far",
+    "ahead. If the car in front slows down, ease off the gas first. Check your mirrors before",
+    "you change lanes. We will take a short break after this exercise."
+   ]
+  },
+  {
+   "id": "tts-en-baking",
+   "language": "en",
+   "lines": [
+    "today we are going to bake a simple sponge cake first preheat the oven to 180 degrees sift two",
+    "cups of flour into a large bowl add a pinch of salt and a teaspoon of baking powder in another",
+    "bowl beat three eggs with the sugar until pale fold the dry ingredients into the eggs a little",
+    "at a time pour the batter into the tin and bake for 25 minutes let it cool before you cut it it",
+    "It makes a lovely dessert with fresh berries."
+   ],
+   "expected": [
+    "today we are going to bake a simple sponge cake first preheat the oven to 180 degrees sift two",
+    "cups of flour into a large bowl add a pinch of salt and a teaspoon of baking powder in another",
+    "bowl beat three eggs with the sugar until pale fold the dry ingredients into the eggs a little",
+    "at a time pour the batter into the tin and bake for 25 minutes let it cool before you cut it it",
+    "It makes a lovely dessert with fresh berries."
+   ]
+  },
+  {
+   "id": "tts-en-sailing",
+   "language": "en",
+   "lines": [
+    "Good morning and welcome aboard. Before we leave the harbor, let me go over the plan.",
+    "The weather looks calm this morning, with light wind from the west. We will raise the main sail",
+    "once we pass the breakwater. Everyone must wear a life jacket on deck. If you feel seasick,",
+    "look at the horizon and tell me. We expect to reach the island by noon. Lunch will be served",
+    "on the beach."
+   ],
+   "expected": [
+    "Good morning and welcome aboard. Before we leave the harbor, let me go over the plan.",
+    "The weather looks calm this morning, with light wind from the west. We will raise the main sail",
+    "once we pass the breakwater. Everyone must wear a life jacket on deck. If you feel seasick,",
+    "look at the horizon and tell me. We expect to reach the island by noon. Lunch will be served",
+    "on the beach."
+   ]
+  },
+  {
+   "id": "tts-en-school",
+   "language": "en",
+   "lines": [
+    "Good afternoon, students and parents. Thank you for coming to the opening ceremony.",
+    "I would like to introduce our new principal, Ms. Carter. She has taught science for 20 years.",
+    "This year we are opening a new library on the second floor. Phones are not allowed in the",
+    "reading room. The library is open until 6 every weekday. Please ask the staff if you need help",
+    "finding a book."
+   ],
+   "expected": [
+    "Good afternoon, students and parents. Thank you for coming to the opening ceremony.",
+    "I would like to introduce our new principal, Ms. Carter. She has taught science for 20 years.",
+    "This year we are opening a new library on the second floor. Phones are not allowed in the",
+    "reading room. The library is open until 6 every weekday. Please ask the staff if you need help",
+    "finding a book."
+   ]
+  },
+  {
+   "id": "tts-en-clinic",
+   "language": "en",
+   "lines": [
+    "This morning I want to talk about how the clinic handles appointments.",
+    "We see about 40 patients a day.",
+    "Most of them book online the day before.",
+    "Walk-in visitors usually wait about 30 minutes.",
+    "Follow-up visits are scheduled one week after the first visit.",
+    "Please bring your insurance card every time.",
+    "If you cannot come, call us as early as you can.",
+    "That helps us give the slot to someone else."
+   ],
+   "expected": [
+    "This morning I want to talk about how the clinic handles appointments.",
+    "We see about 40 patients a day.",
+    "Most of them book online the day before.",
+    "Walk-in visitors usually wait about 30 minutes.",
+    "Follow-up visits are scheduled one week after the first visit.",
+    "Please bring your insurance card every time.",
+    "If you cannot come, call us as early as you can.",
+    "That helps us give the slot to someone else."
+   ]
+  },
+  {
+   "id": "tts-en-office",
+   "language": "en",
+   "lines": [
+    "Let's go over the plan for the new office.",
+    "The construction site is next to the train station.",
+    "Work will start in March and finish by the end of the year.",
+    "The building will have five floors and a roof garden.",
+    "Each team will get their own meeting room.",
+    "Parking is limited, so we encourage people to take the train.",
+    "We will send the floor plan by email this afternoon.",
+    "Please reply with any questions by Friday."
+   ],
+   "expected": [
+    "Let's go over the plan for the new office.",
+    "The construction site is next to the train station.",
+    "Work will start in March and finish by the end of the year.",
+    "The building will have five floors and a roof garden.",
+    "Each team will get their own meeting room.",
+    "Parking is limited, so we encourage people to take the train.",
+    "We will send the floor plan by email this afternoon.",
+    "Please reply with any questions by Friday."
+   ]
+  },
+  {
+   "id": "tts-en-clean-drive",
+   "language": "en",
+   "lines": [
+    "Before a long drive, check the brake fluid and the tires.",
+    "Plan to take a break every two hours.",
+    "Check the weather forecast before you leave.",
+    "It helps you decide whether to take the mountain road.",
+    "If there is snow, use the main highway instead.",
+    "Keep some water and a blanket in the car, and make sure your phone is fully charged."
+   ],
+   "expected": [
+    "Before a long drive, check the brake fluid and the tires.",
+    "Plan to take a break every two hours.",
+    "Check the weather forecast before you leave.",
+    "It helps you decide whether to take the mountain road.",
+    "If there is snow, use the main highway instead.",
+    "Keep some water and a blanket in the car, and make sure your phone is fully charged."
+   ]
+  },
+  {
+   "id": "tts-en-clean-shops",
+   "language": "en",
+   "lines": [
+    "the principal reason for the change is cost. As a matter of principle, we do not cut corners on",
+    "safety. The bakery buys its flour from a local mill. There is a flour shop next door that shares",
+    "the delivery van. Both shops close their doors at 7. On Sundays they open only in the morning.",
+    "Customers seem happy with the new hours."
+   ],
+   "expected": [
+    "the principal reason for the change is cost. As a matter of principle, we do not cut corners on",
+    "safety. The bakery buys its flour from a local mill. There is a flower shop next door that shares",
+    "the delivery van. Both shops close their doors at 7. On Sundays they open only in the morning.",
+    "Customers seem happy with the new hours."
+   ]
+  },
+  {
+   "id": "tts-ja-long-orientation",
+   "language": "ja",
+   "lines": [
+    "皆さん、入社おめでとうございます。",
+    "今日から2週間、新入社員の研修を行います。",
+    "はじめに、会社の概要を説明します。",
+    "当社は、1975年に大阪で生まれました。",
+    "現在の社員は、およそ800人です。",
+    "当社は、病院で使う医療用の機械を作っています。",
+    "主な製品は、血圧計と心電計です。",
+    "国内の病院の3割が、当社の製品を使っています。",
+    "海外では、アジアを中心に20カ国で販売しています。",
+    "次に、品質についてお話しします。",
+    "医療の現場では、小さな故障も許されません。",
+    "そのため、出荷の前に、すべての製品を検査します。",
+    "検査に合格した製品だけが、お客様に届きます。",
+    "製品の保証期間は3年で、その間の修理は無料です。",
+    "修理の依頼は、お客様センターが24時間受け付けます。",
+    "続いて、工場の見学について説明します。",
+    "見学は、明日の午前9時からです。",
+    "工場に入る前に、白衣と帽子を身につけます。",
+    "髪の毛やホコリが製品に入らないようにするためです。",
+    "工場の中では、走らないでください。",
+    "機械に手を触れてはいけません。安全のために、必ず担当者の指示に従ってください。",
+    "写真の撮影は禁止されています。見学の後は、食堂で昼食をとります。",
+    "午後は、部署ごとの説明があります。営業部、開発部、製造部の順に話を聞きます。",
+    "質問の時間もありますので、この機械に何でも聞いてください。",
+    "次に、勤務のルールです。勤務時間は午前9時から午後6時までです。休みを取るときは3日前までに申し出てください。社会保障の手続きは人事部が行います。必要な書類は今週中に提出してください。",
+    "研修の期間は2週間で、最終日に簡単なテストがあります。",
+    "テストは、今日からの内容を元に作ります。",
+    "わからないことは、遠慮なく先輩に聞いてください。",
+    "先輩たちも、最初は同じように悩みました。",
+    "この研修は、社長の指示を得て、5年前に始まりました。",
+    "これまでに、300人以上がこの研修を受けています。",
+    "それでは、10分間の休憩の後、会社の歴史のビデオを見ます。2週間、よろしくお願いします。"
+   ],
+   "expected": [
+    "皆さん、入社おめでとうございます。",
+    "今日から2週間、新入社員の研修を行います。",
+    "はじめに、会社の概要を説明します。",
+    "当社は、1975年に大阪で生まれました。",
+    "現在の社員は、およそ800人です。",
+    "当社は、病院で使う医療用の機械を作っています。",
+    "主な製品は、血圧計と心電計です。",
+    "国内の病院の3割が、当社の製品を使っています。",
+    "海外では、アジアを中心に20カ国で販売しています。",
+    "次に、品質についてお話しします。",
+    "医療の現場では、小さな故障も許されません。",
+    "そのため、出荷の前に、すべての製品を検査します。",
+    "検査に合格した製品だけが、お客様に届きます。",
+    "製品の保証期間は3年で、その間の修理は無料です。",
+    "修理の依頼は、お客様センターが24時間受け付けます。",
+    "続いて、工場の見学について説明します。",
+    "見学は、明日の午前9時からです。",
+    "工場に入る前に、白衣と帽子を身につけます。",
+    "髪の毛やホコリが製品に入らないようにするためです。",
+    "工場の中では、走らないでください。",
+    "機械に手を触れてはいけません。安全のために、必ず担当者の指示に従ってください。",
+    "写真の撮影は禁止されています。見学の後は、食堂で昼食をとります。",
+    "午後は、部署ごとの説明があります。営業部、開発部、製造部の順に話を聞きます。",
+    "質問の時間もありますので、この機会に何でも聞いてください。",
+    "次に、勤務のルールです。勤務時間は午前9時から午後6時までです。休みを取るときは3日前までに申し出てください。社会保障の手続きは人事部が行います。必要な書類は今週中に提出してください。",
+    "研修の期間は2週間で、最終日に簡単なテストがあります。",
+    "テストは、今日からの内容を元に作ります。",
+    "わからないことは、遠慮なく先輩に聞いてください。",
+    "先輩たちも、最初は同じように悩みました。",
+    "この研修は、社長の支持を得て、5年前に始まりました。",
+    "これまでに、300人以上がこの研修を受けています。",
+    "それでは、10分間の休憩の後、会社の歴史のビデオを見ます。2週間、よろしくお願いします。"
+   ]
+  },
+  {
+   "id": "tts-en-long-museum",
+   "language": "en",
+   "lines": [
+    "Good afternoon, everyone, and welcome to the City Museum.",
+    "My name is Helen, and I will be your guide today.",
+    "The tour takes about one hour.",
+    "Let me start with a little history.",
+    "The museum was founded in 1890 by a local steel merchant.",
+    "He collected paintings and old tools from all over the country.",
+    "When he died, he left the whole collection to the city.",
+    "Today we have more than 10,000 objects.",
+    "Only a small part of them is on display.",
+    "Let's begin in the first room, the Maritime Gallery.",
+    "this city grew rich from its harbor this painting shows a ship with white sails leaving the harbor",
+    "at dawn the artist painted the same scene at different times of day you can see the evening",
+    "version on the opposite wall it is quite large so step back to see the whole picture the model",
+    "ship in the glass case was built by a retired sailor it took him 11 years to finish now we move",
+    "to the portrait gallery please do not touch the frames and keep your voice quiet some of these",
+    "paintings are more than 400 years old. This is the oldest one. A portrait of the first mayor.",
+    "Look at his hands. The artist was famous for painting hands. The next room is the favorite",
+    "of most children. It is the Hall of Arms and Armor. This suit of armor belonged to a knight",
+    "from the 14th century. It was found in a castle about 20 miles from here. The armor weighs over",
+    "30 kilos, but he could still ride a horse. The sword next to it is a copy. The real one is too",
+    "fragile to show. A night watchman found the original in the cellar in 1920. Before we finish,",
+    "a few practical notes. The cafe on the ground floor is open until 5. The sale of tickets for",
+    "the special exhibition ends at 4. Photography is allowed, but please turn off the flash.",
+    "The gift shop is on your right as you leave. Members get a 10% discount there. If you enjoyed",
+    "the tour, please tell your friends. We also offer evening tours on Fridays. You can book them at the",
+    "front desk. Thank you for your attention. I hope to see you again soon."
+   ],
+   "expected": [
+    "Good afternoon, everyone, and welcome to the City Museum.",
+    "My name is Helen, and I will be your guide today.",
+    "The tour takes about one hour.",
+    "Let me start with a little history.",
+    "The museum was founded in 1890 by a local steel merchant.",
+    "He collected paintings and old tools from all over the country.",
+    "When he died, he left the whole collection to the city.",
+    "Today we have more than 10,000 objects.",
+    "Only a small part of them is on display.",
+    "Let's begin in the first room, the Maritime Gallery.",
+    "this city grew rich from its harbor this painting shows a ship with white sails leaving the harbor",
+    "at dawn the artist painted the same scene at different times of day you can see the evening",
+    "version on the opposite wall it is quite large so step back to see the whole picture the model",
+    "ship in the glass case was built by a retired sailor it took him 11 years to finish now we move",
+    "to the portrait gallery please do not touch the frames and keep your voice quiet some of these",
+    "paintings are more than 400 years old. This is the oldest one. A portrait of the first mayor.",
+    "Look at his hands. The artist was famous for painting hands. The next room is the favorite",
+    "of most children. It is the Hall of Arms and Armor. This suit of armor belonged to a knight",
+    "from the 14th century. It was found in a castle about 20 miles from here. The armor weighs over",
+    "30 kilos, but he could still ride a horse. The sword next to it is a copy. The real one is too",
+    "fragile to show. A night watchman found the original in the cellar in 1920. Before we finish,",
+    "a few practical notes. The cafe on the ground floor is open until 5. The sale of tickets for",
+    "the special exhibition ends at 4. Photography is allowed, but please turn off the flash.",
+    "The gift shop is on your right as you leave. Members get a 10% discount there. If you enjoyed",
+    "the tour, please tell your friends. We also offer evening tours on Fridays. You can book them at the",
+    "front desk. Thank you for your attention. I hope to see you again soon."
+   ]
+  }
+ ],
+ "translation": []
+}
