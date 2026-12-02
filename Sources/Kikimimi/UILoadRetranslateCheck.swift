@@ -31,6 +31,7 @@ extension LoadRun {
         var failing: Job?
         var lineJob: Job?
         var editedJob: Job?
+        var auditFirst: Job?
         let settingBefore = model.translationLanguage
         defer {
             // 変えた物を、始める前と同じに戻す (途中で失敗して戻った時も)
@@ -44,6 +45,7 @@ extension LoadRun {
             if let failing { model.delete(failing) }
             if let lineJob { model.delete(lineJob) }
             if let editedJob { model.delete(editedJob) }
+            if let auditFirst { model.delete(auditFirst) }
             model.flushLibrary()
         }
 
@@ -259,6 +261,44 @@ extension LoadRun {
              "finished \(finishedAgain), stand-in calls \(standIn.calls - callsBefore), "
                 + "translations \(translated == expectedAfter ? "as expected" : "\(translated)"), note \"\(noteAgain)\"")
 
+        // 6b. LLM の監査が無い結果で「翻訳」を押す: 先に監査し、その後に訳す (自動の流れと同じ順)。
+        // 監査を済ませた結果 (上の half) で「翻訳」を押した時は、訳すだけで、監査の問いは無い
+        let freshSources = ["Turn left at the second light.", "The gym opens at six on weekdays.", "Keep the receipt for returns."]
+        let freshAnswers = [
+            freshSources[0]: "Tournez a gauche au deuxieme feu.",
+            freshSources[1]: "La salle ouvre a six heures en semaine.",
+            freshSources[2]: "Gardez le ticket pour les retours.",
+        ]
+        let fresh = makeTranslatedJob("Audit before translate check (self-test)", sources: freshSources,
+                                      translations: [nil, nil, nil], language: "en", translationLanguage: "fr", audited: false)
+        auditFirst = fresh
+        standIn.configure(answers: freshAnswers)
+        let askedBefore = standIn.asked.count
+        model.translate(fresh)
+        let finishedFresh = await waitIdle(fresh)
+        let askedFresh = Array(standIn.asked.dropFirst(askedBefore))
+        let firstTranslate = askedFresh.firstIndex(of: "translate")
+        let lastAudit = askedFresh.lastIndex(of: "audit")
+        let freshTranslations = fresh.transcript?.segments.map(\.translation) ?? []
+        step("translating a result without an LLM audit audits it first",
+             finishedFresh && fresh.transcript?.audit?.model != nil && lastAudit != nil && firstTranslate != nil
+                && (lastAudit ?? 0) < (firstTranslate ?? 0) && freshTranslations == freshSources.map { freshAnswers[$0] },
+             "finished \(finishedFresh), audit model \(fresh.transcript?.audit?.model ?? "none"), asked \(askedFresh), "
+                + "translations \(freshTranslations == freshSources.map { freshAnswers[$0] } ? "as expected" : "\(freshTranslations)")")
+        let askedBeforeAudited = standIn.asked.count
+        standIn.configure(answers: failAnswers)
+        if var t = half.transcript {
+            // 2 つ目の行の訳を外して、もう一度「翻訳」する (訳す行が在るように)
+            if t.segments.count > 1 { t.segments[1].translation = nil }
+            half.transcript = t
+        }
+        model.translate(half)
+        let finishedAudited = await waitIdle(half)
+        let askedAudited = Array(standIn.asked.dropFirst(askedBeforeAudited))
+        step("translating a result with an LLM audit only translates",
+             finishedAudited && !askedAudited.isEmpty && askedAudited.allSatisfy { $0 == "translate" },
+             "finished \(finishedAudited), asked \(askedAudited)")
+
         // 7. 訳の無い結果で行の「訳」を押し、訳し始める前に設定の言語を変える: 待っている文は、押した時の言語で訳す。
         // 設定の言語は確認の間だけ変える (確認用の起動では、SettingsWriter が本物の設定に書かない。終わりに元に戻す)
         let lineSources = ["The library opens at nine.", "Bring your own cup, please."]
@@ -399,8 +439,10 @@ extension LoadRun {
     }
 
     /// 確認用の、訳の付いた終わった結果を作って、モデルに入れる (確認用のライブラリに保存される)
+    /// audited: LLM の監査を済ませた事にする (監査の記録を置く)。手で「翻訳」「訳し直す」を押した時、LLM の監査が無い結果は
+    /// 先に監査する (`AppModel.manualTranslationTasks`) ので、翻訳だけを見る段は、監査を済ませた結果で行う
     private func makeTranslatedJob(_ name: String, sources: [String], translations: [String?], language: String,
-                                   translationLanguage: String?) -> Job {
+                                   translationLanguage: String?, audited: Bool = true) -> Job {
         let job = Job(name: name, url: nil)
         let segments = sources.enumerated().map {
             TranscriptSegment(start: Double($0.offset) * 3, end: Double($0.offset) * 3 + 3, text: $0.element,
@@ -409,6 +451,9 @@ extension LoadRun {
         job.transcript = Transcript(sourceName: name, segments: segments, language: language,
                                     duration: Double(sources.count) * 3, elapsed: 1,
                                     translationModel: "self-test", translationLanguage: translationLanguage)
+        if audited {
+            job.transcript?.audit = AuditReport(changes: [], model: "self-test", reviewedCount: segments.count)
+        }
         job.status = .done
         job.progress = 1
         job.message = L("Done")
@@ -428,6 +473,7 @@ final class RetranslateStandIn: TextGenerating, @unchecked Sendable {
     private var failAfter: Int?
     private var sinceConfigure = 0
     private var failedCount = 0
+    private var askedKinds: [String] = []
 
     /// これまでに答えた回数 (失敗を投げた回は数えない)
     var calls: Int {
@@ -441,6 +487,13 @@ final class RetranslateStandIn: TextGenerating, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return failedCount
+    }
+
+    /// これまでに答えた問いの種類の並び (translate・audit・topic・judge・other)
+    var asked: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return askedKinds
     }
 
     func configure(answers: [String: String], failAfter: Int? = nil) {
@@ -465,7 +518,20 @@ final class RetranslateStandIn: TextGenerating, @unchecked Sendable {
         sinceConfigure += 1
         count += 1
         let answers = self.answers
+        let kind = prompt.user.contains("Lines to translate:\n") ? "translate"
+            : prompt.user.contains("Lines to check:\n") ? "audit"
+            : prompt.user.hasPrefix("Transcript:\n") ? "topic"
+            : prompt.grammar == GBNF.choice ? "judge" : "other"
+        askedKinds.append(kind)
         lock.unlock()
+        // 監査の問い (先に監査する時): 見直しは「指摘なし」、評価役は直す前、話題は 1 文、穴埋めは答えない (候補なし)
+        switch kind {
+        case "audit": return "END\n"
+        case "judge": return "1"
+        case "topic": return "A short self-test recording."
+        case "other": return ""
+        default: break
+        }
         guard let range = prompt.user.range(of: "Lines to translate:\n") else { return "" }
         var out: [String] = []
         for line in prompt.user[range.upperBound...].split(separator: "\n") {

@@ -138,7 +138,8 @@ enum ChatCheck {
                 if !ok || !back { toggleFailures.append(item.key) }
             }
         }
-        step("catalog has 20 items", catalog.count == 20, "\(catalog.count)")
+        // 設定「同じ音の語を、話の流れで見直す」(auditContextCheck) を足して 21
+        step("catalog has 21 items", catalog.count == 21, "\(catalog.count)")
         step("every item has a current value", missing.isEmpty, missing.joined(separator: ","))
         step("every item accepts its current value", refused.isEmpty && changed.isEmpty,
              "refused [\(refused.joined(separator: ","))], changed [\(changed.joined(separator: ","))]")

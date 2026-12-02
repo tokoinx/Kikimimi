@@ -196,6 +196,10 @@ extension SettingKey {
             return ChatSettingPresentation(labelKey: LKey("Audit after transcription (check for repetitions and mishearings)"),
                                            summary: "After transcription, the LLM checks for repetitions and mishearings.",
                                            page: .llm)
+        case .auditContextCheck:
+            return ChatSettingPresentation(labelKey: LKey("Check same-sounding words against the flow of the talk"),
+                                           summary: "In the audit, ask what the recording is about and re-check words that sound the same (homophones) against the flow of the talk. The audit takes about three times as long.",
+                                           page: .llm)
         case .translationLanguage:
             return ChatSettingPresentation(labelKey: LKey("Translate into"),
                                            summary: "Language that translations are made into.",

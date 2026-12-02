@@ -92,6 +92,7 @@ extension AppModel {
         // 設定の画面と同じ: didSet が差分の有無を読み直す。入っていないモデルも選べる
         case .llmModelID: return text(\.llmModelID, accepts: { LLMCatalog.spec(id: $0) != nil })
         case .autoAudit: return toggle(\.autoAudit)
+        case .auditContextCheck: return toggle(\.auditContextCheck)
         case .translationLanguage: return text(\.translationLanguage, accepts: { TranslationTarget.all.contains($0) })
         case .autoTranslate: return toggle(\.autoTranslate)
         case .useLedger: return toggle(\.useLedger)
@@ -129,7 +130,7 @@ extension AppModel {
         // 差分が 1 つも入っていない時は、「差分を使う」は働かない
         case .useAdapter: return hasAdapter || hasTranslationAdapter ? nil : .noAdapter
         case .uiLanguage, .languageCode, .modelID, .preferAccuracy, .useVAD, .filterHallucinations,
-             .autoMixedLanguage, .livePreview, .initialPrompt, .llmModelID, .autoAudit, .translationLanguage,
+             .autoMixedLanguage, .livePreview, .initialPrompt, .llmModelID, .autoAudit, .auditContextCheck, .translationLanguage,
              .autoTranslate, .useLedger, .reuseTranslationMemory, .showBilingual, .showNotes, .notesWidth,
              .practice, .practiceDictation:
             return nil

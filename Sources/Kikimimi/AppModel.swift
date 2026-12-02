@@ -97,6 +97,8 @@ final class AppModel {
         }
     }
     var autoAudit: Bool { didSet { save(autoAudit, .autoAudit) } }
+    /// 監査で、録音の話題を聞き、同じ音の語を話の流れで見直す (`AuditOptions.contextCheck`。切なら前の作りの監査)
+    var auditContextCheck: Bool { didSet { save(auditContextCheck, .auditContextCheck) } }
     var autoTranslate: Bool { didSet { save(autoTranslate, .autoTranslate) } }
     /// 利用者が選んだ訳す先の言語 (nil なら、まだ選んでいない)。確認用の起動 (--selftest-…) では、いつも "ja" で始め、保存しない
     private var chosenTranslationLanguage: String?
@@ -224,6 +226,7 @@ final class AppModel {
         // LLM は、ここでは直さない (手元の GGUF が在るので、refreshLLMInstalled() が受け持つ)
         llmModelID = settings.string(.llmModelID) ?? LLMCatalog.defaultModelID
         autoAudit = settings.bool(.autoAudit)
+        auditContextCheck = settings.bool(.auditContextCheck)
         autoTranslate = settings.bool(.autoTranslate)
         // 保存が無い間は nil (画面の言語と同じ)。確認用の起動では、設定を読まず、日本語に決める
         chosenTranslationLanguage = settings.string(.translationLanguage)

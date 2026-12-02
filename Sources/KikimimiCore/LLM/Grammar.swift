@@ -51,6 +51,12 @@ public enum GBNF {
         return rules.joined(separator: "\n")
     }
 
+    /// 改行の無い 1 行 (1 字から maxCharacters 字まで。nil なら長さは縛らない)
+    public static func oneLine(maxCharacters: Int? = nil) -> String {
+        if let maxCharacters { return "root ::= [^\\r\\n]{1,\(max(1, maxCharacters))}" }
+        return "root ::= [^\\r\\n]+"
+    }
+
     /// 2 つのうちどちらかを選ばせる (`1` か `2`)
     public static let choice = "root ::= \"1\" | \"2\""
 }

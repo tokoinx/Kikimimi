@@ -185,6 +185,11 @@ struct LLMSettingsForm: View {
         Form {
             Section(L("Audit & translation (local LLM)")) {
                 Toggle(L("Audit after transcription (check for repetitions and mishearings)"), isOn: $model.autoAudit)
+                Toggle(L("Check same-sounding words against the flow of the talk"), isOn: $model.auditContextCheck)
+                Text(L("The audit asks the LLM what the recording is about and re-checks words that sound the same (for example 機会 and 機械, or break and brake). The audit takes about three times as long."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 // 訳す先の言語 (13 言語)。もう訳してある結果は、その結果の言語のまま (結果の画面で訳し直せる)
                 Picker(L("Translate into"), selection: $model.translationLanguage) {
                     ForEach(TranslationTarget.all, id: \.self) { code in

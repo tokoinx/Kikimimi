@@ -58,13 +58,20 @@ extension AppModel {
           TranslationTarget.displayName(for: target), currentLLM.name)
     }
 
+    /// 手で翻訳を頼んだ時 (「翻訳」「残りを翻訳」・訳し直し) の仕事の並び。
+    /// LLM の監査がまだの結果 (監査の記録が無い・規則だけの監査) は、先に監査する (自動の流れ `schedulePostTasks` と同じ順)。
+    /// 聞き取りミスを直してから訳すため。設定の「同じ音の語を、話の流れで見直す」が切でも同じ (監査は前の作りで走る)
+    static func manualTranslationTasks(for transcript: Transcript?) -> [PostTask] {
+        transcript?.audit?.model == nil ? [.audit, .translate] : [.translate]
+    }
+
     /// まだ訳していない区間を、その結果の訳す先の言語に訳す
     func translate(_ job: Job) {
         guard isLLMInstalled else {
             errorMessage = llmNeededForTranslation(job.transcript.map { translationTarget(for: $0) } ?? translationLanguage)
             return
         }
-        schedulePostTasks(for: job, automatic: false, tasks: [.translate])
+        schedulePostTasks(for: job, automatic: false, tasks: Self.manualTranslationTasks(for: job.transcript))
     }
 
     /// 訳す先を変えて訳し直す (結果の画面の「〇〇語で訳し直す…」。確かめてから呼ぶ)。
@@ -86,7 +93,7 @@ extension AppModel {
             // 訳が 1 つも無い間も、この結果は target で訳す (translationTarget(for:) が見る)
             transcript.translationLanguage = target
             job.transcript = transcript
-            schedulePostTasks(for: job, automatic: false, tasks: [.translate])
+            schedulePostTasks(for: job, automatic: false, tasks: Self.manualTranslationTasks(for: transcript))
         }
     }
 
@@ -166,6 +173,8 @@ extension AppModel {
         let useLLM = isLLMInstalled || llm.selfTestGenerator != nil
         let glossary = effectiveHint
         let learned = useLedger ? ledger : nil
+        // 監査で、同じ音の語を話の流れで見直すか (設定。仕事を始めた時に決める)
+        let contextCheck = auditContextCheck
         // 監査には監査用の差分、翻訳 (全体・行・訳し直し) には翻訳用の差分だけ (`activeAdapterPath(for:)`)
         let adapter = activeAdapterPath(for: task.adapterKind)
         let language = transcript.language
@@ -198,7 +207,8 @@ extension AppModel {
                 job.postState = .running(.audit, message: L("Auditing…"), progress: nil)
                 let segments = transcript.segmentsBeforeAudit
                 let options = AuditOptions(glossary: glossary, ledger: learned,
-                                           decisions: transcript.audit?.userDecisions ?? [:])
+                                           decisions: transcript.audit?.userDecisions ?? [:],
+                                           contextCheck: contextCheck)
                 // 前に LLM で監査してあれば、やり直しの結果は最後にまとめて反映する
                 // (途中で規則だけの結果を反映すると、前の LLM の直しといっしょに訳まで外れてしまう。中止したら前の結果のまま)
                 let hadLLMAudit = transcript.audit?.model != nil

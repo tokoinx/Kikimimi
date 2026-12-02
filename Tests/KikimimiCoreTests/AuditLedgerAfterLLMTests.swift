@@ -237,7 +237,9 @@ final class AuditLedgerAfterLLMTests: XCTestCase {
 
     /// 学習した直しが無い時に、LLM の直しが自信ありか (重なりのせいで捨てた事を確かめるため)
     private func confidenceAlone(_ text: String, _ fixes: [LLMFix]) throws -> [Bool] {
-        try Auditor.audit([TranscriptSegment(start: 0, end: 3, text: text)], language: "en", generator: fakeLLM(fixes),
+        // 前の作り (話の流れの見直し・音の関門なし) で見る: Tyce → Tyson は音が違うので、関門があると提案どまりになる
+        try Auditor.audit([TranscriptSegment(start: 0, end: 3, text: text)], language: "en",
+                          options: AuditOptions(contextCheck: false), generator: fakeLLM(fixes),
                           modelName: "fake", shouldCancel: { false }).changes.map(\.isConfident)
     }
 
@@ -270,7 +272,9 @@ final class AuditLedgerAfterLLMTests: XCTestCase {
         XCTAssertEqual(over.segments.map(\.text), ["毎朝、公演を走っています。"])
         XCTAssertEqual(over.audit?.changes.map(\.origin), [.ledger])
         // 学習した直しが無ければ、この LLM の直しは自信ありで当たる (捨てたのは、重なりのため)
+        // (前の作りで見る。走って → 歩いて は音が違うので、音の関門があると提案どまりになる)
         let alone = try Auditor.audit([TranscriptSegment(start: 0, end: 3, text: "毎朝、公演を走っています。")], language: "ja",
+                                      options: AuditOptions(contextCheck: false),
                                       generator: fakeLLM([(line: "毎朝", wrong: "走って", right: "歩いて")]),
                                       modelName: "fake", shouldCancel: { false })
         XCTAssertEqual(alone.changes.map(\.isConfident), [true])

@@ -179,7 +179,8 @@ final class LLMFailureTests: XCTestCase {
     func testAuditFailingOnSecondChunkKeepsFinishedChunks() {
         var segments = distinctSegments(6)
         segments[1].text = "We will bild a small game today."
-        let options = AuditOptions(maxLinesPerChunk: 3)
+        // 前の作り (話題・穴埋めの問いなし) で、何回目の問いで失敗するかを数える
+        let options = AuditOptions(maxLinesPerChunk: 3, contextCheck: false)
         for code in failureCodes {
             // 1 つ目のまとまり (1 回) と、その直しの評価役 (2 回) には答え、2 つ目のまとまりで失敗する
             let fake = FailingGenerator(answers: 3, error: .decodeFailed(code)) { prompt in
