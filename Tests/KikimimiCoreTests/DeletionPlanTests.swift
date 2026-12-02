@@ -115,4 +115,44 @@ final class DeletionPlanTests: XCTestCase {
         XCTAssertTrue(unsaved.isEmpty)
         XCTAssertNil(unsaved.keptAudio)
     }
+
+    private struct TrashFailed: Error {}
+
+    /// ゴミ箱に入れられた時: フォルダ、その次に録音の順に入れる
+    func testCarryOutTrashesTheFolderThenTheRecording() {
+        let p = plan(recording: true, path: recordingPath)
+        var trashed: [URL] = []
+        let outcome = p.carryOut { trashed.append($0) }
+        XCTAssertEqual(outcome, .trashed(recordingLeft: nil))
+        XCTAssertEqual(trashed.map { $0.path }, [folder.path, recordingPath])
+    }
+
+    /// フォルダをゴミ箱に入れられない時: 消さずに残し (結果は一覧に戻す)、録音にも触れない
+    func testCarryOutKeepsEverythingWhenTheFolderCannotBeTrashed() {
+        let p = plan(recording: true, path: recordingPath)
+        var tried: [URL] = []
+        let outcome = p.carryOut { url in
+            tried.append(url)
+            throw TrashFailed()
+        }
+        XCTAssertEqual(outcome, .keptBecauseTrashFailed(folder: folder))
+        XCTAssertEqual(tried.map { $0.path }, [folder.path])
+    }
+
+    /// フォルダは入れられたが、録音を入れられない時: 録音は消さずに残す (その場所を返す)
+    func testCarryOutLeavesTheRecordingWhenOnlyItCannotBeTrashed() {
+        let p = plan(recording: true, path: recordingPath)
+        let outcome = p.carryOut { url in
+            if url.path == recordingPath { throw TrashFailed() }
+        }
+        XCTAssertEqual(outcome, .trashed(recordingLeft: URL(fileURLWithPath: recordingPath)))
+    }
+
+    /// 開いたファイルの結果: 元のファイルには触れず、フォルダだけを入れる
+    func testCarryOutNeverTouchesTheOriginalFile() {
+        let p = plan(path: importedPath)
+        var trashed: [URL] = []
+        XCTAssertEqual(p.carryOut { trashed.append($0) }, .trashed(recordingLeft: nil))
+        XCTAssertEqual(trashed, [folder])
+    }
 }

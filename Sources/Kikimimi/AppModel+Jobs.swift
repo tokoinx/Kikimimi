@@ -403,32 +403,34 @@ extension AppModel {
     /// 結果を消す: 作業を止めて一覧から外し、保存したフォルダをゴミ箱に入れる
     /// (マイクの録音で、録音がアプリの録音フォルダにあれば、録音もゴミ箱へ)。
     /// ゴミ箱に入れるのも保存と同じ列で行うので、待っていた保存が、あとからフォルダを作り直すことはない
-    /// ゴミ箱に入れる計画を消す前に取り、その計画のとおりに消す (確認の画面に出した物と、消す物を同じにする)
+    /// ゴミ箱に入れる計画を消す前に取り、その計画のとおりに消す (確認の画面に出した物と、消す物を同じにする)。
+    /// ゴミ箱に入れられない時 (ゴミ箱の無い場所など) は、消さない: 結果を一覧の元の所へ戻し、
+    /// 保存のフォルダは元のまま残して、そのフォルダを「Finder で表示」で開ける知らせを出す (`putBackAfterFailedTrash`)
     func delete(_ job: Job) {
         let plan = deletionPlan(for: job)
         let id = job.id
+        let index = jobs.firstIndex { $0.id == id } ?? jobs.count
+        let wasSelected = selectedJobID == id
+        let savePending = documentSaveTimers[id] != nil || notesSaveTimers[id] != nil
         documentSaveTimers.removeValue(forKey: id)?.cancel()
         notesSaveTimers.removeValue(forKey: id)?.cancel()
         job.onChange = nil
         job.inLibrary = false
         remove(job)
         guard !plan.isEmpty, let writer = library else { return }
-        let folder = plan.libraryFolder
-        let recording = plan.recording
-        let name = job.name
-        let report: @MainActor @Sendable (String) -> Void = { [weak self] message in
-            self?.errorMessage = message
+        // 一覧から外した後に選ばれた結果 (戻す時に、利用者がまだ選び直していなければ、消そうとした結果を選び直す)
+        let selectionAfterRemove = selectedJobID
+        // 作業を止めた (または保存を待っていた) 結果は、戻した後で保存し直す (止めた間の変化を、ディスクに書く)
+        let resave = savePending || plan.stopsWork
+        let putBack: @MainActor @Sendable (URL) -> Void = { [weak self] folder in
+            guard let self else { return }
+            let reselect = wasSelected && self.selectedJobID == selectionAfterRemove
+            self.putBackAfterFailedTrash(job, at: index, folder: folder, reselect: reselect, resave: resave)
         }
         writer.async { _ in
-            if let folder {
-                do {
-                    try LibraryWriter.trash(folder)
-                } catch {
-                    let message = L("Could not delete “%1$@”: %2$@", name, error.localizedDescription)
-                    Task { @MainActor in report(message) }
-                }
+            if case .keptBecauseTrashFailed(let folder) = plan.carryOut(trash: LibraryWriter.trash) {
+                Task { @MainActor in putBack(folder) }
             }
-            if let recording { try? LibraryWriter.trash(recording) }
         }
     }
 

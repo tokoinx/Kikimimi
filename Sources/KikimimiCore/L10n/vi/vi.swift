@@ -107,7 +107,7 @@ extension L10nTables {
         "%d saved result was made by a newer version of Kikimimi, so it is not in the list. The file is left as it is.": "%d kết quả đã lưu được tạo bởi phiên bản Kikimimi mới hơn nên không có trong danh sách. Tệp được giữ nguyên.",
         "%d saved results were made by a newer version of Kikimimi, so they are not in the list. The files are left as they are.": "%d kết quả đã lưu được tạo bởi phiên bản Kikimimi mới hơn nên không có trong danh sách. Các tệp được giữ nguyên.",
         "Could not save “%1$@” (it stays in the list): %2$@": "Không lưu được “%1$@” (vẫn còn trong danh sách): %2$@",
-        "Could not delete “%1$@”: %2$@": "Không xóa được “%1$@”: %2$@",
+        "“%@” could not be moved to the Trash, so it was not deleted.": "Không chuyển được “%@” vào thùng rác nên chưa xóa.",
         "Could not save the version: %@": "Không lưu được phiên bản: %@",
         "Could not restore the version: %@": "Không khôi phục được phiên bản: %@",
         "Could not delete the version: %@": "Không xóa được phiên bản: %@",

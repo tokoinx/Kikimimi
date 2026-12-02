@@ -135,6 +135,20 @@ extension AppModel {
         startSavingIfFinished(job)
     }
 
+    /// ゴミ箱に入れられなかった結果を、一覧の元の所へ戻す (`delete` から。保存のフォルダは元のまま在る)。
+    /// 保存の受け口を付け直し、そのフォルダを「Finder で表示」で開ける知らせを出す。
+    /// - reselect: 消す前に選んでいて、その後に利用者が選び直していなければ、もう一度選ぶ
+    /// - resave: 消す時に取りやめた保存の待ちが在った、または作業を止めた。戻した後で、今の中身を書き直す
+    func putBackAfterFailedTrash(_ job: Job, at index: Int, folder: URL, reselect: Bool, resave: Bool) {
+        if !jobs.contains(where: { $0.id == job.id }) {
+            job.inLibrary = true
+            adopt(job, at: index)
+            if reselect { select(job) }
+            if resave { scheduleDocumentSave(job) }
+        }
+        appendNotice(L("“%@” could not be moved to the Trash, so it was not deleted.", job.name), files: [folder])
+    }
+
     /// ジョブの中身が変わった (Job.onChange から)。少し待ってから保存する
     private func jobChanged(_ job: Job, _ change: Job.Change) {
         guard library != nil, jobs.contains(where: { $0 === job }) else { return }

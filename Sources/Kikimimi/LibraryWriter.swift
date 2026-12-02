@@ -1,5 +1,6 @@
 import Foundation
 import KikimimiCore
+import os
 
 /// ライブラリ (保存した結果) の読み書きを、裏の 1 本の列 (シリアルキュー) で、頼まれた順に行う。
 /// メインスレッドは、結果の写し (SavedDocument は値) を作って渡すだけにする
@@ -33,12 +34,23 @@ final class LibraryWriter: Sendable {
         queue.sync {}
     }
 
-    /// ゴミ箱に入れる。入れられなければ消す
+    /// ゴミ箱に入れる。入れられなければ投げる (その場では消さない。ゴミ箱の無い場所などで、取り戻せない消し方をしない)。
+    /// もう無い物は、何もしない
     static func trash(_ url: URL) throws {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
-        #if os(macOS)
-        if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil { return }
-        #endif
-        try FileManager.default.removeItem(at: url)
+        if trashFailsForSelfTest.withLock({ $0 }) {
+            throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: url.path])
+        }
+        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    }
+
+    /// 確認用の起動の時だけ効く口: true の間、ゴミ箱に入れられなかった事にする
+    /// (ゴミ箱の無い場所を、確認の中で作れないため)。裏の列から読むので、鍵で守る
+    private static let trashFailsForSelfTest = OSAllocatedUnfairLock(initialState: false)
+
+    /// 確認用の起動 (--selftest-…) の時だけ、ゴミ箱に入れられなかった事にするかを変える。ふだんの起動では何もしない
+    static func setTrashFailsForSelfTest(_ fails: Bool) {
+        guard LaunchMode.current.isSelfTest else { return }
+        trashFailsForSelfTest.withLock { $0 = fails }
     }
 }

@@ -38,6 +38,38 @@ public struct DeletionPlan: Equatable, Sendable {
     /// ディスクから何も消えない (一覧から外すだけ)
     public var isEmpty: Bool { libraryFolder == nil && recording == nil }
 
+    /// 計画のとおりにゴミ箱へ入れた結果
+    public enum Outcome: Equatable, Sendable {
+        /// 保存のフォルダ (在れば) をゴミ箱に入れた。
+        /// 録音をゴミ箱に入れられなかった時は、その場所 (消さずに、元の所に残っている)
+        case trashed(recordingLeft: URL?)
+        /// 保存のフォルダをゴミ箱に入れられなかった。何も消していない (録音にも触れていない)。
+        /// 結果は一覧に戻し、このフォルダを知らせに付ける
+        case keptBecauseTrashFailed(folder: URL)
+    }
+
+    /// 計画のとおりにゴミ箱へ入れる。ゴミ箱に入れられない物は、その場で消さずに残す
+    /// (ゴミ箱の無い場所などで、取り戻せない消し方をしない。確認の画面は「ゴミ箱に入ります」と言っているので)。
+    /// 保存のフォルダを入れられなければ、録音にも触れない (結果を一覧に戻すので、音声も元のままにする)。
+    /// - trash: 1 つの物をゴミ箱に入れる。入れられなければ投げる (アプリは `LibraryWriter.trash`、試験は差し替える)
+    public func carryOut(trash: (URL) throws -> Void) -> Outcome {
+        if let folder = libraryFolder {
+            do {
+                try trash(folder)
+            } catch {
+                return .keptBecauseTrashFailed(folder: folder)
+            }
+        }
+        if let recording {
+            do {
+                try trash(recording)
+            } catch {
+                return .trashed(recordingLeft: recording)
+            }
+        }
+        return .trashed(recordingLeft: nil)
+    }
+
     /// 計画を作る。
     /// - isSaved: 保存した結果か (保存していなければ、フォルダも録音もゴミ箱に入れない)
     /// - libraryFolder: この結果の保存のフォルダ (`<ライブラリ>/<UUID>`。ライブラリが無ければ nil)

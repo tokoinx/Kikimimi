@@ -237,6 +237,9 @@ extension LoadRun {
         let listed = model.jobs.contains { $0 === small }
         step("delete a small job through the model", existed && !remains && !listed,
              "folder before \(existed), after \(remains), still listed \(listed)")
+        // 5b. ゴミ箱に入れられない時は、消さない: 結果は一覧に戻り、保存ファイルは残り、知らせが出て、
+        // 「Finder で表示」の並びに、その結果のフォルダが入る
+        await trashFailureSteps(store: store, step: step)
 
         // 6. 読めないファイルと、新しい版のアプリが書いたファイルを置いた一時のライブラリを、ふだんの読み込みの道で読み、
         // 知らせの「Finder で見せる」の並びと、ファイルに触れない事を見る
@@ -251,6 +254,53 @@ extension LoadRun {
              "ledger file \(model.ledgerFileURL?.path ?? "none") (expected none), real file \(realLedgerBefore) → \(realLedgerAfter)")
         lines.append(failure.map { "LIBRARY CHECK FAILED: \($0)" } ?? "LIBRARY CHECK OK")
         return (lines, failure != nil)
+    }
+
+    /// 保存の確認の段 5b: ゴミ箱に入れられなかった事にして (`LibraryWriter.setTrashFailsForSelfTest`)、
+    /// 小さなジョブをふだんの道 (`delete`) で消す。結果が一覧の元の所に戻り、document.json が残り、知らせが出て、
+    /// 「Finder で表示」の並びに、その結果のフォルダが入る事を見る。終わりに、口を戻し、知らせを閉じ、
+    /// そのジョブを、ふだんどおりゴミ箱に入れる (一時の保存先の物だけ)
+    private func trashFailureSteps(store: LibraryStore, step: (String, Bool, String) -> Void) async {
+        let fm = FileManager.default
+        let kept = Job(name: "ゴミ箱に入れられない確認 (確認用)", url: nil)
+        kept.transcript = Transcript(sourceName: kept.name, segments: UILoadSelfTest.makeSegments(0..<10),
+                                     language: "en", duration: 10 * UILoadSelfTest.rowSpacing, elapsed: 1)
+        kept.status = .done
+        kept.progress = 1
+        kept.message = "完了"
+        model.adopt(kept, at: model.jobs.count)
+        model.flushLibrary()
+        let folder = store.folder(for: kept.id)
+        let documentFile = folder.appendingPathComponent("document.json")
+        let indexBefore = model.jobs.firstIndex { $0 === kept }
+        let noticeBefore = model.errorMessage
+        model.errorMessage = nil
+        LibraryWriter.setTrashFailsForSelfTest(true)
+        model.delete(kept)
+        let removedAtOnce = !model.jobs.contains { $0 === kept }
+        model.flushLibrary()
+        let end = Date().addingTimeInterval(5)
+        while !model.jobs.contains(where: { $0 === kept }), Date() < end {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        LibraryWriter.setTrashFailsForSelfTest(false)
+        let indexAfter = model.jobs.firstIndex { $0 === kept }
+        let fileKept = fm.fileExists(atPath: documentFile.path)
+        let expected = L("“%@” could not be moved to the Trash, so it was not deleted.", kept.name)
+        let noticeShown = model.errorMessage?.contains(expected) ?? false
+        let revealFolder = model.noticeFiles.map { $0.standardizedFileURL } == [folder.standardizedFileURL]
+        step("a result that cannot go to the Trash is not deleted",
+             indexAfter != nil && indexAfter == indexBefore && kept.inLibrary && fileKept && noticeShown && revealFolder,
+             "taken off the list at once \(removedAtOnce), back in the list at \(indexAfter.map(String.init) ?? "none")"
+                + " (was \(indexBefore.map(String.init) ?? "none")), saved \(kept.inLibrary), document.json kept \(fileKept),"
+                + " notice shown \(noticeShown), Show in Finder files \(model.noticeFiles.map { $0.lastPathComponent })"
+                + " (expected [\(folder.lastPathComponent)])")
+        // 後片付け: 知らせを前の値に戻し、ジョブをふだんどおり消す (フォルダはゴミ箱へ)
+        model.errorMessage = noticeBefore
+        if model.jobs.contains(where: { $0 === kept }) {
+            model.delete(kept)
+            model.flushLibrary()
+        }
     }
 
     /// 保存の確認の段 4b: 結果に知らせ (postNote) を付けると、ふだんの「少し待って保存する」の道で document.json に書かれ、
