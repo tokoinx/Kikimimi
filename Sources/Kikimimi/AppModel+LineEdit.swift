@@ -38,32 +38,33 @@ extension AppModel {
     func applyLineTexts(_ texts: [UUID: String], learning: [UUID: AuditChange.Pair] = [:], keepLearned: Bool = false,
                         in job: Job) -> [LedgerChange]? {
         guard job.status == .done, var transcript = job.transcript else { return nil }
-        let date = Date()
-        var changed = false
-        var ledgerChanges: [LedgerChange] = []
+        // 何行もまとめて直す (1 行ずつ直すと、行ごとに全部の区間をなめるので、5 万行の置き換えで数十秒固まった)。
+        // 行の順と結果は、1 行ずつ直していた時と同じ (Transcript.setLineTexts の決まり)
+        var items: [Transcript.LineTextItem] = []
+        items.reserveCapacity(texts.count)
         for (id, text) in texts {
-            guard useLedger else {
-                if transcript.setLineText(text, forSegment: id, date: date) { changed = true }
-                continue
-            }
-            let old = transcript.lineEdit(forSegment: id)?.learned
-            let done: Bool
-            if keepLearned, learning[id] == nil {
+            if !useLedger || (keepLearned && learning[id] == nil) {
                 // 前に覚えさせた組を、そのまま残す (直しを聞き取った文に戻した時だけ、下で取り消す)
-                done = transcript.setLineText(text, forSegment: id, date: date)
+                items.append(Transcript.LineTextItem(id: id, text: text))
             } else {
-                let wanted = learning[id]
-                done = transcript.setLineText(text, forSegment: id, learned: wanted, date: date)
-                    || transcript.setLineLearned(wanted, forSegment: id)
+                items.append(Transcript.LineTextItem(id: id, text: text, learned: .set(learning[id]), relearnWhenTextIsSame: true))
             }
-            guard done else { continue }
-            changed = true
-            // 直しを聞き取った文に戻した時は、記録が無くなるので、覚えた組も無い (取り消す)
-            let edit = transcript.lineEdit(forSegment: id)
-            let update = LineEdit.ledgerUpdate(old: old, new: edit?.learned)
-            if let change = apply(update, segment: id, heard: edit?.heard, in: transcript) { ledgerChanges.append(change) }
         }
-        guard changed else { return nil }
+        let outcomes = transcript.setLineTexts(items, date: Date())
+        guard !outcomes.isEmpty else { return nil }
+        var ledgerChanges: [LedgerChange] = []
+        if useLedger {
+            // 区間の言語を引く表 (台帳に当てる時に、行ごとに区間をなめないように)
+            let segmentByID = Dictionary(transcript.segments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for outcome in outcomes {
+                // 直しを聞き取った文に戻した時は、記録が無くなるので、覚えた組も無い (取り消す)
+                let update = LineEdit.ledgerUpdate(old: outcome.oldLearned, new: outcome.edit?.learned)
+                if let change = apply(update, segment: outcome.id, heard: outcome.edit?.heard, in: transcript,
+                                      segmentByID: segmentByID) {
+                    ledgerChanges.append(change)
+                }
+            }
+        }
         job.transcript = transcript
         if !ledgerChanges.isEmpty { saveLedger() }
         return ledgerChanges
@@ -105,9 +106,10 @@ extension AppModel {
     /// 台帳に、取り消す組と覚える組を当てる (監査の一覧で決めた時と同じ形: 言語はその行の言語、例は聞き取った文)。
     /// 台帳を変えたら、その変更を返す (保存は呼ぶ側)
     private func apply(_ update: LineEdit.LedgerUpdate, segment id: UUID, heard: String?,
-                       in transcript: Transcript) -> LedgerChange? {
+                       in transcript: Transcript, segmentByID: [UUID: TranscriptSegment]? = nil) -> LedgerChange? {
         guard !update.isEmpty else { return nil }
-        let language = transcript.segments.first { $0.id == id }.flatMap { transcript.language(of: $0) }
+        let segment = segmentByID.map { $0[id] } ?? transcript.segments.first { $0.id == id }
+        let language = segment.flatMap { transcript.language(of: $0) }
         if let old = update.retract {
             ledger.retract(wrong: old.wrong, right: old.right)
         }

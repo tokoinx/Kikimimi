@@ -100,6 +100,29 @@ extension Transcript {
         return segment.text
     }
 
+    /// 何区間分もの「聞き取った文」(`heardText(forSegment:)` と同じ答え。区間が無い id は入らない)。
+    /// 表を 1 回だけ作るので、区間の数と ids の数に比例する時間で済む (すべて置き換えるが、行ごとに使う)
+    public func heardTexts<S: Sequence>(forSegments ids: S) -> [UUID: String] where S.Element == UUID {
+        var segmentText: [UUID: String] = [:]
+        for segment in segments where segmentText[segment.id] == nil { segmentText[segment.id] = segment.text }
+        var latest: [UUID: LineEdit] = [:]
+        for edit in lineEdits ?? [] { latest[edit.segmentID] = edit }
+        var auditFix: [UUID: String] = [:]
+        for change in audit?.changes ?? [] where change.kind == .fix && change.isApplied && auditFix[change.original.id] == nil {
+            auditFix[change.original.id] = change.original.text
+        }
+        var out: [UUID: String] = [:]
+        for id in ids {
+            guard let text = segmentText[id] else { continue }
+            if let edit = latest[id], edit.edited == text {
+                out[id] = edit.heard
+            } else {
+                out[id] = auditFix[id] ?? text
+            }
+        }
+        return out
+    }
+
     /// 区間 id を edited に直す時に、学習した直しの台帳に覚えさせる組の案 (直す画面が出す組。切り出せなければ nil)。
     /// 聞き取った文 (`heardText(forSegment:)`。監査の直しを反映していた行では、監査の前の文) と edited から切り出す。
     /// 監査の前の文から切り出すのは、記録に残す聞き取った文の中の wrong を right に置き換えると直した文になるように
@@ -163,6 +186,162 @@ extension Transcript {
         lineEdits = edits
         pruneLineEdits()
         return true
+    }
+
+    /// 何行もまとめて直す時の 1 行分 (`setLineTexts(_:date:)`)
+    public struct LineTextItem: Sendable {
+        /// 覚えた組をどうするか
+        public enum Learned: Sendable {
+            /// 前の記録の物を引き継ぐ (`setLineText(_:forSegment:date:)` と同じ)
+            case keep
+            /// 置き換える (`setLineText(_:forSegment:learned:date:)` と同じ。nil なら覚えていない記録にする)
+            case set(AuditChange.Pair?)
+        }
+        public var id: UUID
+        public var text: String
+        public var learned: Learned
+        /// 文が変わらない時に、覚えた組だけを置き換えるか (`setLineLearned` も呼ぶ形。learned が set の時だけ意味が在る)
+        public var relearnWhenTextIsSame: Bool
+
+        public init(id: UUID, text: String, learned: Learned = .keep, relearnWhenTextIsSame: Bool = false) {
+            self.id = id
+            self.text = text
+            self.learned = learned
+            self.relearnWhenTextIsSame = relearnWhenTextIsSame
+        }
+    }
+
+    /// まとめて直した 1 行分の結果 (変えた行だけ、直した順に)
+    public struct LineTextOutcome: Equatable, Sendable {
+        public var id: UUID
+        /// 直す前の、今も有効な直しの記録の覚えた組
+        public var oldLearned: AuditChange.Pair?
+        /// 直した直後の、今も有効な直しの記録 (聞き取った文に戻した時は nil)
+        public var edit: LineEdit?
+    }
+
+    /// 何行もまとめて直す。結果は、items の順に 1 行ずつ `setLineText` (relearnWhenTextIsSame の時は、変わらなければ
+    /// `setLineLearned` も) を呼んだのと、まったく同じになる (試験 `LineEditBatchTests` が見る)。
+    /// 1 行ずつ呼ぶと、行ごとに区間・直しの記録・監査の直しを全部なめるので、5 万行を置き換えると数十秒かかった。
+    /// ここでは、行の場所の表・直しの記録の表・監査の直しの表を 1 回だけ作り、訳を消すのと記録の掃除も最後に 1 回で行う
+    public mutating func setLineTexts(_ items: [LineTextItem], date: Date = Date()) -> [LineTextOutcome] {
+        guard !items.isEmpty else { return [] }
+        // 区間の場所 (同じ id が 2 つ在れば、前の物。firstIndex(where:) と同じ)
+        var indexOf: [UUID: Int] = [:]
+        indexOf.reserveCapacity(segments.count)
+        for (i, segment) in segments.enumerated() where indexOf[segment.id] == nil { indexOf[segment.id] = i }
+        // 前から在る直しの記録 (この中で文を直した区間の分は、最後に除く)。区間ごとの、いちばん後ろの記録の場所
+        var base = lineEdits ?? []
+        var lastBaseIndex: [UUID: Int] = [:]
+        for (i, edit) in base.enumerated() { lastBaseIndex[edit.segmentID] = i }
+        // 文を直した区間 (この区間の前からの記録は、もう無い物と扱う)
+        var touched = Set<UUID>()
+        // 文を直して足した記録 (区間ごとに 1 つ。順は、最後に足した時の番号)
+        var appended: [UUID: (order: Int, edit: LineEdit)] = [:]
+        var order = 0
+        // 反映していた監査の直し (区間ごとに、初めの物)。監査の直し・提案を取り除いた区間
+        var auditFix: [UUID: String] = [:]
+        for change in audit?.changes ?? [] where change.kind == .fix && change.isApplied && auditFix[change.original.id] == nil {
+            auditFix[change.original.id] = change.original.text
+        }
+        let auditIDs = Set((audit?.changes ?? []).map(\.original.id))
+        var auditRemoved = Set<UUID>()
+        // 訳を消す区間 (初めの 1 つは、1 行ずつの時と同じく、その場で消してから訳のまとまりを点検する)
+        var invalidated = Set<UUID>()
+        var firstTextChange = true
+        var outcomes: [LineTextOutcome] = []
+
+        // 今も有効な直しの記録 (`lineEdit(forSegment:)` と同じ答え)
+        func currentEdit(_ id: UUID) -> LineEdit? {
+            guard let index = indexOf[id] else { return nil }
+            let edit: LineEdit?
+            if touched.contains(id) {
+                edit = appended[id]?.edit
+            } else {
+                edit = lastBaseIndex[id].map { base[$0] }
+            }
+            guard let edit, segments[index].text == edit.edited else { return nil }
+            return edit
+        }
+
+        for item in items {
+            let id = item.id
+            let oldLearned = currentEdit(id)?.learned
+            var done = false
+            // 文を直す (`setLineText(_:forSegment:learned:date:)` の中身と同じ順)
+            let cleaned = LineEdit.normalized(item.text)
+            if !cleaned.isEmpty, let index = indexOf[id], cleaned != LineEdit.normalized(segments[index].text) {
+                let current = segments[index].text
+                let existing = currentEdit(id)
+                let heard: String
+                if let existing {
+                    heard = existing.heard
+                } else if !auditRemoved.contains(id), let text = auditFix[id] {
+                    heard = text
+                } else {
+                    heard = current
+                }
+                let learned: AuditChange.Pair?
+                switch item.learned {
+                case .keep: learned = existing?.learned
+                case .set(let pair): learned = pair
+                }
+                if auditIDs.contains(id) { auditRemoved.insert(id) }
+                if firstTextChange {
+                    invalidateTranslation(of: id)
+                    normalizeTranslationUnits()
+                    firstTextChange = false
+                } else {
+                    invalidated.insert(id)
+                }
+                touched.insert(id)
+                if cleaned == LineEdit.normalized(heard) {
+                    segments[index].text = heard
+                    appended[id] = nil
+                } else {
+                    segments[index].text = cleaned
+                    appended[id] = (order, LineEdit(segmentID: id, heard: heard, edited: cleaned, date: date, learned: learned))
+                    order += 1
+                }
+                done = true
+            } else if item.relearnWhenTextIsSame, case .set(let pair) = item.learned,
+                      var edit = currentEdit(id), edit.learned != pair {
+                // 文は変わらず、覚えた組だけを置き換える (`setLineLearned` と同じ)
+                edit.learned = pair
+                if touched.contains(id) {
+                    appended[id]?.edit = edit
+                } else if let i = lastBaseIndex[id] {
+                    base[i] = edit
+                }
+                done = true
+            }
+            if done { outcomes.append(LineTextOutcome(id: id, oldLearned: oldLearned, edit: currentEdit(id))) }
+        }
+        guard !outcomes.isEmpty else { return [] }
+        if !auditRemoved.isEmpty, var report = audit {
+            report.changes.removeAll { auditRemoved.contains($0.original.id) }
+            audit = report
+        }
+        if !invalidated.isEmpty {
+            for i in segments.indices {
+                let covered = segments[i].translationCovers?.contains(where: { invalidated.contains($0) }) ?? false
+                if invalidated.contains(segments[i].id) || covered {
+                    segments[i].translation = nil
+                    segments[i].translationCovers = nil
+                }
+            }
+        }
+        if !touched.isEmpty {
+            normalizeTranslationUnits()
+            let kept = base.filter { !touched.contains($0.segmentID) }
+            let added = appended.values.sorted { $0.order < $1.order }.map(\.edit)
+            lineEdits = kept + added
+            pruneLineEdits()
+        } else if lineEdits != nil {
+            // 覚えた組だけを置き換えた (記録の掃除はしない。setLineLearned と同じ)
+            lineEdits = base
+        }
+        return outcomes
     }
 
     /// 直した文はそのままで、覚えた組だけを置き換える (直す画面で、文は変えずに「この直しを覚える」だけを変えた時)。

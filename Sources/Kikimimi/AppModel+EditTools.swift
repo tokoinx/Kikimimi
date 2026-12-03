@@ -69,12 +69,15 @@ extension AppModel {
         let plan = ReplaceAll.plan(segments: before.segments, find: find, replacement: replacement, matchCase: matchCase)
         guard !plan.isEmpty else { return nil }
         var learning: [UUID: AuditChange.Pair] = [:]
-        if remember, useLedger, let pair = Self.replacePair(find: find, replacement: replacement),
-           let line = plan.lines.first(where: { line in
-               // 置き換えた文が聞き取った文と同じになる行は、直しの記録が無くなるので、組を付けられない
-               LineEdit.normalized(before.heardText(forSegment: line.segmentID) ?? line.before) != line.after
-           }) {
-            learning[line.segmentID] = pair
+        if remember, useLedger, let pair = Self.replacePair(find: find, replacement: replacement) {
+            // 聞き取った文は、表で 1 回だけ引く (行ごとに区間をなめると、行の数の 2 乗の時間がかかる)
+            let heard = before.heardTexts(forSegments: plan.lines.map(\.segmentID))
+            if let line = plan.lines.first(where: { line in
+                // 置き換えた文が聞き取った文と同じになる行は、直しの記録が無くなるので、組を付けられない
+                LineEdit.normalized(heard[line.segmentID] ?? line.before) != line.after
+            }) {
+                learning[line.segmentID] = pair
+            }
         }
         guard let changes = applyLineTexts(plan.texts, learning: learning, keepLearned: true, in: job),
               let after = job.transcript else { return nil }
