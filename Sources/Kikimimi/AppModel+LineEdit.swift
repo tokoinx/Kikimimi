@@ -15,36 +15,58 @@ extension AppModel {
     /// 区間ごとの文を、利用者の文に直す (行を直す画面の「保存」)。何か変えたら true。
     /// 結果への代入は 1 回だけ (保存と一覧の作り直しが 1 回で済むように)。
     /// learning は、区間ごとの「学習した直しの台帳に覚えさせる組」。texts に在って learning に無い区間は、覚えない
-    /// (前に覚えさせていれば取り消す)。学習した直しを使わない設定 (useLedger が切) の時は、台帳にも組にも触らない。
+    /// (前に覚えさせていれば取り消す)。ただし keepLearned なら、learning に無い区間は、前に覚えさせた組をそのまま残す
+    /// (すべて置き換えるが使う。置き換えた行の、前の直しで覚えた組を取り消さないため)。
+    /// 学習した直しを使わない設定 (useLedger が切) の時は、台帳にも組にも触らない。
     /// 文は変わらず、組だけが変わった区間も、組を置き換える。
     /// 保存は、結果に入れれば自動 (`Job.transcript` の didSet)。翻訳は自動では走らせない
     /// (監査の直しを反映した時と同じ: 行に「訳」が出る)
     @discardableResult
-    func setLineTexts(_ texts: [UUID: String], learning: [UUID: AuditChange.Pair] = [:], in job: Job) -> Bool {
-        guard job.status == .done, var transcript = job.transcript else { return false }
+    func setLineTexts(_ texts: [UUID: String], learning: [UUID: AuditChange.Pair] = [:], keepLearned: Bool = false,
+                      in job: Job) -> Bool {
+        applyLineTexts(texts, learning: learning, keepLearned: keepLearned, in: job) != nil
+    }
+
+    /// 台帳に当てた 1 つの変更 (元に戻す時に、逆に当てるため)
+    struct LedgerChange: Equatable {
+        var update: LineEdit.LedgerUpdate
+        /// 覚えさせた時の言語 (その行の言語)
+        var language: String?
+    }
+
+    /// `setLineTexts` の中身。何も変えなければ nil。変えたら、台帳に当てた変更 (無ければ空) を返す
+    func applyLineTexts(_ texts: [UUID: String], learning: [UUID: AuditChange.Pair] = [:], keepLearned: Bool = false,
+                        in job: Job) -> [LedgerChange]? {
+        guard job.status == .done, var transcript = job.transcript else { return nil }
         let date = Date()
         var changed = false
-        var ledgerChanged = false
+        var ledgerChanges: [LedgerChange] = []
         for (id, text) in texts {
             guard useLedger else {
                 if transcript.setLineText(text, forSegment: id, date: date) { changed = true }
                 continue
             }
             let old = transcript.lineEdit(forSegment: id)?.learned
-            let wanted = learning[id]
-            let done = transcript.setLineText(text, forSegment: id, learned: wanted, date: date)
-                || transcript.setLineLearned(wanted, forSegment: id)
+            let done: Bool
+            if keepLearned, learning[id] == nil {
+                // 前に覚えさせた組を、そのまま残す (直しを聞き取った文に戻した時だけ、下で取り消す)
+                done = transcript.setLineText(text, forSegment: id, date: date)
+            } else {
+                let wanted = learning[id]
+                done = transcript.setLineText(text, forSegment: id, learned: wanted, date: date)
+                    || transcript.setLineLearned(wanted, forSegment: id)
+            }
             guard done else { continue }
             changed = true
             // 直しを聞き取った文に戻した時は、記録が無くなるので、覚えた組も無い (取り消す)
             let edit = transcript.lineEdit(forSegment: id)
             let update = LineEdit.ledgerUpdate(old: old, new: edit?.learned)
-            if apply(update, segment: id, heard: edit?.heard, in: transcript) { ledgerChanged = true }
+            if let change = apply(update, segment: id, heard: edit?.heard, in: transcript) { ledgerChanges.append(change) }
         }
-        guard changed else { return false }
+        guard changed else { return nil }
         job.transcript = transcript
-        if ledgerChanged { saveLedger() }
-        return true
+        if !ledgerChanges.isEmpty { saveLedger() }
+        return ledgerChanges
     }
 
     /// 1 つの区間の文を直す (`setLineTexts` の 1 区間の形)
@@ -64,7 +86,7 @@ extension AppModel {
             let old = transcript.lineEdit(forSegment: id)?.learned
             guard transcript.revertLineEdit(forSegment: id) else { continue }
             changed = true
-            if useLedger, apply(LineEdit.ledgerUpdate(old: old, new: nil), segment: id, heard: nil, in: transcript) {
+            if useLedger, apply(LineEdit.ledgerUpdate(old: old, new: nil), segment: id, heard: nil, in: transcript) != nil {
                 ledgerChanged = true
             }
         }
@@ -81,16 +103,32 @@ extension AppModel {
     }
 
     /// 台帳に、取り消す組と覚える組を当てる (監査の一覧で決めた時と同じ形: 言語はその行の言語、例は聞き取った文)。
-    /// 台帳を変えたら true (保存は呼ぶ側)
-    private func apply(_ update: LineEdit.LedgerUpdate, segment id: UUID, heard: String?, in transcript: Transcript) -> Bool {
-        guard !update.isEmpty else { return false }
+    /// 台帳を変えたら、その変更を返す (保存は呼ぶ側)
+    private func apply(_ update: LineEdit.LedgerUpdate, segment id: UUID, heard: String?,
+                       in transcript: Transcript) -> LedgerChange? {
+        guard !update.isEmpty else { return nil }
+        let language = transcript.segments.first { $0.id == id }.flatMap { transcript.language(of: $0) }
         if let old = update.retract {
             ledger.retract(wrong: old.wrong, right: old.right)
         }
         if let new = update.record {
-            let language = transcript.segments.first { $0.id == id }.flatMap { transcript.language(of: $0) }
             ledger.record(wrong: new.wrong, right: new.right, language: language, example: heard, accepted: true)
         }
-        return true
+        return LedgerChange(update: update, language: language)
+    }
+
+    /// 台帳に当てた変更を、逆に当てる (すべて置き換えるを元に戻す時)。覚えさせた組は取り消し、取り消した組は覚え直す。
+    /// 台帳を変えたら true (保存は呼ぶ側)
+    func reverse(_ changes: [LedgerChange]) -> Bool {
+        for change in changes.reversed() {
+            if let recorded = change.update.record {
+                ledger.retract(wrong: recorded.wrong, right: recorded.right)
+            }
+            if let retracted = change.update.retract {
+                ledger.record(wrong: retracted.wrong, right: retracted.right, language: change.language, example: nil,
+                              accepted: true)
+            }
+        }
+        return !changes.isEmpty
     }
 }

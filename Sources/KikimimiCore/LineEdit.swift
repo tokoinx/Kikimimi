@@ -31,7 +31,8 @@ public struct LineEdit: Codable, Hashable, Sendable {
         SegmentTextLimit.clipped(spacesNormalized(text))
     }
 
-    private static func spacesNormalized(_ text: String) -> String {
+    /// 空白だけを整えた文 (上限で切らない。すべて置き換えるの見通しが、上限を超えるかを見るのに使う)
+    static func spacesNormalized(_ text: String) -> String {
         var out = String.UnicodeScalarView()
         // 今の空白の続き (1 つ目の字と、続いた数)
         var pending: Unicode.Scalar?

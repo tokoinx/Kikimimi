@@ -36,7 +36,11 @@ final class Job: Identifiable {
     var message: String = L("Waiting")
     /// 文字起こしの結果。中身が変わったら (続きが出た・監査や翻訳が入った・直しを反映した)、保存する
     var transcript: Transcript? {
-        didSet { if transcript != oldValue { onChange?(self, .document) } }
+        didSet {
+            // 確認用の起動が、結果への代入の回数を数える (すべて置き換えるが 1 回で済むか。ふだんは Bool を 1 つ見るだけ)
+            if UILoadHooks.isActive { UILoadHooks.transcriptAssignments += 1 }
+            if transcript != oldValue { onChange?(self, .document) }
+        }
     }
     var error: String?
     let isRecording: Bool

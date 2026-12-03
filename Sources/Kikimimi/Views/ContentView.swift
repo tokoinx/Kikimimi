@@ -42,6 +42,19 @@ struct ContentView: View {
                                 .id(model.uiLanguage)
                         }
                     }
+                    // すべて置き換える画面 (検索の欄の横のメニューの「すべて置き換える…」)。行を直す画面と同じく、一覧の外に置く
+                    .sheet(isPresented: Binding(
+                        get: { model.replaceRequest != nil },
+                        set: { if !$0 { model.replaceRequest = nil } }
+                    )) {
+                        if let request = model.replaceRequest,
+                           let edited = model.jobs.first(where: { $0.id == request.jobID }) {
+                            ReplaceSheet(job: edited, request: request)
+                                .environment(model)
+                                // 画面の言語を変えたら作り直す
+                                .id(model.uiLanguage)
+                        }
+                    }
             } else {
                 EmptyStateView()
             }

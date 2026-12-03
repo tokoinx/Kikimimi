@@ -716,6 +716,87 @@ final class MonkeyTests: XCTestCase {
                })
     }
 
+    // 形 1「落ちない」: すべて置き換えるは、どんな探す語・置き換える語でも落ちない (空・とても長い・正規表現に見える・
+    // 絵文字・結合文字)。変わる行の文は、空でなく、上限を超えず、整えた形のまま。当たりの場所は、字の切れ目に在る。
+    // 見通しの通りに行を直す道で置き換えても、上限を超える行ができない
+    func testReplaceAllTakesAnyText() {
+        let fragments = MonkeyPool.textFragments + [".*", "(a|b)+", "[^x]", "\\d", "$", "^", "?", "e", "E", "\u{301}", "ß", "SS",
+                                                    "İ", "ı", "a", "aa", String(repeating: "y", count: 9_000)]
+        monkey("replace all", rounds: 120,
+               make: { rng -> (texts: [String], find: String, replacement: String, matchCase: Bool) in
+                   let texts = (0..<rng.int(1...6)).map { _ in rng.text(from: fragments, pieces: 1...4) }
+                   // 半分は、行の文の一部を探す (当たる形)
+                   var find = rng.text(from: fragments, pieces: 0...2)
+                   if rng.int(0...1) == 0, let text = texts.first, !text.isEmpty {
+                       let chars = Array(text)
+                       let from = rng.int(0...(chars.count - 1))
+                       find = String(chars[from..<min(chars.count, from + rng.int(1...4))])
+                   }
+                   return (texts, find, rng.text(from: fragments, pieces: 0...3), rng.int(0...1) == 0)
+               },
+               describe: { "\($0.find.debugDescription.prefix(60)) → \($0.replacement.debugDescription.prefix(60)) in \($0.texts.count) lines" },
+               check: { input in
+                   let segments = input.texts.enumerated().map {
+                       TranscriptSegment(start: Double($0.offset), end: Double($0.offset) + 1, text: $0.element)
+                   }
+                   let plan = ReplaceAll.plan(segments: segments, find: input.find, replacement: input.replacement,
+                                              matchCase: input.matchCase)
+                   for line in plan.lines {
+                       if line.after.isEmpty { return "an empty line in the plan" }
+                       if line.after.count > SegmentTextLimit.maxLength { return "a line of \(line.after.count) characters" }
+                       if LineEdit.normalized(line.after) != line.after { return "the planned text is not normalized" }
+                   }
+                   for text in input.texts {
+                       for r in ReplaceAll.matchRanges(in: text, find: input.find, matchCase: input.matchCase)
+                       where String.Index(r.lowerBound, within: text) == nil || String.Index(r.upperBound, within: text) == nil {
+                           return "a match inside a character"
+                       }
+                   }
+                   var t = Transcript(sourceName: "m", segments: segments)
+                   for (id, text) in plan.texts { t.setLineText(text, forSegment: id) }
+                   let changed = zip(segments, t.segments).filter { $0.text != $1.text }.map(\.1)
+                   if changed.count != plan.lineCount { return "\(changed.count) lines changed, planned \(plan.lineCount)" }
+                   if let long = changed.first(where: { !SegmentTextLimit.fits($0.text) }) {
+                       return "a changed line of \(long.text.count) characters"
+                   }
+                   return nil
+               })
+    }
+
+    // 形 2「行って戻る」: でたらめな色の印を付け外ししても、保存の形で書いて読むと同じ。印は 1 つの区間に 1 つまで、
+    // 在る区間だけ。空になれば nil (書かない)
+    func testRandomMarksRoundTrip() {
+        monkey("marks", rounds: 150,
+               make: { rng -> (count: Int, ops: [(index: Int, color: LineMark.Color?)]) in
+                   let count = rng.int(1...8)
+                   let ops = (0..<rng.int(0...12)).map { _ in
+                       (rng.int(0...(count + 1)), rng.int(0...4) == 0 ? nil : rng.pick(LineMark.Color.allCases))
+                   }
+                   return (count, ops)
+               },
+               describe: { "\($0.count) segments, \($0.ops.count) changes" },
+               check: { input in
+                   var t = Transcript(sourceName: "m", segments: (0..<input.count).map {
+                       TranscriptSegment(start: Double($0), end: Double($0) + 1, text: "line \($0)")
+                   })
+                   var expected: [UUID: LineMark.Color] = [:]
+                   for op in input.ops {
+                       // 範囲の外の番号は、無い区間 (付けない)
+                       let id = op.index < input.count ? t.segments[op.index].id : UUID()
+                       t.setMark(op.color, forSegments: [id], date: Date(timeIntervalSince1970: Double(op.index)))
+                       if op.index < input.count { expected[id] = op.color }
+                   }
+                   if t.validMarks != expected { return "marks \(t.validMarks.count), expected \(expected.count)" }
+                   if let marks = t.marks {
+                       if marks.isEmpty { return "an empty list of marks is kept" }
+                       if Set(marks.map(\.segmentID)).count != marks.count { return "two marks on one segment" }
+                   }
+                   let data = try LibraryStore.encoder().encode(t)
+                   let back = try LibraryStore.decoder().decode(Transcript.self, from: data)
+                   return back == t ? nil : "reads back differently"
+               })
+    }
+
     // 形 1「落ちない」: 直した文を整えるのは、2 度かけても同じ
     func testLineEditNormalizedIsStable() {
         monkey("line edit normalized", rounds: 300,

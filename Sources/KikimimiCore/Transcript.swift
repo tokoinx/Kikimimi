@@ -50,11 +50,14 @@ public struct Transcript: Codable, Hashable, Sendable {
     /// 利用者が手で直した、聞き取った文の記録 (区間ごと)。今の文と合わない記録は、無い物と扱う。
     /// 中身と読み書きは `LineEdit.swift`。この項目の無い古い document.json も読める
     public var lineEdits: [LineEdit]?
+    /// 行の色の印 (区間ごとに 1 つまで)。区間が無くなった印は、無い物と扱う。空の時は nil (書かない)。
+    /// 中身と読み書きは `LineMark.swift`。この項目の無い古い document.json も読める
+    public var marks: [LineMark]?
 
     public init(sourceName: String, segments: [TranscriptSegment] = [], language: String? = nil,
                 model: String? = nil, duration: TimeInterval = 0, elapsed: TimeInterval = 0,
                 audit: AuditReport? = nil, translationModel: String? = nil, translationLanguage: String? = nil,
-                translationReview: [TranslationNote]? = nil, lineEdits: [LineEdit]? = nil) {
+                translationReview: [TranslationNote]? = nil, lineEdits: [LineEdit]? = nil, marks: [LineMark]? = nil) {
         self.sourceName = sourceName
         self.segments = segments
         self.language = language
@@ -66,6 +69,7 @@ public struct Transcript: Codable, Hashable, Sendable {
         self.translationLanguage = translationLanguage
         self.translationReview = translationReview
         self.lineEdits = lineEdits
+        self.marks = marks
     }
 
     /// 本文 (1 区間 1 行)

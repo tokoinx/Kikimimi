@@ -100,6 +100,7 @@ extension AppModel {
         practice.select(job)
         selectedJobID = job?.id
         searchText = ""
+        showMarkedOnly = false
         if let url = job?.url {
             player.load(url: url)
         } else {
@@ -150,6 +151,8 @@ extension AppModel {
         if pendingDeleteJobID == job.id { pendingDeleteJobID = nil }
         if translationEdit?.jobID == job.id { translationEdit = nil }
         if lineEdit?.jobID == job.id { lineEdit = nil }
+        if replaceRequest?.jobID == job.id { replaceRequest = nil }
+        replaceUndo[job.id] = nil
     }
 
     private enum Work {

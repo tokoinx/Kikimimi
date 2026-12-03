@@ -34,6 +34,8 @@ final class AppModel {
     @ObservationIgnored private(set) var selfTestRevealedFiles: [URL]?
     var showTimestamps = true
     var searchText = ""
+    /// 色の印の在る行だけを出す (検索の欄の横のメニュー。保存しない。結果を選び直すと切に戻る。searchText と同じ)
+    var showMarkedOnly = false
     /// 左の列の検索語 (ライブラリ全部の結果から探す。保存しない)。打つたびに、少し待ってから裏で探す (AppModel+LibrarySearch)
     var librarySearchText = "" {
         didSet {
@@ -169,6 +171,10 @@ final class AppModel {
     var translationEdit: TranslationEditRequest?
     /// 行を直す画面 (行の右クリックの「この行を直す…」・原文の「直した」の印) を開いている行 (nil なら閉じている)
     var lineEdit: LineEditRequest?
+    /// すべて置き換える画面 (検索の欄の横のメニューの「すべて置き換える…」) を開いている結果 (nil なら閉じている)
+    var replaceRequest: ReplaceRequest?
+    /// 結果ごとの、最後のすべて置き換えるを元に戻すための記録 (メモリの中だけ。結果を消す・アプリを終えると無くなる)
+    var replaceUndo: [UUID: ReplaceUndo] = [:]
     /// 追加学習の差分 (LoRA) を使う (選んでいる LLM 用の差分が入っているときだけ効く)。
     /// 入・切は 1 つで、監査用・翻訳用の両方に効く
     var useAdapter: Bool { didSet { save(useAdapter, .useAdapter) } }

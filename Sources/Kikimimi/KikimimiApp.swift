@@ -498,7 +498,8 @@ struct KikimimiApp: App {
                     ExportMenuItems(hasTranslation: model.selectedJob.map {
                         $0.status == .done && ($0.transcript?.hasTranslation ?? false)
                     } ?? false, target: selectedTranslationTarget, hasNotes: model.selectedJob?.hasNotes ?? false,
-                                    hasOutline: model.selectedJob?.hasOutline ?? false)
+                                    hasOutline: model.selectedJob?.hasOutline ?? false,
+                                    hasMarks: model.selectedJob?.transcript?.marks?.isEmpty == false)
                         .environment(model)
                 }
                 .disabled(model.selectedJob?.status != .done)

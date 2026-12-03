@@ -105,9 +105,10 @@ struct TranscriptDetailView: View {
                     .padding(.vertical, 8)
                 Divider()
                 // 言いよどみを隠す設定が入なら、行の文と訳から隠す (保存した文は変えない。切り替えると全部の行を作り直す)
+                // 「ハイライトした行だけを出す」が入なら、色の印の在る行だけ (検索語と同じく、行を作った後で絞る)
                 let items = cache.items(of: transcript, job: job.id, done: job.status == .done,
                                         bilingual: bilingual, query: model.searchText, target: target,
-                                        hideFillers: model.hideFillers)
+                                        hideFillers: model.hideFillers, markedOnly: model.showMarkedOnly)
                 // 右にメモの欄・要約の欄 (「メモ」「要約」を入れたときだけ。両方なら、1 つの欄の上に要約・下にメモ)。
                 // メモの中身を見るのは NotesPane だけ (打つたびに一覧を作り直さない)。要約の中身 (job.outline) を見るのも
                 // OutlinePane だけ (この body が見ると、要約が出来るたびに一覧を作り直す)。
@@ -219,6 +220,7 @@ struct TranscriptDetailView: View {
 
     private var emptyMessage: String {
         if !model.searchText.isEmpty { return L("No matching segments") }
+        if model.showMarkedOnly { return L("No highlighted lines. Right-click a line and choose “Highlight” to mark it.") }
         switch job.status {
         case .running, .queued: return L("Sentences appear here as they are recognized…")
         case .done: return L("No speech was detected. The audio may be silent, or the language setting may not match.")
@@ -287,12 +289,15 @@ struct TranscriptControls: View {
         }
     }
 
-    /// 検索の欄。残りの幅を使うが、140 pt より細くしない
+    /// 検索の欄。残りの幅を使うが、140 pt より細くしない。右に、すべて置き換える・ハイライトのメニュー (印だけ) を付ける
     private func searchField(maxWidth: CGFloat) -> some View {
         @Bindable var model = model
-        return TextField(L("Search results"), text: $model.searchText)
-            .textFieldStyle(.roundedBorder)
-            .frame(minWidth: 140, maxWidth: maxWidth)
+        return HStack(spacing: ControlsMetrics.searchMenuSpacing) {
+            TextField(L("Search results"), text: $model.searchText)
+                .textFieldStyle(.roundedBorder)
+                .frame(minWidth: 140, maxWidth: maxWidth)
+            EditToolsMenu(job: job)
+        }
     }
 
     /// 「時刻」「対訳」「メモ」「要約」のチェック。字は 1 行のまま、縮めない
@@ -400,8 +405,8 @@ struct TranscriptControls: View {
         buttons.append(textWidths.width(of: L("Export")) + m.button + m.menuIndicator)
 
         let buttonsWidth = buttons.reduce(0, +) + m.spacing * CGFloat(buttons.count - 1)
-        // 1 行: 検索・チェック・Spacer・ボタン。間隔は (チェックの数 + ボタンの数 + 1) 個
-        let oneLine = m.searchMin + toggles.reduce(0, +) + m.spacerMin + buttonsWidth
+        // 1 行: 検索 (と、その横のメニュー)・チェック・Spacer・ボタン。間隔は (チェックの数 + ボタンの数 + 1) 個
+        let oneLine = m.searchMin + m.searchMenu + m.searchMenuSpacing + toggles.reduce(0, +) + m.spacerMin + buttonsWidth
             + m.spacing * CGFloat(toggles.count + 2) + m.safety
         if oneLine <= width { return .oneLine }
         // 2 行の下の行: Spacer・ボタン
@@ -427,6 +432,9 @@ enum ControlsMetrics {
     static let spacing: CGFloat = 12
     /// 検索の欄の最小の幅
     static let searchMin: CGFloat = 140
+    /// 検索の欄の横のメニュー (印だけ) の幅と、欄との間
+    static let searchMenu: CGFloat = 30
+    static let searchMenuSpacing: CGFloat = 4
     /// Spacer の最小の幅 (macOS)
     static let spacerMin: CGFloat = 8
     /// チェックの箱と、箱と字の間
@@ -609,6 +617,26 @@ struct PlayableRow<Content: View>: View {
                 Button(L("Edit this line…")) {
                     model.requestLineEdit(item.editSegmentIDs, in: job)
                 }
+                // 色の印 (行が持つ区間の全部に付ける。行を直す時と同じ守り)
+                Menu(L("Highlight")) {
+                    ForEach(LineMark.Color.allCases) { color in
+                        Button {
+                            model.setMark(color, segments: item.editSegmentIDs, in: job)
+                        } label: {
+                            Label {
+                                Text(color.displayName)
+                            } icon: {
+                                Image(nsImage: MarkDot.image(color))
+                            }
+                        }
+                    }
+                    if item.mark != nil {
+                        Divider()
+                        Button(L("Remove highlight")) {
+                            model.setMark(nil, segments: item.editSegmentIDs, in: job)
+                        }
+                    }
+                }
             }
             // 行の「訳」と同じ (VoiceOver では行が 1 つの要素になるので、ここからも訳せるように)
             if item.canTranslate || item.isTranslated {
@@ -636,6 +664,16 @@ struct PlayableRow<Content: View>: View {
         }
         // 行の背景の色 (マウスを載せた・いまの位置・再生している)
         .background(background(tint))
+        // 色の印 (行の左端の 4 pt の帯。行の左の余白の中に重ねるので、文の列は動かない。行の値を出すだけ)
+        .overlay(alignment: .leading) {
+            if let mark = item.mark {
+                Rectangle()
+                    .fill(mark.swiftUIColor)
+                    .frame(width: 4)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityValue(Text(item.mark.map { L("Highlighted: %@", $0.displayName) } ?? ""))
     }
 
     private func hint(_ isPlaying: Bool) -> String {
@@ -1639,7 +1677,8 @@ struct ExportMenu: View {
 
     var body: some View {
         Menu {
-            ExportMenuItems(hasTranslation: hasTranslation, target: target, hasNotes: job.hasNotes, hasOutline: job.hasOutline)
+            ExportMenuItems(hasTranslation: hasTranslation, target: target, hasNotes: job.hasNotes, hasOutline: job.hasOutline,
+                            hasMarks: job.transcript?.marks?.isEmpty == false)
         } label: {
             Label(L("Export"), systemImage: "square.and.arrow.up")
                 .actionLabelStyle(iconOnly: iconOnly)
@@ -1683,18 +1722,20 @@ struct ExportMenuItems: View {
     let hasNotes: Bool
     /// 要約が在る (「要約 (.md)」も出す)
     var hasOutline = false
+    /// 色の印が在る (「ハイライト (.md)」を押せる。印が無い時も、項目は出して押せなくする)
+    var hasMarks = false
 
     var body: some View {
         formats
-        if hasNotes || hasOutline {
-            Divider()
-        }
+        Divider()
         if hasNotes {
             Button(L("Notes (.md)")) { model.exportNotes() }
         }
         if hasOutline {
             Button(L("Summary (.md)")) { model.exportOutline() }
         }
+        Button(L("Highlights (.md)")) { model.exportHighlights() }
+            .disabled(!hasMarks)
     }
 
     @ViewBuilder

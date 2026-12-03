@@ -105,6 +105,9 @@ enum UILoadHooks {
     static var listColumnWidth = 0.0
     static var sidePaneWidth = 0.0
 
+    /// 結果 (Job.transcript) に代入した回数 (どの結果でも。確認の最中だけ数える。すべて置き換えるが 1 回で済むかを見る)
+    static var transcriptAssignments = 0
+
     /// 要約の「コピー」で、確認用の起動の時にクリップボードの代わりに残した文 (利用者のクリップボードには書かない)
     static var lastCopiedOutline: String?
 

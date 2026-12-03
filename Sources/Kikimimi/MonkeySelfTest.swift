@@ -286,7 +286,75 @@ enum MonkeyRun {
                 }
             })
         },
-        // 11. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
+        // 11. すべて置き換える (画面の「置き換える」と同じ AppModel.applyReplace)。探す語は、行の文の一部か変な文。
+        // 置き換えた後に、上限を超える行・空の行が無い事を見る。元に戻す
+        Action(name: "replace all", weight: 2) { model, rng in
+            guard let job = model.selectedJob, model.canReplace(job),
+                  let segments = job.transcript?.segments, !segments.isEmpty else { return nil }
+            let find: String
+            if rng.int(0...1) == 0 {
+                // 行の文の一部 (当たる語)
+                let text = Array(rng.pick(segments).text)
+                let from = text.isEmpty ? 0 : rng.int(0...(text.count - 1))
+                find = String(text[from..<min(text.count, from + rng.int(1...6))])
+            } else {
+                find = rng.text(from: HostileValues.textFragments, pieces: 0...2)
+            }
+            let replacement = rng.text(from: HostileValues.textFragments, pieces: 0...3)
+            let matchCase = rng.int(0...1) == 0
+            let remember = rng.int(0...1) == 0
+            return ("replace all \(show(find)) with \(show(replacement)) match case \(matchCase) remember \(remember)", {
+                let before = Dictionary((job.transcript?.segments ?? []).map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
+                model.applyReplace(find: find, replacement: replacement, matchCase: matchCase, remember: remember, in: job)
+                // 置き換えで変わった行だけを見る (読み込んだ変な結果に、もともと空の行が在っても数えない)
+                let changed = (job.transcript?.segments ?? []).filter { before[$0.id] != $0.text }
+                if let bad = changed.first(where: { !SegmentTextLimit.fits($0.text) || $0.text.isEmpty }) {
+                    actionProblem = "after replace all, a line has \(bad.text.count) characters (limit \(SegmentTextLimit.maxLength), empty not allowed)"
+                }
+            })
+        },
+        Action(name: "undo replace") { model, _ in
+            guard let job = model.selectedJob, model.replaceUndo[job.id] != nil else { return nil }
+            return ("undo replace (offered \(model.canUndoReplace(job)))", {
+                let offered = model.canUndoReplace(job)
+                let before = model.replaceUndo[job.id]?.before
+                let undone = model.undoReplace(in: job)
+                if offered != undone || (undone && job.transcript != before) || model.replaceUndo[job.id] != nil {
+                    actionProblem = "undo replace: offered \(offered), undone \(undone), the result is the one before the replace"
+                        + " \(job.transcript == before), record kept \(model.replaceUndo[job.id] != nil)"
+                }
+            })
+        },
+        // 12. 行の色の印 (行の右クリックの「ハイライト」)。外す。ハイライトした行だけを出す
+        Action(name: "mark", weight: 2) { model, rng in
+            guard let job = model.selectedJob, job.status == .done,
+                  let segments = job.transcript?.segments, !segments.isEmpty else { return nil }
+            let first = rng.int(0...(segments.count - 1))
+            let ids = segments[first...min(first + rng.int(0...2), segments.count - 1)].map(\.id)
+            let color = rng.pick(LineMark.Color.allCases)
+            return ("mark rows from \(first) (\(ids.count) segment(s)) \(color.rawValue)", {
+                model.setMark(color, segments: ids, in: job)
+                if let t = job.transcript, ids.contains(where: { t.mark(forSegment: $0) != color }) {
+                    actionProblem = "after marking, a segment does not have the mark \(color.rawValue)"
+                }
+            })
+        },
+        Action(name: "unmark") { model, rng in
+            guard let job = model.selectedJob, job.status == .done, let marks = job.transcript?.marks, !marks.isEmpty else { return nil }
+            let mark = rng.pick(marks)
+            return ("unmark segment \(mark.segmentID.uuidString.prefix(8))", {
+                model.setMark(nil, segments: [mark.segmentID], in: job)
+                if job.transcript?.mark(forSegment: mark.segmentID) != nil {
+                    actionProblem = "after removing a mark, the segment still has one"
+                }
+            })
+        },
+        Action(name: "highlighted only") { model, _ in
+            guard model.selectedJob != nil else { return nil }
+            let on = !model.showMarkedOnly
+            return ("highlighted only \(on ? "on" : "off")", { model.showMarkedOnly = on })
+        },
+        // 13. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
         Action(name: "ui language") { model, rng in
             let language = rng.pick(UILanguage.allCases.filter { $0 != model.uiLanguage })
             return ("ui language \(language.rawValue)", { model.uiLanguage = language })
