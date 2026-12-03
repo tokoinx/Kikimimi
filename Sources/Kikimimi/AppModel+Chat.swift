@@ -115,6 +115,7 @@ extension AppModel {
                                   return true
                               })
         case .showNotes: return toggle(\.showNotes)
+        case .showOutline: return toggle(\.showOutline)
         case .practiceDictation: return toggle(\.practice.showsDictation)
         // チャットから触れない物 (ChatSettingsCatalog.excludedKeys にも入っている)
         case .notesWidth, .practice: return nil
@@ -132,7 +133,7 @@ extension AppModel {
         case .useAdapter: return hasAdapter || hasTranslationAdapter ? nil : .noAdapter
         case .uiLanguage, .languageCode, .modelID, .preferAccuracy, .useVAD, .filterHallucinations, .hideFillers,
              .autoMixedLanguage, .livePreview, .initialPrompt, .llmModelID, .autoAudit, .auditContextCheck, .translationLanguage,
-             .autoTranslate, .useLedger, .reuseTranslationMemory, .showBilingual, .showNotes, .notesWidth,
+             .autoTranslate, .useLedger, .reuseTranslationMemory, .showBilingual, .showNotes, .showOutline, .notesWidth,
              .practice, .practiceDictation:
             return nil
         }

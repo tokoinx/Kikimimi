@@ -90,6 +90,10 @@ struct DeleteConfirmSheet: View {
             return removesFromListOnly
                 ? L("A translation is in progress. It will be stopped, then the result is removed from the list.")
                 : L("A translation is in progress. It will be stopped, then the result is moved to the Trash.")
+        case .summarize:
+            return removesFromListOnly
+                ? L("A summary is being made. It will be stopped, then the result is removed from the list.")
+                : L("A summary is being made. It will be stopped, then the result is moved to the Trash.")
         case nil:
             return removesFromListOnly
                 ? L("An audit or translation is in progress. It will be stopped, then the result is removed from the list.")

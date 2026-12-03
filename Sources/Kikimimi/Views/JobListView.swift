@@ -240,7 +240,7 @@ struct JobRow: View {
         case .queued: return "clock"
         case .running: return "waveform"
         case .done:
-            if let task = job.postState.task { return task == .audit ? "checkmark.seal" : "character.bubble" }
+            if let task = job.postState.task { return PostProcessBar.symbol(for: task) }
             return job.isRecording ? "mic.fill" : "doc.text"
         case .failed: return "exclamationmark.triangle.fill"
         case .cancelled: return "xmark.circle"

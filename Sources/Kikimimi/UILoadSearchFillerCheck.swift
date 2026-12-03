@@ -87,17 +87,22 @@ extension LoadRun {
             let near = bigSegments[bigSegments.count * 3 / 10]
             UILoadHooks.shownRows.removeAll()
             UILoadHooks.lastListJump = nil
+            UILoadHooks.listJumpTries = 0
+            UILoadHooks.listJumpTurns = 0
+            UILoadHooks.listJumpHookSawAt = nil
+            UILoadHooks.listJumpArrivalSawAt = nil
             let farHit = hit(for: far, in: doneBilingual)
             let started = UILoadSelfTest.now()
             if let farHit { model.openLibrarySearchHit(jobID: doneBilingual.id, hit: farHit) }
             let took = await UILoadSelfTest.untilIdle(since: started)
             await settle()
+            let farArrival = await waitForJumpArrival(far.id, rows: bigSegments)
             let canPlay = model.canPlayLines(of: doneBilingual)
             // 確認の音声は、行数の行の時刻より短い: 音声の終わりより後の行では、再生の係が音声の終わりに止める
             let expectedTime = player.duration > 0 ? min(far.start, player.duration) : far.start
             let playerOK = !canPlay || abs(player.currentTime - expectedTime) < 0.5
             let selectedOK = farHit != nil && model.selectedJobID == doneBilingual.id && model.searchText.isEmpty
-            let rowOK = UILoadHooks.lastListJump == far.id && UILoadHooks.shownRows.contains(far.id)
+            let rowOK = UILoadHooks.lastListJump == far.id && farArrival.shown
                 && !UILoadHooks.shownRows.contains(bigSegments[0].id)
             let restOK = playerOK && !player.isPlaying && model.isShowingLibrarySearch
                 && took <= UILoadSelfTest.Limits.selectMax
@@ -115,20 +120,26 @@ extension LoadRun {
                     + "first row shown \(UILoadHooks.shownRows.contains(bigSegments[0].id)), rows around \(UILoadHooks.shownRows.count), "
                     + "playback \(playback), "
                     + "playing \(player.isPlaying), search list kept \(model.isShowingLibrarySearch), "
-                    + "until idle \(String(format: "%.2f", took)) s (limit \(UILoadSelfTest.Limits.selectMax) s)")
+                    + "until idle \(String(format: "%.2f", took)) s (limit \(UILoadSelfTest.Limits.selectMax) s), "
+                    + farArrival.detail)
 
             // 同じ結果の別の当たり (一覧は作り直されない。onChange で受ける)
             let nearHit = hit(for: near, in: doneBilingual)
+            UILoadHooks.listJumpTries = 0
+            UILoadHooks.listJumpTurns = 0
+            UILoadHooks.listJumpHookSawAt = nil
+            UILoadHooks.listJumpArrivalSawAt = nil
             let startedNear = UILoadSelfTest.now()
             if let nearHit { model.openLibrarySearchHit(jobID: doneBilingual.id, hit: nearHit) }
             let tookNear = await UILoadSelfTest.untilIdle(since: startedNear)
             await settle()
+            let nearArrival = await waitForJumpArrival(near.id, rows: bigSegments)
             step("a match in the result already shown moves its list",
-                 nearHit != nil && UILoadHooks.lastListJump == near.id && UILoadHooks.shownRows.contains(near.id)
+                 nearHit != nil && UILoadHooks.lastListJump == near.id && nearArrival.shown
                     && !UILoadHooks.shownRows.contains(far.id) && tookNear <= UILoadSelfTest.Limits.selectMax,
                  "row \(bigSegments.count * 3 / 10 + 1), jumped \(UILoadHooks.lastListJump == near.id), "
-                    + "shown \(UILoadHooks.shownRows.contains(near.id)), far row still shown \(UILoadHooks.shownRows.contains(far.id)), "
-                    + "until idle \(String(format: "%.2f", tookNear)) s")
+                    + "shown \(nearArrival.shown), far row still shown \(UILoadHooks.shownRows.contains(far.id)), "
+                    + "until idle \(String(format: "%.2f", tookNear)) s, " + nearArrival.detail)
         }
 
         // 音声の無い結果でも、行は見える所まで動く (4 行目。訳に当たった行)
@@ -136,13 +147,19 @@ extension LoadRun {
         _ = await waitForLibrarySearch()
         if let translationHit = model.librarySearchResults.first(where: { $0.id == small.id })?.hits.last {
             UILoadHooks.lastListJump = nil
+            UILoadHooks.listJumpTries = 0
+            UILoadHooks.listJumpTurns = 0
+            UILoadHooks.listJumpHookSawAt = nil
+            UILoadHooks.listJumpArrivalSawAt = nil
             model.openLibrarySearchHit(jobID: small.id, hit: translationHit)
+            _ = await UILoadSelfTest.untilIdle(since: UILoadSelfTest.now())
             await settle()
+            let arrival = await waitForJumpArrival(smallSegments[3].id, rows: smallSegments)
             step("a match in a result without audio shows its row",
                  model.selectedJobID == small.id && UILoadHooks.lastListJump == smallSegments[3].id
-                    && UILoadHooks.shownRows.contains(smallSegments[3].id) && player.url == nil,
+                    && arrival.shown && player.url == nil,
                  "selected \(model.selectedJobID == small.id), jumped \(UILoadHooks.lastListJump == smallSegments[3].id), "
-                    + "shown \(UILoadHooks.shownRows.contains(smallSegments[3].id)), audio \(player.url != nil)")
+                    + "shown \(arrival.shown), audio \(player.url != nil), " + arrival.detail)
         } else {
             step("a match in a result without audio shows its row", false, "no match for the token")
         }
@@ -172,6 +189,28 @@ extension LoadRun {
                 + "selection kept \(model.selectedJobID == selectedBefore)")
         lines.append(failure.map { "LIBRARY SEARCH CHECK FAILED: \($0)" } ?? "LIBRARY SEARCH CHECK OK")
         return (lines, failure != nil)
+    }
+
+    /// 跳んだ先の行が一覧に出るまで待つ (描き直しごとに見る。2 秒まで)。出たかと、記録の文 (出るまで待った時間・
+    /// 跳ぶ先へ動かした回数・いま一覧に出ている行の範囲 (rows の中の何行目〜何行目)) を返す。
+    /// 範囲は、出なかった時も書く (一覧が、近くに着いたか・遠くか・どこにも着いていないかが分かる)
+    func waitForJumpArrival(_ id: UUID, rows: [TranscriptSegment]) async -> (shown: Bool, detail: String) {
+        let started = UILoadSelfTest.now()
+        var shown = UILoadHooks.shownRows.contains(id)
+        while !shown, Double(UILoadSelfTest.now() - started) / 1e9 < 2 {
+            await MainRunLoopTurn.afterRedraw(timeout: 0.1)
+            shown = UILoadHooks.shownRows.contains(id)
+        }
+        let waited = Double(UILoadSelfTest.now() - started) / 1e9
+        var number: [UUID: Int] = [:]
+        for (offset, row) in rows.enumerated() { number[row.id] = offset + 1 }
+        let shownNumbers = UILoadHooks.shownRows.compactMap { number[$0] }
+        let target = number[id].map(String.init) ?? "?"
+        let range = shownNumbers.min().map { "\($0)…\(shownNumbers.max() ?? $0) (\(shownNumbers.count) rows)" } ?? "none"
+        return (shown, "target row \(target) shown \(shown) after \(String(format: "%.2f", waited)) s more, "
+                    + "tries \(UILoadHooks.listJumpTries) (redraws waited \(UILoadHooks.listJumpTurns), row seen at redraw "
+                    + "\(UILoadHooks.listJumpHookSawAt.map(String.init) ?? "-") by the check, "
+                    + "\(UILoadHooks.listJumpArrivalSawAt.map(String.init) ?? "-") by the list), rows shown \(range)")
     }
 
     /// 横断検索が、今の検索語で探し終えるのを待つ (5 秒まで)。探し終えたら true

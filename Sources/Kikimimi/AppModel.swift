@@ -134,6 +134,8 @@ final class AppModel {
     var showBilingual: Bool { didSet { save(showBilingual, .showBilingual) } }
     /// 結果の右にメモの欄を出す
     var showNotes: Bool { didSet { save(showNotes, .showNotes) } }
+    /// 結果の右に要約の欄を出す (メモの欄と同じ場所。両方の時は、上に要約・下にメモ)
+    var showOutline: Bool { didSet { save(showOutline, .showOutline) } }
     /// メモの欄の幅 (pt)。メモの欄の左の区切りをつかんで変える
     var notesWidth: Double {
         didSet {
@@ -247,6 +249,7 @@ final class AppModel {
         chosenTranslationLanguage = settings.string(.translationLanguage)
         showBilingual = settings.bool(.showBilingual)
         showNotes = settings.bool(.showNotes)
+        showOutline = settings.bool(.showOutline)
         notesWidth = settings.double(.notesWidth)
         useLedger = settings.bool(.useLedger)
         // 確認用の起動では、設定を読まず、入に決める (記憶は一時のファイルにするので、本物の記憶は使わない)

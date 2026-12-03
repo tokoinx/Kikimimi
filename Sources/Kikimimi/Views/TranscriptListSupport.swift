@@ -304,6 +304,8 @@ struct CurrentLineTracker: View {
     let items: [TranscriptListItem]
     let highlight: RowHighlight
     let follow: ListFollow
+    /// 跳ぶ先の行が現れたか (行の onAppear が知らせる)
+    let arrival: ListJumpArrival
     let proxy: ScrollViewProxy
 
     var body: some View {
@@ -392,15 +394,35 @@ struct CurrentLineTracker: View {
     }
 
     /// 行へ跳ぶ: 区間を含む行 (区間の行・対訳でまとめた行) を探し、無ければ始まりの時刻で近い行にして、一覧の中ほどへ動かす。
-    /// 次の回に動かし、描き直しが済んでから、もう 1 度動かす (LazyVStack は、遠くの行の位置を見積もりで動かすので、
-    /// 1 回目は少しずれる事が在る)。追いかけるのは、やめる (文字起こし中の結果でも、跳んだ行を見ていられるように)
+    /// LazyVStack は、遠くの行の位置を見積もりで動かすので、1 回では届かない事が在る (macOS 15 で、3200 行戻る跳びが、
+    /// 2 回では届かなかった)。そのため、着いたかを見て (行の onAppear が ListJumpArrival に知らせる)、
+    /// 着くまで ListJumpArrival.maxTries 回まで動かし、着いたら、もう 1 度動かして中ほどに置く。
+    /// 1 回動かすごとに、waitPerTry 秒まで、run loop の 1 回りごとに着いたかを見る。回りの数でなく時間で待つのは、
+    /// 一覧が並べ直されるのは画面の書き換えの時 (1/60 秒ごと) で、run loop は、その間に何回も回るため
+    /// (この Mac で、1 回ごとに 3 回りだけ待つ形では、同じ一覧の中の跳びが 18 回り (0.06 秒) のあいだ着かず、
+    /// 6 回とも動かしていた。行が現れたのは、跳びを終えた後だった)。
+    /// 新しい跳びが来たら、古い跳びは止める。追いかけるのは、やめる (文字起こし中の結果でも、跳んだ行を見ていられるように)
     private func jumpTo(_ jump: PracticeController.ListJump) {
         guard let id = rowID(for: jump) else { return }
         if follow.isOn, job.status == .running { follow.isOn = false }
         UILoadHooks.listJumped(to: id)
+        let arrival = arrival
+        let proxy = proxy
+        let generation = arrival.begin(id)
         Task { @MainActor in
-            proxy.scrollTo(id, anchor: .center)
-            await MainRunLoopTurn.afterRedraw()
+            tries: for _ in 0..<ListJumpArrival.maxTries {
+                guard arrival.isLatest(generation) else { return }
+                UILoadHooks.listJumpTried()
+                proxy.scrollTo(id, anchor: .center)
+                let until = DispatchTime.now().uptimeNanoseconds + UInt64(ListJumpArrival.waitPerTry * 1e9)
+                repeat {
+                    await MainRunLoopTurn.afterRedraw(timeout: ListJumpArrival.waitPerTry)
+                    UILoadHooks.listJumpWaited(arrived: arrival.hasArrived, target: id)
+                    guard arrival.isLatest(generation) else { return }
+                    if arrival.hasArrived { break tries }
+                } while DispatchTime.now().uptimeNanoseconds < until
+            }
+            guard arrival.isLatest(generation) else { return }
             proxy.scrollTo(id, anchor: .center)
         }
     }
@@ -433,6 +455,40 @@ struct CurrentLineTracker: View {
         guard low > 0 else { return nil }
         let item = items[low - 1]
         return t < max(item.end, item.start + 0.3) ? item.id : nil
+    }
+}
+
+/// 一覧が跳ぶ先の行が、本当に現れたか (一覧ごとに 1 つ。見張らない入れ物なので、行・一覧の body を動かさない)。
+/// 行は onAppear・onDisappear で、自分の id を知らせるだけ (一覧の body では、中を見ない)
+@MainActor
+final class ListJumpArrival {
+    /// 跳ぶ先へ動かす回数の上限 (着いたら、そこでやめる)
+    static let maxTries = 6
+    /// 1 回動かすごとに、着いたかを見ながら待つ時間の上限 (秒。画面の書き換え 6 回分ほど)
+    static let waitPerTry = 0.1
+    /// いま一覧に出ている行 (LazyVStack が作った、見える所のあたりの行)
+    private var shown: Set<UUID> = []
+    /// 跳ぶ先の行
+    private(set) var target: UUID?
+    /// 跳びの番号 (新しい跳びが来ると増える。古い跳びは、自分の番号が古ければ止まる)
+    private(set) var generation = 0
+
+    /// 跳びを始める (番号を返す)
+    func begin(_ id: UUID) -> Int {
+        generation += 1
+        target = id
+        return generation
+    }
+
+    /// その番号が、いちばん新しい跳びか
+    func isLatest(_ number: Int) -> Bool { number == generation }
+
+    /// 跳ぶ先の行が、一覧に出ているか
+    var hasArrived: Bool { target.map { shown.contains($0) } ?? false }
+
+    /// 行が現れた・消えた (PlayableRow から)
+    func rowShown(_ id: UUID, _ isShown: Bool) {
+        if isShown { shown.insert(id) } else { shown.remove(id) }
     }
 }
 

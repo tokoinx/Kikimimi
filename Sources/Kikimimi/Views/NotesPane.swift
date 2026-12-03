@@ -43,7 +43,8 @@ struct NotesPane: View {
     }
 }
 
-/// 結果の右の、メモの欄と、その左の区切り (つかんで左右に動かすと、メモの欄の幅が変わる)。
+/// 結果の右の、メモの欄・要約の欄と、その左の区切り (つかんで左右に動かすと、欄の幅が変わる)。
+/// 「メモ」と「要約」の両方が入の時は、1 つの右の欄の中で、上に要約・下にメモを縦に並べる (幅は notesWidth を共に使う)。
 /// メモの欄の幅 (動かしている最中の幅と設定の notesWidth) を見るのは、この部品だけにする
 /// (結果の画面が見ると、区切りを動かすたびに、結果の画面の body が動き、数千行の一覧の行を作り直すことになる)。
 /// 区切りを動かしているあいだは、この部品の中の幅だけが変わる。設定には、離したときだけ書く
@@ -82,10 +83,32 @@ struct NotesSidebar: View {
                             dragWidth = nil
                         }
                 )
-            NotesPane(job: job)
-                .frame(width: CGFloat(width))
+            VStack(spacing: 0) {
+                // 要約の中身を見るのは OutlinePane だけ、メモの中身を見るのは NotesPane だけ
+                if model.showOutline {
+                    OutlinePane(job: job)
+                        .frame(maxHeight: .infinity)
+                }
+                if model.showOutline && model.showNotes {
+                    Divider()
+                }
+                if model.showNotes {
+                    NotesPane(job: job)
+                        .frame(maxHeight: .infinity)
+                }
+            }
+            .frame(width: CGFloat(width))
         }
         .frame(maxHeight: .infinity)
+        // 確認の最中だけ、右の欄の幅を覚える (状態にはしない)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            if UILoadHooks.isActive { UILoadHooks.sidePaneWidth = Double(width) }
+        }
+        .onDisappear {
+            if UILoadHooks.isActive { UILoadHooks.sidePaneWidth = 0 }
+        }
     }
 
     /// 幅を、設定の範囲 (220〜520) と、一覧に 360 pt を残す幅に収める (並べている欄の幅がわからないうちは、設定の範囲だけ)

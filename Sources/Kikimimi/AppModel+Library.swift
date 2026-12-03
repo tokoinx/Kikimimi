@@ -96,6 +96,7 @@ extension AppModel {
             job.versions = document.versions
             job.notes = document.notes
             job.postNote = document.postNote
+            job.outline = document.outline
             job.status = .done
             job.progress = 1
             job.message = L("Done")
@@ -179,7 +180,8 @@ extension AppModel {
                              vadSkippedAutomatically: job.vadSkippedAutomatically, transcript: transcript, versions: job.versions,
                              notes: job.notes,
                              // 「録音のあいだ一時停止しています」は、その時だけの知らせなので、保存しない
-                             postNote: job.postNoteIsPause ? nil : job.postNote)
+                             postNote: job.postNoteIsPause ? nil : job.postNote,
+                             outline: job.outline)
     }
 
     /// 1 秒ほどあとに document.json を書く。待っているあいだの変化は、その 1 回にまとめる

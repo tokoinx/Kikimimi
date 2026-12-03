@@ -116,6 +116,74 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(store.load(id: doc.id)?.postNote, "翻訳できませんでした: test", "the document itself keeps it")
     }
 
+    private func sampleOutline(_ doc: SavedDocument) -> Outline {
+        let segments = doc.transcript.segments
+        return Outline(language: "ja", model: "Qwen3.5 4B", date: Date(timeIntervalSinceReferenceDate: 815_000_000.25),
+                       summary: [Outline.Point(text: "要点 \"quoted\" \\ 🎧", source: segments[0].id, time: segments[0].start)],
+                       chapters: [Outline.Chapter(title: "はじめに", start: segments[0].id, time: 0,
+                                                  points: [Outline.Point(text: "オーケストラの話", source: segments[1].id,
+                                                                         time: segments[1].start)]),
+                                  Outline.Chapter(title: "答え", start: segments[2].id, time: segments[2].start, points: [])])
+    }
+
+    /// 要約: 在る時だけ書き、読み直すと同じ。項目の無い古いファイルは nil。書き方の番号は 1 のまま
+    func testOutlineIsWrittenOnlyWhenSetAndRoundTrips() throws {
+        var doc = document()
+        try store.save(doc)
+        var json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("outline"), "no key when there is no summary")
+        XCTAssertNil(store.load(id: doc.id)?.outline, "an old document without the key reads as nil")
+        doc.outline = sampleOutline(doc)
+        try store.save(doc)
+        json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertTrue(json.contains("\"outline\""), json)
+        XCTAssertTrue(json.contains("\"formatVersion\" : 1"), "the format number stays 1")
+        XCTAssertEqual(store.load(id: doc.id)?.outline, doc.outline)
+        XCTAssertEqual(store.load(id: doc.id), doc)
+        // 外すと、書かない
+        doc.outline = nil
+        try store.save(doc)
+        json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("outline"))
+    }
+
+    /// とても長い要約は、読み込みで上限に切る。読めない形の要約は、無いのと同じにして、文書の残りは読む
+    func testVeryLongOrBrokenOutlineIsCutOrDroppedWhenRead() throws {
+        var doc = document()
+        var big = sampleOutline(doc)
+        big.chapters = Array(repeating: Outline.Chapter(title: String(repeating: "見", count: 900), start: UUID(), time: 1,
+                                                        points: Array(repeating: big.summary[0], count: 10)),
+                             count: Outline.maxChapters + 50)
+        big.summary = Array(repeating: Outline.Point(text: String(repeating: "あ", count: 5000), source: UUID(), time: 2), count: 30)
+        doc.outline = big
+        try store.save(doc)
+        let back = try XCTUnwrap(store.load(id: doc.id)?.outline)
+        XCTAssertEqual(back, big.clipped())
+        XCTAssertEqual(back.chapters.count, Outline.maxChapters)
+        XCTAssertEqual(back.summary.count, Outline.maxSummaryPoints)
+        XCTAssertEqual(back.summary[0].text.count, Outline.maxPointLength)
+        // 形の壊れた要約 (文字列でなく数): 文書は読め、要約だけが nil
+        let url = store.documentURL(for: doc.id)
+        var json = try String(contentsOf: url, encoding: .utf8)
+        let range = try XCTUnwrap(json.range(of: "\"outline\" : {"))
+        json.replaceSubrange(range, with: "\"outline\" : 12, \"unused\" : {")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        let reread = try XCTUnwrap(store.load(id: doc.id))
+        XCTAssertNil(reread.outline)
+        XCTAssertEqual(reread.transcript, doc.transcript)
+    }
+
+    /// 要約は、版には入らない
+    func testOutlineIsNotInVersions() throws {
+        var doc = document(notes: "メモ")
+        doc.outline = sampleOutline(doc)
+        try store.save(doc)
+        doc = try store.addVersion(to: doc, label: "A", origin: .manual, date: Date(timeIntervalSince1970: 1_800_000_500))
+        let data = try Data(contentsOf: store.versionURL(documentID: doc.id, versionID: doc.versions[0].id))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("outline"))
+        XCTAssertEqual(store.load(id: doc.id)?.outline, doc.outline, "the document itself keeps it")
+    }
+
     /// 訳した言語の記録: 入れた時だけ書き、読み直せる。記録の無い古い document.json は nil (その訳は日本語)
     func testTranslationLanguageIsWrittenOnlyWhenSetAndRoundTrips() throws {
         var doc = document()

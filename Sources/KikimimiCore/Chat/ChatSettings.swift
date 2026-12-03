@@ -233,6 +233,10 @@ extension SettingKey {
             return ChatSettingPresentation(labelKey: LKey("Notes"),
                                            summary: "On the result screen, show the notes pane on the right.",
                                            page: nil)
+        case .showOutline:
+            return ChatSettingPresentation(labelKey: LKey("Summary"),
+                                           summary: "On the result screen, show the summary and chapters pane on the right.",
+                                           page: nil)
         case .practiceDictation:
             return ChatSettingPresentation(labelKey: LKey("Show the dictation box"),
                                            summary: "Show the dictation box under the result, for listening practice.",

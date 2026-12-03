@@ -175,8 +175,8 @@ extension AppModel {
         let learned = useLedger ? ledger : nil
         // 監査で、同じ音の語を話の流れで見直すか (設定。仕事を始めた時に決める)
         let contextCheck = auditContextCheck
-        // 監査には監査用の差分、翻訳 (全体・行・訳し直し) には翻訳用の差分だけ (`activeAdapterPath(for:)`)
-        let adapter = activeAdapterPath(for: task.adapterKind)
+        // 監査には監査用の差分、翻訳 (全体・行・訳し直し) には翻訳用の差分だけ (`activeAdapterPath(for:)`)。要約には使わない
+        let adapter = task.adapterKind.flatMap { activeAdapterPath(for: $0) }
         let language = transcript.language
         // 訳す先は、仕事を始めた時に決める (訳している途中に設定の言語が変わっても、この言語で終える)
         let target = translationTarget(for: transcript)
@@ -441,15 +441,71 @@ extension AppModel {
                 }
                 job.postNote = Self.memoryNote(job.postNote, used: summary.fromMemory)
                 if usesLLM { job.postNote = adapterNote(job.postNote) }
+
+            case .summarize:
+                // 頼んだ後に LLM を消した: 前の要約のまま、LLM が要る事を知らせる
+                guard useLLM else {
+                    job.postNote = llmNeededForSummary
+                    return
+                }
+                if pauseIfRecording(.summarize, job: job) { return }
+                job.postState = .running(.summarize, message: preparing ? L("Summarizing… (loading the LLM)") : L("Summarizing…"),
+                                         progress: nil)
+                let segments = transcript.segments
+                // 書く言語は、訳す先の言語の設定 (仕事を始めた時に決める)
+                let outputLanguage = translationLanguage
+                // LLM の答えを読めなかったまとまりの数 (保存しない)
+                let unread = LockedBox<Int>()
+                // 差分は使わない (adapter は nil)。LLM の列 (`llm.run`) を通すので、チャットは呼び出しの合間に割り込める
+                let outline = try await llm.run(modelPath: selection.url.path, adapterPath: nil,
+                                                shouldCancel: { flag.isSet }) { engine in
+                    try Outliner.outline(segments: segments, outputLanguage: outputLanguage, modelName: selection.name,
+                                         generator: engine, shouldCancel: { flag.isSet },
+                                         onProgress: { done, total in
+                                             Task { @MainActor in
+                                                 guard case .running(.summarize, _, _) = job.postState, job.postCancel === flag else { return }
+                                                 job.postState = .running(.summarize, message: L("Summarizing %1$d/%2$d", done, total),
+                                                                          progress: total > 0 ? Double(done) / Double(total) : nil)
+                                             }
+                                         },
+                                         onUnread: { unread.value = $0 })
+                }
+                // 作っている間に、結果が変わって区間が無くなっていても、要約は使う (押すと、時刻でいちばん近い行へ跳ぶ)
+                job.outline = outline
+                if let count = unread.value, count > 0 {
+                    job.postNote = LPlural(count, one: "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.",
+                                           other: "The LLM’s answer could not be read in %d places, so the summary may miss parts of the recording.")
+                }
             }
         } catch {
-            if flag.isSet || (error as? LLMError) == .cancelled {
-                job.postNote = task == .audit ? L("The audit was canceled.") : L("Translation was canceled. What was translated so far is kept.")
-            } else {
-                job.postNote = task == .audit ? L("Could not audit: %@", error.localizedDescription)
+            let cancelled = flag.isSet || (error as? LLMError) == .cancelled
+            switch task {
+            case .audit:
+                job.postNote = cancelled ? L("The audit was canceled.") : L("Could not audit: %@", error.localizedDescription)
+            case .translate, .translateLines:
+                job.postNote = cancelled ? L("Translation was canceled. What was translated so far is kept.")
                     : L("Could not translate: %@", error.localizedDescription)
+            case .summarize:
+                // 要約は、出来上がった時だけ入れ替えるので、前の要約のまま
+                job.postNote = cancelled ? L("Making the summary was canceled. The previous summary is kept.")
+                    : L("Could not summarize: %@", error.localizedDescription)
             }
         }
+    }
+
+    /// 要約とチャプターを作る (結果の画面の要約の欄の「要約を作る」「作り直す」。自動では走らせない)。
+    /// LLM が無い時は、翻訳の時と同じ形で、取得を案内する
+    func summarize(_ job: Job) {
+        guard isLLMInstalled || llm.selfTestGenerator != nil else {
+            errorMessage = llmNeededForSummary
+            return
+        }
+        schedulePostTasks(for: job, automatic: false, tasks: [.summarize])
+    }
+
+    /// LLM が無いので要約を作れない時の知らせ
+    private var llmNeededForSummary: String {
+        L("Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.", currentLLM.name)
     }
 
     /// 録音のあいだ一時停止しているときのお知らせ

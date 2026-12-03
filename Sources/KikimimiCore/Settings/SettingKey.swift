@@ -31,6 +31,7 @@ import Foundation
     // 結果の画面
     case showBilingual
     case showNotes
+    case showOutline
     case notesWidth
     case practice
     case practiceDictation
@@ -201,6 +202,9 @@ extension SettingKey {
             return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
         case .showNotes:
             return SettingDefinition(kind: .toggle, defaultValue: .bool(false))
+        case .showOutline:
+            // 結果の右に要約の欄を出す (「メモ」と同じ扱い)
+            return SettingDefinition(kind: .toggle, defaultValue: .bool(false))
         case .notesWidth:
             return SettingDefinition(kind: .number(SettingDefinition.notesWidthRange), defaultValue: .double(320))
         case .practice:
@@ -225,7 +229,7 @@ extension SettingKey {
         case .initialPrompt, .practice: return raw
         case .preferAccuracy, .useVAD, .autoVADOff, .filterHallucinations, .hideFillers, .autoMixedLanguage, .livePreview,
              .autoAudit, .auditContextCheck, .autoTranslate, .useLedger, .reuseTranslationMemory, .useAdapter,
-             .showBilingual, .showNotes, .notesWidth, .practiceDictation:
+             .showBilingual, .showNotes, .showOutline, .notesWidth, .practiceDictation:
             return raw
         }
     }

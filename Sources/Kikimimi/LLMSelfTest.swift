@@ -124,6 +124,12 @@ enum LLMSelfTest {
                 return 1
             }
 
+            // 要約とチャプター: 内蔵の短い見本で、話題が 1 つ以上・どの要点の元の行も、その話題の範囲の中に在る
+            guard outlineCheck(engine: engine, strict: strict) else {
+                log("SELFTEST FAILED: the summary and chapters check went wrong")
+                return 1
+            }
+
             let duplicateRemoved = report.changes.contains { $0.original.id == segments[3].id && $0.kind == .delete && $0.isConfident }
             if let target {
                 return check(target: target, sources: sources, translations: translations, failed: failed,
@@ -197,6 +203,56 @@ enum LLMSelfTest {
             return ok
         } catch {
             log("LLM AUDIT LEDGER: NG (\(error.localizedDescription))")
+            return false
+        }
+    }
+
+    /// 要約の見本 (英語の 12 行。話題は 3 つ: 料理教室の始め・材料・焼き方)
+    private static let outlineSamples: [TranscriptSegment] = [
+        "Hello everyone, and welcome to our cooking class.", "Today we will bake a simple loaf of bread.",
+        "The class takes about two hours.", "First, let us look at the ingredients.",
+        "You need flour, water, salt, and a little yeast.", "Use warm water, not hot water, for the yeast.",
+        "Mix everything in a large bowl for five minutes.", "Next, we bake the bread.",
+        "Heat the oven to two hundred degrees.", "Bake the loaf for about forty minutes.",
+        "Let it cool before you cut it.", "Thank you, and enjoy your bread."
+    ].enumerated().map { TranscriptSegment(start: Double($0.offset) * 3, end: Double($0.offset) * 3 + 3, text: $0.element) }
+
+    /// 要約とチャプターを、本物のエンジンで作る。話題が 1 つ以上で、どの見出し・要点も見本の区間を元にしていて、
+    /// 話題は区間の順に並び、要点はその話題の範囲の中に在る事を見る。答えの中身 (文) は見ない (CI の小さいモデルの答えは、でたらめなので)。
+    /// どのまとまりの答えも読めなかった時 (`OutlineError.unreadable`) は、--strict の時だけ失敗にする
+    static func outlineCheck(engine: LlamaEngine, strict: Bool) -> Bool {
+        let segments = outlineSamples
+        let clock = Date()
+        var unread = 0
+        do {
+            let outline = try Outliner.outline(segments: segments, outputLanguage: "en", modelName: engine.modelDescription,
+                                               generator: engine, shouldCancel: { false }, onUnread: { unread = $0 })
+            let order = Dictionary(segments.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
+            let starts = outline.chapters.map { order[$0.start] ?? -1 }
+            var inRange = true
+            for (i, chapter) in outline.chapters.enumerated() {
+                let end = i + 1 < starts.count ? starts[i + 1] : segments.count
+                for point in chapter.points where !(starts[i]..<end).contains(order[point.source] ?? -1) { inRange = false }
+            }
+            // 全体の要点は、どれもチャプター 1 つの物 (元の区間は、そのチャプターの始まり)
+            let chapterStarts = Set(outline.chapters.map(\.start))
+            let known = outline.summary.allSatisfy { chapterStarts.contains($0.source) }
+            let ordered = starts == starts.sorted() && Set(starts).count == starts.count && starts.first == 0
+            let ok = !outline.chapters.isEmpty && inRange && known && ordered
+            log("OUTLINE: \(ok ? "ok" : "NG") (\(outline.chapters.count) chapters, "
+                + "\(outline.chapters.map(\.points.count).reduce(0, +)) points, summary \(outline.summary.count), unread \(unread), "
+                + "points in their chapters \(inRange), summary lines at chapter starts \(known), chapters in order \(ordered), \(seconds(since: clock)))")
+            for (i, chapter) in outline.chapters.enumerated() {
+                log("  [\(starts[i] + 1)] \(chapter.title)")
+                for point in chapter.points { log("    - \(point.text) [\((order[point.source] ?? -1) + 1)]") }
+            }
+            for point in outline.summary { log("  summary: \(point.text) [\((order[point.source] ?? -1) + 1)]") }
+            return ok
+        } catch OutlineError.unreadable where !strict {
+            log("OUTLINE: no answer could be read (allowed without --strict), unread \(unread), \(seconds(since: clock))")
+            return true
+        } catch {
+            log("OUTLINE: NG (\(error.localizedDescription))")
             return false
         }
     }

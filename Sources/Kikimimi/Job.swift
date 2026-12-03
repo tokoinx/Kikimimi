@@ -84,6 +84,18 @@ final class Job: Identifiable {
     }
     /// postNote が「録音のあいだ一時停止しています」の知らせ (文ではなく、この印で見分ける)
     @ObservationIgnored var postNoteIsPause = false
+    /// 要約とチャプター (LLM で作る。保存する。版には入れない)。変わったら、結果と一緒に保存する。
+    /// これを見るのは要約の欄 (OutlinePane) と、書き出し・コピーだけにする (結果の画面や一覧が見ると、
+    /// 要約が出来るたびに、数千行の一覧まで作り直すことになる)
+    var outline: Outline? {
+        didSet {
+            if outline != oldValue { onChange?(self, .document) }
+            let has = outline != nil
+            if hasOutline != has { hasOutline = has }
+        }
+    }
+    /// 要約が在る (在るかどうかが変わったときだけ変わる。書き出しのメニューが見る)
+    private(set) var hasOutline = false
     /// 行の「訳」で頼まれた文の区間 (頼まれた順。訳し終えるまで残る。行ではこの区間に待ちの印を出す)
     var lineQueue: [UUID] = []
     /// 行の「訳」で頼まれた区間のうち、訳のある文を訳し直すもの (右クリックの「この文を訳し直す」)
@@ -165,12 +177,15 @@ enum PostTask: Equatable {
     case translate
     /// 行の「訳」で頼まれた文だけを訳す (頼まれた文は Job.lineQueue。1 つの仕事で、待っている文をまとめて順に訳す)
     case translateLines
+    /// 要約とチャプターを作る (手で押した時だけ)
+    case summarize
 
-    /// この仕事に渡す追加学習の差分の種類 (監査は監査用、翻訳は翻訳用)
-    var adapterKind: AdapterKind {
+    /// この仕事に渡す追加学習の差分の種類 (監査は監査用、翻訳は翻訳用)。要約には差分を使わない (nil)
+    var adapterKind: AdapterKind? {
         switch self {
         case .audit: return .audit
         case .translate, .translateLines: return .translation
+        case .summarize: return nil
         }
     }
 }

@@ -108,7 +108,9 @@ struct TranscriptDetailView: View {
                 let items = cache.items(of: transcript, job: job.id, done: job.status == .done,
                                         bilingual: bilingual, query: model.searchText, target: target,
                                         hideFillers: model.hideFillers)
-                // 右にメモの欄 (「メモ」を入れたときだけ)。メモの中身を見るのは NotesPane だけ (打つたびに一覧を作り直さない)。
+                // 右にメモの欄・要約の欄 (「メモ」「要約」を入れたときだけ。両方なら、1 つの欄の上に要約・下にメモ)。
+                // メモの中身を見るのは NotesPane だけ (打つたびに一覧を作り直さない)。要約の中身 (job.outline) を見るのも
+                // OutlinePane だけ (この body が見ると、要約が出来るたびに一覧を作り直す)。
                 // メモの欄の幅を見るのも NotesSidebar だけ (区切りを動かしても、この body は動かない)。
                 // 一覧は、メモを出しても消しても同じ場所に置く (置き場所を変えると一覧が作り直され、読んでいた位置が始めに戻る)。
                 // HSplitView は使わない: 下の NSSplitView が、中の部品に望みの大きさを尋ね、尋ねられた ScrollView は
@@ -121,7 +123,13 @@ struct TranscriptDetailView: View {
                 transcriptColumn(items: items, bilingual: bilingual, languageLabel: summary.languageLabel, target: target,
                                  flaggedIDs: flaggedIDs)
                         .frame(minWidth: CGFloat(NotesSidebar.listMinWidth), maxWidth: .infinity, maxHeight: .infinity)
-                    if model.showNotes {
+                        // 確認の最中だけ、一覧の欄の幅を覚える (右の欄を出しても、一覧に 360 pt が残るかを見るため。状態にはしない)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.size.width
+                        } action: { width in
+                            if UILoadHooks.isActive { UILoadHooks.listColumnWidth = Double(width) }
+                        }
+                    if model.showNotes || model.showOutline {
                         NotesSidebar(job: job, space: space)
                     }
                 }
@@ -287,7 +295,7 @@ struct TranscriptControls: View {
             .frame(minWidth: 140, maxWidth: maxWidth)
     }
 
-    /// 「時刻」「対訳」「メモ」のチェック。字は 1 行のまま、縮めない
+    /// 「時刻」「対訳」「メモ」「要約」のチェック。字は 1 行のまま、縮めない
     @ViewBuilder
     private var toggles: some View {
         @Bindable var model = model
@@ -311,6 +319,11 @@ struct TranscriptControls: View {
             .lineLimit(1)
             .fixedSize()
             .help(L("Show a notes pane on the right (for what you understood, phrases to remember, and so on. What you write is saved automatically)"))
+        Toggle(L("Summary"), isOn: $model.showOutline)
+            .toggleStyle(.checkbox)
+            .lineLimit(1)
+            .fixedSize()
+            .help(L("Show a summary and chapters on the right, made by the LLM on your Mac (click a point to see the line it comes from)"))
     }
 
     /// 操作の列のボタンとメニュー。iconOnly のときは印だけにする (字は読み上げと .help に出す)。字は 1 行のまま、縮めない
@@ -375,6 +388,7 @@ struct TranscriptControls: View {
         var toggleTitles = [L("Timestamps")]
         if showsBilingualToggle { toggleTitles.append(L("Bilingual")) }
         toggleTitles.append(L("Notes"))
+        toggleTitles.append(L("Summary"))
         let toggles = toggleTitles.map { textWidths.width(of: $0) + m.checkbox }
 
         var buttons: [CGFloat] = []
@@ -513,18 +527,21 @@ struct PlayableRow<Content: View>: View {
     let targetName: String
     /// 対訳の行 (右クリックに「訳を直す…」を出す)
     let bilingual: Bool
+    /// 一覧が跳ぶ先の行が現れたかを知らせる先 (現れた・消えた時に、自分の id を渡すだけ)
+    let arrival: ListJumpArrival?
     let content: Content
     @State private var hovering = false
 
     @MainActor
     init(item: TranscriptListItem, job: Job, canPlay: Bool, highlight: RowHighlight, targetName: String,
-         bilingual: Bool = false, @ViewBuilder content: () -> Content) {
+         bilingual: Bool = false, arrival: ListJumpArrival? = nil, @ViewBuilder content: () -> Content) {
         self.item = item
         self.job = job
         self.canPlay = canPlay
         self.highlight = highlight
         self.targetName = targetName
         self.bilingual = bilingual
+        self.arrival = arrival
         self.content = content()
         // 画面の重さの確認が、一覧が作った行の数を数える (ふだんは Bool を 1 つ見るだけ)。一覧が終わりへ飛ぶと、
         // LazyVStack はすべての行を作るが (1 つ 0.1 ms ほど)、並べるのは見える分だけなので、重さは body の数 (下) で見る
@@ -562,8 +579,15 @@ struct PlayableRow<Content: View>: View {
             hovering = inside
         }
         // 画面の重さの確認が、一覧に出ている行を知る (横断検索で跳んだ行が見えているか。ふだんは Bool を 1 つ見るだけ)
-        .onAppear { UILoadHooks.rowShown(item.id, true) }
-        .onDisappear { UILoadHooks.rowShown(item.id, false) }
+        // 一覧が跳ぶ先の行に着いたかも、ここで知らせる (見張らない入れ物に id を渡すだけ)
+        .onAppear {
+            arrival?.rowShown(item.id, true)
+            UILoadHooks.rowShown(item.id, true)
+        }
+        .onDisappear {
+            arrival?.rowShown(item.id, false)
+            UILoadHooks.rowShown(item.id, false)
+        }
         .help(canPlay ? hint(isPlaying) : "")
         .contextMenu {
             if canPlay {
@@ -1250,7 +1274,7 @@ struct PostProcessBar: View {
         VStack(alignment: .leading, spacing: 6) {
             if case .running(let task, let message, let progress) = job.postState {
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: task == .audit ? "checkmark.seal" : "character.bubble")
+                    Image(systemName: PostProcessBar.symbol(for: task))
                         .foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading, spacing: 4) {
                         if let progress {
@@ -1289,8 +1313,18 @@ struct PostProcessBar: View {
             case .audit: return L("Audit")
             case .translate: return L("Translation")
             case .translateLines: return L("Translation of the selected sentences")
+            case .summarize: return L("Summary")
             }
         }.joined(separator: L(", "))
+    }
+
+    /// 仕事の印 (SF Symbols)。結果の一覧の行 (JobListView) も使う
+    static func symbol(for task: PostTask) -> String {
+        switch task {
+        case .audit: return "checkmark.seal"
+        case .translate, .translateLines: return "character.bubble"
+        case .summarize: return "list.bullet.rectangle"
+        }
     }
 }
 
@@ -1605,7 +1639,7 @@ struct ExportMenu: View {
 
     var body: some View {
         Menu {
-            ExportMenuItems(hasTranslation: hasTranslation, target: target, hasNotes: job.hasNotes)
+            ExportMenuItems(hasTranslation: hasTranslation, target: target, hasNotes: job.hasNotes, hasOutline: job.hasOutline)
         } label: {
             Label(L("Export"), systemImage: "square.and.arrow.up")
                 .actionLabelStyle(iconOnly: iconOnly)
@@ -1647,12 +1681,19 @@ struct ExportMenuItems: View {
     let target: String
     /// メモが空でない (「メモ (.md)」も出す)
     let hasNotes: Bool
+    /// 要約が在る (「要約 (.md)」も出す)
+    var hasOutline = false
 
     var body: some View {
         formats
-        if hasNotes {
+        if hasNotes || hasOutline {
             Divider()
+        }
+        if hasNotes {
             Button(L("Notes (.md)")) { model.exportNotes() }
+        }
+        if hasOutline {
+            Button(L("Summary (.md)")) { model.exportOutline() }
         }
     }
 

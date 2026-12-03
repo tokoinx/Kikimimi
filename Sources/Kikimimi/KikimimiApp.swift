@@ -8,6 +8,7 @@ import SwiftUI
 /// `--selftest-launch` は、ふつうに起動して、数秒後にウインドウができたかを確かめて終わる (起動しないときの診断用)。
 /// `--selftest-ui-load` は、ふつうに起動して、数千行の結果を出したまま再生や文字起こしと同じ変化を起こし、画面が固まらないかを測る。
 /// `--eval-llm` は、決まった場面で監査役・翻訳役を動かして成績を数える (評価ハーネス)。
+/// `--outline-llm` は、決まった場面で要約とチャプターを作って印刷する (出来ばえを見る道具)。
 /// `--export-translation-eval` は、訳の記憶の取り分けた直しを、評価の問題に書き出す。
 /// `--export-translation-training` は、訳の記憶の取り分けでない直しを、翻訳の追加学習のデータに書き出す
 @main
@@ -40,6 +41,10 @@ enum KikimimiMain {
         }
         if args.contains("--eval-llm") {
             exit(LLMEvalRunner.run(arguments: args))
+        }
+        // 要約とチャプターを、本物の LLM で場面ごとに作って印刷する (出来ばえを人が見る道具。画面は出さない)
+        if args.contains("--outline-llm") {
+            exit(OutlineTool.run(arguments: args))
         }
         // 訳の記憶の取り分けた直しを、翻訳の評価の問題に書き出す (LLM は使わない)
         if args.contains("--export-translation-eval") {
@@ -492,7 +497,8 @@ struct KikimimiApp: App {
                     // 文字起こしの最中は数えない (区間が増えるたびにメニューを作り直すので、区間を全部見ることになる)
                     ExportMenuItems(hasTranslation: model.selectedJob.map {
                         $0.status == .done && ($0.transcript?.hasTranslation ?? false)
-                    } ?? false, target: selectedTranslationTarget, hasNotes: model.selectedJob?.hasNotes ?? false)
+                    } ?? false, target: selectedTranslationTarget, hasNotes: model.selectedJob?.hasNotes ?? false,
+                                    hasOutline: model.selectedJob?.hasOutline ?? false)
                         .environment(model)
                 }
                 .disabled(model.selectedJob?.status != .done)

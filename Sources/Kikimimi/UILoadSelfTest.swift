@@ -101,12 +101,14 @@ enum UILoadSelfTest {
         // 保存の確認の、行を直す画面・訳を直す画面の欄に文を入れる段 (シートを 3 回開く。数秒) のぶんも足す (fieldInput)
         let typing = 10.0 + 15.0
         let llmFailure = 10.0
+        // 要約の確認の段 (OUTLINE CHECK。要約を 3 回、LLM の代わりで。ライブラリの読み直し・狭いウインドウ・絵 31。数秒〜十数秒) のぶんも足す (outline)
+        let outline = 30.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)
         let experiment = LoadRun.experimentEnabled ? 100.0 : 0.0
         // 一覧が終わりへ小刻みに追いつく (macOS 15 以降。burst ごとに 1 秒ほど) のを待つぶんと、止まるかの確かめのぶんも足す (catchUp)
         let catchUp = 20.0
-        let hangLimit = base + llmFailure + experiment + catchUp
+        let hangLimit = base + llmFailure + experiment + catchUp + outline
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
@@ -192,6 +194,9 @@ enum UILoadSelfTest {
         lines += librarySearch.lines
         let filler = await load.fillerCheck()
         lines += filler.lines
+        // 要約の確認 (OUTLINE CHECK。UILoadOutlineCheck.swift。絵 31)。失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library)
+        let outline = await load.outlineCheck(root: libraryRoot, screenshots: screenshots)
+        lines += outline.lines
 
         // 4. 音声があれば、1 行を本当に再生して、行の終わりで止まるかを見る
         var lineFailed = false
@@ -231,7 +236,8 @@ enum UILoadSelfTest {
         var failed: Set<UILoadExit> = []
         if slow { failed.insert(.slow) }
         if lineFailed { failed.insert(.line) }
-        if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || librarySearch.failed || filler.failed {
+        if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || librarySearch.failed || filler.failed
+            || outline.failed {
             failed.insert(.library)
         }
         if practiceFailed { failed.insert(.practice) }

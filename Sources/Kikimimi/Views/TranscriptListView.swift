@@ -44,6 +44,8 @@ struct TranscriptListView: View {
     /// 文字起こし中に、一覧の終わりを追いかけるか。この body では中を見ない (見ると、一覧の中を押すたびに body が動く)。
     /// 一覧ごとに 1 つ (始めは追いかける)。イベントの見張りも、この一覧の ListFollow が自分の分だけを入れ、自分の分だけを外す
     @State private var follow = ListFollow()
+    /// 跳ぶ先の行が現れたか。行が知らせ、CurrentLineTracker が見る。この body では中を見ない
+    @State private var arrival = ListJumpArrival()
 
     var body: some View {
         // アプリの確認だけが使う: この body が動いた回数を数える (ふだんは Bool を 1 つ見るだけ)
@@ -56,6 +58,7 @@ struct TranscriptListView: View {
         // 中を見ずに、入れ物そのものを渡す (行・見えない部品・ボタンが、それぞれ要るものだけを見る)
         let highlight = self.highlight
         let follow = self.follow
+        let arrival = self.arrival
         // 一覧の大きさは、外から与えられた大きさに決める (GeometryReader は、与えられた大きさをそのまま取り、
         // 中の部品に望みの大きさを尋ねない)。親の部品が ScrollView に望みの大きさを尋ねると、ScrollView は中身を
         // すべて測るので、LazyVStack が行をすべて作る: GitHub の Mac で 3000 行のとき、終わったジョブを選ぶ 1 回が
@@ -77,11 +80,13 @@ struct TranscriptListView: View {
                                    targetName: TranslationTarget.displayName(for: target), emptyMessage: emptyMessage,
                                    canPlay: canPlay, translating: translating, showTimestamps: showTimestamps,
                                    compactTranslation: compactTranslation,
-                                   highlightText: highlightText, running: running, highlight: highlight, follow: follow)
+                                   highlightText: highlightText, running: running, highlight: highlight, follow: follow,
+                                   arrival: arrival)
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .background(Color(nsColor: .controlBackgroundColor))
-                .background(CurrentLineTracker(job: job, items: items, highlight: highlight, follow: follow, proxy: proxy))
+                .background(CurrentLineTracker(job: job, items: items, highlight: highlight, follow: follow,
+                                               arrival: arrival, proxy: proxy))
                 // 練習の行を、一覧の行に合わせる (一覧が変わったときだけ知らせる)
                 .background(PracticeRowsFeeder(job: job, items: items, bilingual: bilingual, target: target))
                 .background(
@@ -127,6 +132,7 @@ private struct TranscriptRows: View {
     let running: Bool
     let highlight: RowHighlight
     let follow: ListFollow
+    let arrival: ListJumpArrival
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -142,7 +148,7 @@ private struct TranscriptRows: View {
             // 行と、その下の区切りの線 (行の背景の外に、行の余白と同じだけ内側へ寄せて引く。最後の行の下には引かない)
             VStack(alignment: .leading, spacing: 0) {
                 PlayableRow(item: item, job: job, canPlay: canPlay, highlight: highlight, targetName: targetName,
-                            bilingual: bilingual) {
+                            bilingual: bilingual, arrival: arrival) {
                     if bilingual {
                         BilingualRow(item: item, isTranslating: translating, showTimestamp: showTimestamps,
                                      highlight: highlightText, job: job, targetName: targetName,

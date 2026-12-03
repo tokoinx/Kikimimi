@@ -34,13 +34,16 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
     /// 監査・翻訳の後の知らせ (例: 「N か所で読めなかった」「翻訳できませんでした」)。
     /// 出した時の画面の言語のまま。無い時は nil (項目ごと書かない。古いファイルも nil と読む)。版には入れない
     public var postNote: String?
+    /// 要約とチャプター (`Outliner`)。無い時は nil (項目ごと書かない。古いファイルも nil と読む)。版には入れない。
+    /// 読む時は、長さの上限で切る (`Outline.clipped()`)。読めない形の時は、無いのと同じにする (文書の全体は読む)
+    public var outline: Outline?
 
     public init(formatVersion: Int = SavedDocument.currentFormatVersion, id: UUID = UUID(), title: String,
                 sourcePath: String? = nil, isRecording: Bool = false, createdAt: Date = Date(),
                 updatedAt: Date? = nil, languageCode: String? = nil, autoMixedFrom: String? = nil,
                 vadSkippedAutomatically: Bool = false,
                 transcript: Transcript, versions: [VersionInfo] = [], notes: String = "",
-                postNote: String? = nil) {
+                postNote: String? = nil, outline: Outline? = nil) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -55,11 +58,12 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         self.versions = versions
         self.notes = notes
         self.postNote = postNote
+        self.outline = outline
     }
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, id, title, sourcePath, isRecording, createdAt, updatedAt
-        case languageCode, autoMixedFrom, vadSkippedAutomatically, transcript, versions, postNote
+        case languageCode, autoMixedFrom, vadSkippedAutomatically, transcript, versions, postNote, outline
     }
 
     public init(from decoder: Decoder) throws {
@@ -83,6 +87,7 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         // 知らせは、上限の長さで切って読む。空の文は、無いのと同じにする
         let note = try c.decodeIfPresent(String.self, forKey: .postNote)
         postNote = note.flatMap { $0.isEmpty ? nil : String($0.prefix(SavedDocument.maxPostNoteLength)) }
+        outline = ((try? c.decodeIfPresent(Outline.self, forKey: .outline)) ?? nil)?.clipped()
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -100,6 +105,7 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         try c.encode(transcript, forKey: .transcript)
         try c.encode(versions, forKey: .versions)
         if let postNote, !postNote.isEmpty { try c.encode(postNote, forKey: .postNote) }
+        try c.encodeIfPresent(outline, forKey: .outline)
     }
 
     /// いちばん新しい、自分で残した版 (「いちばん新しい版に上書き」で上書きするもの)

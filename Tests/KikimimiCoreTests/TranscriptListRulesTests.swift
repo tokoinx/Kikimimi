@@ -95,6 +95,8 @@ final class TranscriptListRulesTests: XCTestCase {
         // メモ (Job.notes と、メモの欄の幅・出すか)
         (#"\.\s*notes\b"#, "notes (job.notes)"),
         (#"\b(notesSaved|notesRevision|notesSpace|NotesSpace|notesWidth|showNotes)\b"#, "notes state"),
+        // 要約 (Job.outline と、要約の欄を出すか)
+        (#"\b(outline|hasOutline|showOutline|Outline)\b"#, "summary (job.outline)"),
         // 追いかけるか (ListFollow.isOn)
         (#"\.\s*isOn\b"#, "follow state (ListFollow.isOn)"),
         // 行の色 (RowHighlight の中・RowTintCell)
@@ -157,6 +159,18 @@ final class TranscriptListRulesTests: XCTestCase {
         XCTAssertEqual(found, [],
                        "Rule 4: the rows must not read the playback position (it changes many times a second, and every row would be "
                            + "drawn again). Read the row tint through RowHighlight (TranscriptListSupport.swift). \(Self.reasonsAt)")
+    }
+
+    /// 結果の画面 (TranscriptDetailView の body) は、要約の中身 (job.outline) を読まない: 読むと、要約が出来るたびに
+    /// 結果の画面の body が動き、一覧を作り直すことになる。読むのは要約の欄 (OutlinePane) だけ (メモの NotesPane と同じ)
+    func testRule4DetailViewDoesNotReadTheSummary() throws {
+        let detail = try SwiftCode.read(SwiftCode.detailFile)
+        let body = try XCTUnwrap(detail.typeText("TranscriptDetailView"), "found no `struct TranscriptDetailView` (did the scan break?)")
+        for (pattern, what) in [(#"\.\s*outline\b"#, "job.outline"), (#"\bhasOutline\b"#, "job.hasOutline"),
+                                (#"\bOutlinePane\b"#, "OutlinePane (put it in NotesSidebar)")] {
+            XCTAssertNil(body.range(of: pattern, options: .regularExpression),
+                         "Rule 4: TranscriptDetailView must not read \(what); only OutlinePane reads the summary. \(Self.reasonsAt)")
+        }
     }
 
     // MARK: 走査の道具そのもの

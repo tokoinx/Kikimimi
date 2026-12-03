@@ -649,7 +649,9 @@ final class MonkeyTests: XCTestCase {
                                         transcript: transcript,
                                         // 監査・翻訳の後の知らせ (変な文のかけらを含む。無い時も在る)
                                         postNote: rng.int(0...2) == 0 ? nil
-                                            : rng.text(from: MonkeyPool.textFragments, pieces: 0...4))
+                                            : rng.text(from: MonkeyPool.textFragments, pieces: 0...4),
+                                        // 要約 (変な文のかけら・端の時刻・多すぎる数を含む。無い時も在る)
+                                        outline: rng.int(0...2) == 0 ? nil : Self.randomOutline(&rng))
                },
                describe: { document in "\(document.title.prefix(60)) / \(document.transcript.segments.count) segments" },
                check: { document in
@@ -661,6 +663,8 @@ final class MonkeyTests: XCTestCase {
                    expected.postNote = document.postNote.flatMap {
                        $0.isEmpty ? nil : String($0.prefix(SavedDocument.maxPostNoteLength))
                    }
+                   // 要約は、上限で切って読む
+                   expected.outline = document.outline?.clipped()
                    return back == expected ? nil : "reads back differently"
                })
     }
@@ -1115,6 +1119,68 @@ extension MonkeyTests {
                        }
                        for entry in entries where !XMLParser(data: entry.data).parse() {
                            return "\(content.rawValue): \(entry.name) is not well-formed XML"
+                       }
+                   }
+                   return nil
+               })
+    }
+
+    /// でたらめな要約 (保存の形の試験に使う)
+    static func randomOutline(_ rng: inout Monkey) -> Outline {
+        func point(_ rng: inout Monkey) -> Outline.Point {
+            Outline.Point(text: rng.text(from: MonkeyPool.textFragments, pieces: 0...3), source: UUID(),
+                          time: rng.pick(MonkeyPool.finiteDoubles))
+        }
+        let chapters = (0..<rng.pick([0, 1, 3, 9, 230])).map { _ -> Outline.Chapter in
+            Outline.Chapter(title: rng.text(from: MonkeyPool.textFragments, pieces: 0...3), start: UUID(),
+                            time: rng.pick(MonkeyPool.finiteDoubles), points: (0..<rng.int(0...6)).map { _ in point(&rng) })
+        }
+        return Outline(language: rng.pick(["ja", "en", "", "xx"]), model: rng.text(from: MonkeyPool.textFragments, pieces: 0...2),
+                       date: Date(timeIntervalSinceReferenceDate: Double(rng.int(-978_307_200...3_124_224_000))),
+                       summary: (0..<rng.int(0...10)).map { _ in point(&rng) }, chapters: chapters)
+    }
+
+    // 形 1「落ちない」: 要約を作る時に、LLM がどんな答え (番号の飛び・戻り・範囲の外・閉じない括弧・END の無い答え) を返しても落ちない。
+    // 出来た要約は、どの見出し・要点も、渡した区間を元にしていて、話題は区間の順に並び、要点は話題ごとに 2 つまで
+    func testOutlinerTakesAnyAnswer() {
+        let pieces = ["[", "]", "[1] ", "[2] ", "[3] ", "[7] ", "[40] ", "[0] ", "[-1] ", "[99999999999999999999] ", "- ", "-", " [",
+                      "1", "2", "5", "]\n", "\n", "END", "END\n", "Topic", "要点の文", "  ", "…", "😀", "\u{0}", "\r\n",
+                      "Opening of the talk", "key point here", "[1] Title\n- point text [2]\n", "[4] Next\n- other point [5]\n"]
+        monkey("outliner answers", rounds: 150,
+               make: { rng -> (lines: Int, answers: [String]) in
+                   (rng.pick([1, 2, 5, 9, 41, 85]), (0..<4).map { _ in rng.text(from: pieces, pieces: 0...14) })
+               },
+               describe: { "\($0.lines) lines, answers \($0.answers.map(\.debugDescription))" },
+               check: { input in
+                   let segments = (0..<input.lines).map {
+                       TranscriptSegment(start: Double($0) * 2, end: Double($0) * 2 + 2, text: "Line \($0) text")
+                   }
+                   let ids = Set(segments.map(\.id))
+                   let order = Dictionary(segments.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
+                   var calls = 0
+                   let llm = FakeOutlineLLM { _, _ in
+                       defer { calls += 1 }
+                       return input.answers[calls % input.answers.count]
+                   }
+                   let result: Outline
+                   do {
+                       result = try Outliner.outline(segments: segments, outputLanguage: "en", modelName: "m", generator: llm,
+                                                     shouldCancel: { false })
+                   } catch let error as OutlineError {
+                       return error == .unreadable ? nil : "unexpected \(error)"
+                   }
+                   if result.chapters.isEmpty { return "no chapters without an error" }
+                   let starts = result.chapters.map { order[$0.start] ?? -1 }
+                   if starts.first != 0 { return "the first chapter does not start at the first line" }
+                   if starts != starts.sorted() || Set(starts).count != starts.count { return "chapters out of order: \(starts)" }
+                   let points = result.summary + result.chapters.flatMap(\.points)
+                   if !points.allSatisfy({ ids.contains($0.source) }) { return "a point has an unknown line" }
+                   if result.chapters.contains(where: { $0.points.count > 2 }) { return "more than 2 points in a chapter" }
+                   if result.summary.count > 5 { return "more than 5 summary points" }
+                   for (i, chapter) in result.chapters.enumerated() {
+                       let end = i + 1 < starts.count ? starts[i + 1] : segments.count
+                       for p in chapter.points where !((starts[i]..<end).contains(order[p.source] ?? -1)) {
+                           return "a point is outside its chapter"
                        }
                    }
                    return nil

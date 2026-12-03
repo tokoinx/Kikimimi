@@ -9,12 +9,12 @@ final class SettingsGuardTests: XCTestCase {
     // MARK: 定義の中身
 
     func testKeys() {
-        XCTAssertEqual(SettingKey.allCases.count, 24)
+        XCTAssertEqual(SettingKey.allCases.count, 25)
         XCTAssertEqual(SettingKey.allCases.map(\.rawValue), [
             "uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
             "filterHallucinations", "hideFillers", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
             "autoAudit", "auditContextCheck", "translationLanguage", "autoTranslate", "useLedger", "reuseTranslationMemory",
-            "useAdapter", "showBilingual", "showNotes", "notesWidth", "practice", "practiceDictation"
+            "useAdapter", "showBilingual", "showNotes", "showOutline", "notesWidth", "practice", "practiceDictation"
         ])
     }
 
@@ -23,7 +23,7 @@ final class SettingsGuardTests: XCTestCase {
             .preferAccuracy: true, .useVAD: true, .autoVADOff: true, .filterHallucinations: true, .hideFillers: false,
             .autoMixedLanguage: true, .livePreview: true, .autoAudit: true, .auditContextCheck: true, .autoTranslate: true,
             .useLedger: true, .reuseTranslationMemory: true, .useAdapter: true, .showBilingual: true,
-            .showNotes: false, .practiceDictation: false
+            .showNotes: false, .showOutline: false, .practiceDictation: false
         ]
         for (key, value) in toggles {
             XCTAssertEqual(key.definition.kind, .toggle, key.rawValue)
@@ -57,7 +57,7 @@ final class SettingsGuardTests: XCTestCase {
             "uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
             "filterHallucinations", "hideFillers", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
             "autoAudit", "auditContextCheck", "translationLanguage", "autoTranslate", "useLedger", "reuseTranslationMemory",
-            "useAdapter", "showBilingual", "showNotes", "practiceDictation"
+            "useAdapter", "showBilingual", "showNotes", "showOutline", "practiceDictation"
         ])
         XCTAssertEqual(ChatSettingsCatalog.excludedKeys, ["chatResearch", "notesWidth", "practice"])
         // チャットに出す物は、どれも一覧に入る (数と JSON の設定には、出し方を付けない)
@@ -84,7 +84,7 @@ final class SettingsGuardTests: XCTestCase {
             "autoMixedLanguage": "on", "livePreview": "on", "initialPrompt": "",
             "llmModelID": LLMCatalog.defaultModelID, "autoAudit": "on", "auditContextCheck": "on", "translationLanguage": "ja",
             "autoTranslate": "on", "useLedger": "on", "reuseTranslationMemory": "on", "useAdapter": "on",
-            "showBilingual": "on", "showNotes": "off", "practiceDictation": "off"
+            "showBilingual": "on", "showNotes": "off", "showOutline": "off", "practiceDictation": "off"
         ])
     }
 

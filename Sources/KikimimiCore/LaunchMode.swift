@@ -13,6 +13,7 @@ public enum LaunchMode: Equatable, Sendable {
     /// 道具の起動の引数 (KikimimiMain が見ている物と同じ)
     public static let toolArguments: Set<String> = [
         "--eval-llm",
+        "--outline-llm",
         "--export-translation-eval",
         "--export-translation-training",
         "--export-training",

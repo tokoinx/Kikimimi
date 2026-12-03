@@ -78,6 +78,35 @@ enum UILoadHooks {
     static var shownRows: Set<UUID> = []
     /// 横断検索の当たりで、一覧が最後に跳んだ行の id (確認の最中だけ入れる)
     static var lastListJump: UUID?
+    /// 一覧が跳ぶ先へ動かした (scrollTo) 回数 (確認の最中だけ数える。跳ぶ前に 0 にして、着くまでの回数を見る)
+    static var listJumpTries = 0
+    /// そのあいだに待った描き直しの回数 (確認の最中だけ数える)
+    static var listJumpTurns = 0
+
+    /// 跳ぶ先の行を、確認の口 (shownRows) と、一覧の ListJumpArrival が、はじめて見た描き直しの番号 (確認の最中だけ入れる。
+    /// 2 つが食い違えば、着いたかの知らせ方がおかしい)
+    static var listJumpHookSawAt: Int?
+    static var listJumpArrivalSawAt: Int?
+
+    /// 一覧が、跳ぶ先へ動かしたあと、描き直しを 1 回待った (CurrentLineTracker から)
+    static func listJumpWaited(arrived: Bool, target: UUID) {
+        guard isActive else { return }
+        listJumpTurns += 1
+        if listJumpHookSawAt == nil, shownRows.contains(target) { listJumpHookSawAt = listJumpTurns }
+        if listJumpArrivalSawAt == nil, arrived { listJumpArrivalSawAt = listJumpTurns }
+    }
+
+    /// 一覧が、跳ぶ先へ 1 回動かした (CurrentLineTracker から)
+    static func listJumpTried() {
+        if isActive { listJumpTries += 1 }
+    }
+
+    /// 結果の画面の、一覧の欄の幅と、右の欄 (メモ・要約) の幅 (pt。確認の最中だけ入れる。右の欄が無い時は 0)
+    static var listColumnWidth = 0.0
+    static var sidePaneWidth = 0.0
+
+    /// 要約の「コピー」で、確認用の起動の時にクリップボードの代わりに残した文 (利用者のクリップボードには書かない)
+    static var lastCopiedOutline: String?
 
     /// 行が現れた・消えた (PlayableRow から)
     static func rowShown(_ id: UUID, _ shown: Bool) {

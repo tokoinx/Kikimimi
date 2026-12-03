@@ -16,6 +16,7 @@ final class LaunchModeTests: XCTestCase {
         XCTAssertEqual(LaunchMode(arguments: [bin, "--selftest-chat", "m.gguf"]), .selfTest)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--selftest-launch", "5", "--restore-windows"]), .selfTest)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--eval-llm"]), .tool)
+        XCTAssertEqual(LaunchMode(arguments: [bin, "--outline-llm", "m.gguf", "--set", "s.json"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-training"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-translation-eval"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-translation-training"]), .tool)
