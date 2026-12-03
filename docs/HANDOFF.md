@@ -15,8 +15,8 @@
 
 ## いまの状態 (2026-12-02)
 
-- 作業の枝は `feature/auditor-translation`。main は 00ce7d7 (PR tokoinx/Kikimimi#36 まで入っている)。枝は、その後に、本物の聞き取りの問題集と、それを作る道具・音の関門の直し (2f32b5f) と、記録を足した状態 (main には、まだ入れていない)。
-- `swift test`: 776 件で失敗 0 (手元)。CI は、481c046 (PR 36 の記録。コードは main と同じ) の後、2f32b5f の build を、この記録の後で見る。CI の小さいモデルでの `--selftest-llm` は、12-02 の監査の作りで通っている。CI の「Monkey tools」の段は、12-01 から関門 (失敗で build が落ちる)。
+- 作業の枝は `feature/auditor-translation`。main は 00ce7d7 (PR tokoinx/Kikimimi#36 まで入っている)。枝は、その後に、本物の聞き取りの問題集と、それを作る道具・音の関門の直し (2f32b5f)、記録だけの push ではビルドを走らせない CI の設定 (この記録と同じコミット) を足した状態 (main には、まだ入れていない)。
+- `swift test`: 776 件で失敗 0 (手元)。2f32b5f の CI は、まだ通っていない: 8e80438 の build (run 46905584903) は、1 回目・2 回目とも、GitHub の Mac が 15 分付かずに取り消された (段が 1 つも走っていない。コードの失敗ではない)。CI の設定を変えたこのコミットの build で、合わせて見る。CI の小さいモデルでの `--selftest-llm` は、12-02 の監査の作りで通っている。CI の「Monkey tools」の段は、12-01 から関門 (失敗で build が落ちる)。
 - アプリの確認 (3000 行、音声と絵つき) の OK の行は 7 つ: UI LOAD・LIBRARY・AUDIT FLOW・RETRANSLATE・PRACTICE・CHAT・ADAPTER MESSAGE。終了コード 0。絵は 29 枚 (23〜27 は、LLM の失敗の知らせと、チャットの間の「一時停止」。28 は、安全な起動の窓。29 は、行を直す画面で、上限を超えた入力を断った時の 1 行)。受け付ける行の数は 37 から。起動の確認 (`--selftest-launch`) の上限は 600 秒。
 - 手元の Mac: macOS 14.8.3、M1、16 GB、Xcode 16.2。CI の Mac: macos-15 (仮想、3 コア、7 GB)。macOS 15 以降の実機は、無い。
 - 近ごろ入れた物 (詳しくは、記録の同じ日付): 聞き取った文を手で直す機能と、直した組を覚える仕組み (11-22〜27)。一覧の決まり 4 を、アプリの確認が回数で見る (11-27)。訳の列が狭い時の並び (11-27・11-28)。LLM が失敗した時・答えが空や途中で切れた時の知らせと試験 (11-28)。macOS 15 以降で、たまった行へ 10 行ずつ動かして追いつく (11-28)。 でたらめな入力で試す道具 (`tools/monkey/`・`MonkeyTests`・`--selftest-monkey`) と、それで見つけた 9 つの直し (11-28・29)。
@@ -162,7 +162,7 @@
 
 ### CI
 
-- build: macos-15 で、Xcode 16.2 と 26.3 の 2 列。1 回 25 分ほど。記録だけのコミットでも走るので、記録は、コードのコミットとまとめて push する。CI を見たいコミットの後は、その CI が終わるまで push しない (古い実行が止まる)。
+- build: macos-15 で、Xcode 16.2 と 26.3 の 2 列。1 回 25〜30 分ほど。**`docs/` の下だけが変わった push と PR では、走らない** (12-03。利用者の決め。`paths-ignore`)。README*.md・`.claude/skills/kikimimi-verify/SKILL.md` は、試験が読むので、変えると走る。だから、記録だけのコミット (HANDOFF・HANDOFF-ARCHIVE) は、単独で push してよい (build は走らず、見る物も無い)。コードと記録を 1 回で push すれば、1 回だけ走る。CI を見たいコミットの後は、その CI が終わるまで push しない (古い実行が止まる)。
 - links: `README*.md`・`Package.swift`・`models.json`・`tools/check-links/**`・`.github/workflows/**` が変わった push と、月曜 03:17 UTC。
 - finetune: `LlamaEngine.swift`・`LLMEval.swift` などを変えた push で走り、2 時間半ほどかかる。エンジンを触った時は、finetune の成功を待ってからマージした (11-28)。
 - 待ち方: `tools/ci-watch/watch-build.sh <run の ID>` (裏で走らせる。読むだけ)。列が「取り消し」で、段が 1 つも走っていない時は、GitHub の Mac が付かなかっただけ (コードの失敗ではない)。出た命令 `gh run rerun <ID> --failed` を、そのまま打つ (門の確認が出る)。

@@ -1153,3 +1153,12 @@ LLM とのチャット (2026-11-20、1ef6407):
   - 残った要らない提案は、4 つの問題集とも 1 件ずつ (`mountain road` → `mountainous road` が 2 つの問題集で、`Thank you for watching.` を消す提案、「社長の支持」→「指示」)。
 - **確かめ (2f32b5f の時点、手元)**: `swift test` は「Executed 776 tests, with 0 failures」(主の会話)。アプリの確認 (3000 行、音声と絵つき。主の会話) は、OK の 7 行・終了コード 0・`time tick` の中央 9.7 ms。本物の 4B での `--selftest-llm`・`--strict` は、どちらも終了コード 0 (任せた側。`audit: 2 findings`、Roblocks → Roblox は自動のまま)。
 - **見ていない事**: 人の話し声 (雑音・言いよどみ・早口) での効き目。ほかの音声認識のモデル (large-v3 など) での誤りの出方。`--selftest-llm-queue`・`--selftest-chat` は、この直しの後には走らせていない (監査の流れは変えていない)。
+
+### 2026-12-03 (続き 26): 記録だけの push では、ビルドを走らせない
+
+利用者の言葉「「GitHub 側の Mac の空き不足」とは何ですか？私が何か対応できますか？」「記録だけの push ではビルドを走らせない形にして」。
+
+- **起きていた事**: 8e80438 (音の関門の直しと記録) の build (run 46905584903) が、1 回目も、すぐ後の走らせ直しも、2 列とも「取り消し」になった。段は 1 つも走っていない。GitHub が run に付けた注釈: `The job was not acquired by Runner of type hosted even after multiple attempts`、`Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times`。つまり、GitHub が貸す Mac (Apple シリコン) が、15 分待っても割り当てられなかった。リポジトリは公開 (PUBLIC) なので、料金や上限のせいではない。同じ形は、12-01 (2 回)・12-02 (1 回) にも在り、走らせ直すと通った。
+- **利用者に伝えた事**: 利用者の側の不具合ではなく、対応は要らない (走らせ直せばよい)。減らす手として、記録だけの push でビルドを走らせない形を挙げ、利用者が「そうして」と決めた。
+- **入れた事 (`.github/workflows/build.yml`)**: push と pull_request に `paths-ignore: ["docs/**"]`。`docs/` の下だけが変わった push・PR では、build が走らない。`docs/` の下は、試験もアプリも読まない (確かめた: 試験が読む文書は、README.md・README.en.md (`ModelCatalogCopiesTests`) と `.claude/skills/kikimimi-verify/SKILL.md` (`UILoadExitTests`) だけ。この 2 つは、変えると今までどおり走る)。1 回の push に、`docs/` の外のファイルが 1 つでも在れば、走る。links の起こり方は、変えていない。
+- **見ていない事 (この記録のコミットの時点)**: 設定を変えた後の build が通る事と、`docs/` だけの push で、本当に build が起きない事。次の記録に書く。

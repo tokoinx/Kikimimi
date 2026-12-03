@@ -451,7 +451,7 @@ python3 tools/translation-eval/evaluate.py --model ~/Library/Application\ Suppor
 | 項目 | 状況 |
 |---|---|
 | 実機 (Apple Silicon、macOS 14.8.3) でビルドし、文字起こしに使用 | 確認済み |
-| macOS 15 + Xcode 16.2 (Swift 6.0) / Xcode 26.3 でのビルドとテスト | GitHub Actions で毎回確認 |
+| macOS 15 + Xcode 16.2 (Swift 6.0) / Xcode 26.3 でのビルドとテスト | GitHub Actions で毎回確認 (2026-12-03 から、`docs/` の下だけが変わった push では走らせません) |
 | 録音中の入力デバイス切り替え (AirPods の接続など) | 未確認 (実装のみ) |
 | Finder の「このアプリケーションで開く」/ Dock へのドロップ | 未確認 (実装のみ) |
 | Intel Mac | 未確認 |

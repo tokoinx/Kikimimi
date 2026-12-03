@@ -1,9 +1,19 @@
 name: build
 
+# 記録だけの push (docs/ の下だけが変わった物) では、走らせない (2026-12-03。利用者の決め)。
+# 1 回に Mac 2 台 × 30 分を借りるので、記録のコミットのたびに走らせると、GitHub の Mac の待ちに当たりやすい
+# (Mac が 15 分付かずに取り消される回が、3 日で 5 回在った)。
+# docs/ の下は、試験も、アプリも読まない。README*.md と .claude/skills/kikimimi-verify/SKILL.md は、
+# 試験 (ModelCatalogCopiesTests・UILoadExitTests) が読むので、変えた時は今までどおり走らせる。
+# 1 回の push に、docs/ の外のファイルが 1 つでも在れば、走る。手で走らせる時は workflow_dispatch。
 on:
   push:
     branches: ["**"]
+    paths-ignore:
+      - "docs/**"
   pull_request:
+    paths-ignore:
+      - "docs/**"
   workflow_dispatch:
 
 permissions:

@@ -451,7 +451,7 @@ Models are stored in `~/Library/Application Support/Kikimimi/Models`. Download, 
 | Item | Status |
 |---|---|
 | Built on real hardware (Apple Silicon, macOS 14.8.3) and used for transcription | Verified |
-| Build and tests on macOS 15 with Xcode 16.2 (Swift 6.0) and Xcode 26.3 | Checked by GitHub Actions on every push |
+| Build and tests on macOS 15 with Xcode 16.2 (Swift 6.0) and Xcode 26.3 | Checked by GitHub Actions on every push (since 2026-12-03, pushes that change only files under `docs/` are skipped) |
 | Switching the input device while recording (connecting AirPods, etc.) | Not verified (implemented only) |
 | Finder "Open With" / dropping on the Dock icon | Not verified (implemented only) |
 | Intel Macs | Not verified |
