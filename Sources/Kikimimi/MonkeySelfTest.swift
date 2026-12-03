@@ -354,7 +354,90 @@ enum MonkeyRun {
             let on = !model.showMarkedOnly
             return ("highlighted only \(on ? "on" : "off")", { model.showMarkedOnly = on })
         },
-        // 13. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
+        // 13. 保存した結果の整理 (右クリックの「名前を変える…」「フォルダに入れる」「タグ」、検索の欄の横のタグのメニュー)。
+        // 入れる文は、ふつうの名前か変な文。行った後に、整えた通りに入った事を見る
+        Action(name: "rename") { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canOrganize($0) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let text = rng.int(0...1) == 0 ? rng.pick(organizeNames) : rng.text(from: HostileValues.textFragments, pieces: 0...3)
+            return ("rename \(show(job.name)) to \(show(text))", {
+                let before = job.name
+                let renamed = model.rename(job, to: text)
+                let expected = LibraryLabels.title(text)
+                if renamed != (expected != nil) || job.name != (expected ?? before) {
+                    actionProblem = "rename: answered \(renamed), name \(show(job.name)), expected \(show(expected ?? before))"
+                }
+            })
+        },
+        Action(name: "move to folder") { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canOrganize($0) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let folders = model.libraryFolders
+            let text: String
+            switch rng.int(0...2) {
+            case 0 where !folders.isEmpty: text = rng.pick(folders)
+            case 1: text = rng.text(from: HostileValues.textFragments, pieces: 0...2)
+            default: text = rng.pick(organizeNames)
+            }
+            return ("move \(show(job.name)) to the folder \(show(text))", {
+                model.setFolder(text, for: job)
+                let expected = LibraryLabels.folder(text)
+                if job.folder.map(LibraryLabels.key) != expected.map(LibraryLabels.key) {
+                    actionProblem = "move to folder: the folder is \(show(job.folder ?? "none")), expected \(show(expected ?? "none"))"
+                }
+            })
+        },
+        Action(name: "remove from folder") { model, rng in
+            let jobs = ordered(model.jobs).filter { $0.folder != nil }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            return ("remove \(show(job.name)) from its folder", {
+                model.setFolder(nil, for: job)
+                if job.folder != nil { actionProblem = "remove from folder: the folder is still \(show(job.folder ?? ""))" }
+            })
+        },
+        Action(name: "toggle tag", weight: 2) { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canOrganize($0) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let tags = model.libraryTags
+            let text: String
+            switch rng.int(0...2) {
+            case 0 where !tags.isEmpty: text = rng.pick(tags)
+            case 1: text = rng.text(from: HostileValues.textFragments + ["#"], pieces: 0...2)
+            default: text = rng.pick(organizeNames)
+            }
+            return ("toggle the tag \(show(text)) on \(show(job.name))", {
+                let tag = LibraryLabels.tag(text)
+                let had = tag.map { t in job.tags.contains { LibraryLabels.key($0) == LibraryLabels.key(t) } } ?? false
+                let count = job.tags.count
+                model.toggleTag(text, for: job)
+                let has = tag.map { t in job.tags.contains { LibraryLabels.key($0) == LibraryLabels.key(t) } } ?? false
+                // 付ける時は、上限の数に届いていなければ付く。外す時は外れる。使えない文では変わらない
+                let expected = tag == nil ? had : (had ? false : count < LibraryLabels.maxTags)
+                if has != expected || job.tags != LibraryLabels.tags(job.tags) {
+                    actionProblem = "toggle tag: has the tag \(has) (expected \(expected)), tags \(job.tags.map(show))"
+                }
+            })
+        },
+        Action(name: "tag filter") { model, rng in
+            let tags = model.libraryTags
+            guard !tags.isEmpty || model.libraryTagFilter != nil else { return nil }
+            let tag: String? = rng.int(0...2) == 0 || tags.isEmpty ? nil : rng.pick(tags)
+            return ("tag filter \(tag.map { show("#" + $0) } ?? "off")", {
+                model.setLibraryTagFilter(tag)
+                let shown = model.libraryGroups.flatMap(\.ids)
+                let carrying = model.jobs.filter { job in
+                    tag.map { t in job.tags.contains { LibraryLabels.key($0) == LibraryLabels.key(t) } } ?? true
+                }
+                if Set(shown) != Set(carrying.map(\.id)) || shown.count != carrying.count {
+                    actionProblem = "tag filter: the list shows \(shown.count) results, expected \(carrying.count)"
+                }
+            })
+        },
+        // 14. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
         Action(name: "ui language") { model, rng in
             let language = rng.pick(UILanguage.allCases.filter { $0 != model.uiLanguage })
             return ("ui language \(language.rawValue)", { model.uiLanguage = language })
@@ -363,6 +446,9 @@ enum MonkeyRun {
     ]
 
     // MARK: 選ぶ時の決まった並び
+
+    /// 名前・フォルダ・タグに入れる、ふつうの名前 (同じ名前が何度も出るように、少なくしておく)
+    static let organizeNames = ["Work", "work", "授業", "English", "a 10", "a 9", "😀 notes"] // l10n: keep (試す値。画面の文ではない)
 
     /// 結果を選ぶ時の並び: 題名の順 (同じ題名は、区間の数・作った日時の順)。読み込みの順や UUID に頼らない
     static func ordered(_ jobs: [Job]) -> [Job] {
@@ -517,9 +603,18 @@ enum MonkeyRun {
         }
         // 文字起こし・監査・翻訳・チャットは行わないので、作業中にならない
         if model.isBusy { return "the app is busy although no work was started" }
+        // 左の一覧: 絞っていなければ、どの結果も 1 度だけ出る。絞り込みのタグは、使われているタグ
+        let shown = model.libraryGroups.flatMap(\.ids)
+        if let filter = model.libraryTagFilter {
+            if !model.libraryTags.contains(where: { LibraryLabels.key($0) == LibraryLabels.key(filter) }) {
+                return "the list is filtered by the tag \(show(filter)), which no result has"
+            }
+        } else if shown.count != model.jobs.count || Set(shown) != Set(model.jobs.map(\.id)) {
+            return "the left list shows \(shown.count) results, not the \(model.jobs.count) in the list"
+        }
         // シートの相手は、一覧に在る結果
         for (name, id) in [("history", model.historyJobID), ("line edit", model.lineEdit?.jobID),
-                           ("translation edit", model.translationEdit?.jobID)] {
+                           ("translation edit", model.translationEdit?.jobID), ("name", model.nameRequest?.jobID)] {
             if let id, !model.jobs.contains(where: { $0.id == id }) { return "the \(name) sheet is for a result not in the list" }
         }
         // どの結果の時刻も、使える範囲の中で、終わりは始まりより前にならない (読み込む所で直し、直した後も崩れない)

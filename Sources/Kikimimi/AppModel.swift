@@ -48,6 +48,13 @@ final class AppModel {
     var librarySearchQuery = ""
     /// 待っている・探している仕事 (打つたびに取り消して、新しくする)
     @ObservationIgnored var librarySearchTask: Task<Void, Never>?
+    /// 左の一覧を、このタグの付いた結果だけにする (検索の欄の横のタグのメニュー。保存しない。
+    /// どの結果もそのタグを持たなくなったら、nil に戻す: AppModel+Organize の clearTagFilterIfUnused)
+    var libraryTagFilter: String?
+    /// 左の一覧で閉じているフォルダ (保存しない。起動した時は、全部開いている)
+    var collapsedLibraryFolders: Set<String> = []
+    /// 名前を入れる画面 (名前を変える・新しいフォルダ・新しいタグ) で入れている物
+    var nameRequest: NameRequest?
     /// 設定で開いているタブ (保存しない。LLM の案内の「設定で選ぶ…」で「監査・翻訳」に切り替える)
     var settingsTab: SettingsTab = .general
     let player: PlayerController

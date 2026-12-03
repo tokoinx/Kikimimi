@@ -184,6 +184,91 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(store.load(id: doc.id)?.outline, doc.outline, "the document itself keeps it")
     }
 
+    /// 名前・フォルダ・タグ: 読み直すと同じ。フォルダとタグは、在る時だけ書く。項目の無い古いファイルは nil。書き方の番号は 1 のまま
+    func testTitleFolderAndTagsRoundTripAndAreWrittenOnlyWhenSet() throws {
+        var doc = document()
+        try store.save(doc)
+        var json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("\"folder\""), "no key when there is no folder")
+        XCTAssertFalse(json.contains("\"tags\""), "no key when there are no tags")
+        XCTAssertNil(store.load(id: doc.id)?.folder, "an old document without the key reads as nil")
+        XCTAssertNil(store.load(id: doc.id)?.tags)
+        doc.title = "授業 第 3 回 \"quoted\" 🎧"
+        doc.folder = "授業"
+        doc.tags = ["English", "復習"]
+        try store.save(doc)
+        json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertTrue(json.contains("\"folder\" : \"授業\""), json)
+        XCTAssertTrue(json.contains("\"tags\""), json)
+        XCTAssertTrue(json.contains("\"formatVersion\" : 1"), "the format number stays 1")
+        XCTAssertEqual(store.load(id: doc.id), doc)
+        XCTAssertEqual(store.loadAll().documents.first, doc)
+        // 外すと (空のタグも)、書かない
+        doc.folder = nil
+        doc.tags = []
+        try store.save(doc)
+        json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("\"folder\""))
+        XCTAssertFalse(json.contains("\"tags\""))
+        XCTAssertNil(store.load(id: doc.id)?.tags, "an empty list reads back as nil")
+    }
+
+    /// ファイルに書かれたフォルダとタグは、読む時に整える (重なり・空・長すぎ・順)。読めない形の時は、無いのと同じにして、文書の残りは読む
+    func testFolderAndTagsAreTidiedOrDroppedWhenRead() throws {
+        let doc = document()
+        try store.save(doc)
+        let url = store.documentURL(for: doc.id)
+        var json = try String(contentsOf: url, encoding: .utf8)
+        let anchor = "\"formatVersion\" : 1"
+        XCTAssertTrue(json.contains(anchor))
+        let longFolder = String(repeating: "f", count: 500)
+        json = json.replacingOccurrences(of: anchor, with: anchor + ", \"folder\" : \" \(longFolder)\\n\", "
+                                         + "\"tags\" : [\"#b\", \"a\", \"B\", \"\", \"  \", \"\\u202Ec\"]")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        var back = try XCTUnwrap(store.load(id: doc.id))
+        XCTAssertEqual(back.folder, String(repeating: "f", count: LibraryLabels.maxFolderLength))
+        XCTAssertEqual(back.tags, ["a", "b", "c"])
+        XCTAssertEqual(back.transcript, doc.transcript)
+        // 形の壊れたフォルダとタグ (数・文字列でない並び): 文書は読め、フォルダとタグだけが nil
+        try store.save(doc)
+        json = try String(contentsOf: url, encoding: .utf8)
+        json = json.replacingOccurrences(of: anchor, with: anchor + ", \"folder\" : 12, \"tags\" : [1, {\"a\" : 2}]")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        back = try XCTUnwrap(store.load(id: doc.id))
+        XCTAssertNil(back.folder)
+        XCTAssertNil(back.tags)
+        XCTAssertEqual(back.title, doc.title)
+        // 空白だけのフォルダ・空の並び
+        try store.save(doc)
+        json = try String(contentsOf: url, encoding: .utf8)
+        json = json.replacingOccurrences(of: anchor, with: anchor + ", \"folder\" : \"  \", \"tags\" : []")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        back = try XCTUnwrap(store.load(id: doc.id))
+        XCTAssertNil(back.folder)
+        XCTAssertNil(back.tags)
+    }
+
+    /// フォルダとタグは、版には入らない (版は、文字起こしと訳とメモだけ)。同じ物を 2 度書くと、同じバイト
+    func testFolderAndTagsAreNotInVersionsAndSaveIdentically() throws {
+        var doc = document(notes: "メモ")
+        doc.title = "名前を変えた結果"
+        doc.folder = "授業"
+        doc.tags = ["English", "復習"]
+        try store.save(doc)
+        let first = try Data(contentsOf: store.documentURL(for: doc.id))
+        try store.save(doc)
+        XCTAssertEqual(try Data(contentsOf: store.documentURL(for: doc.id)), first, "two saves write identical bytes")
+        doc = try store.addVersion(to: doc, label: "A", origin: .manual, date: Date(timeIntervalSince1970: 1_800_000_500))
+        let data = try Data(contentsOf: store.versionURL(documentID: doc.id, versionID: doc.versions[0].id))
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(text.contains("\"folder\""))
+        XCTAssertFalse(text.contains("\"tags\""))
+        XCTAssertFalse(text.contains("名前を変えた結果"))
+        let back = try XCTUnwrap(store.load(id: doc.id))
+        XCTAssertEqual(back.folder, "授業", "the document itself keeps them")
+        XCTAssertEqual(back.tags, ["English", "復習"])
+    }
+
     /// 訳した言語の記録: 入れた時だけ書き、読み直せる。記録の無い古い document.json は nil (その訳は日本語)
     func testTranslationLanguageIsWrittenOnlyWhenSetAndRoundTrips() throws {
         var doc = document()

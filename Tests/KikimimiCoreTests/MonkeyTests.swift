@@ -797,6 +797,70 @@ final class MonkeyTests: XCTestCase {
                })
     }
 
+    // 形 1「落ちない」: でたらめな名前・フォルダ・タグを整えると、2 度かけても同じで、上限の内の 1 行。
+    // 空白で始まらず終わらず、改行・制御文字・向きを変える印が無い。タグは重ならず、並び、上限の数まで。
+    // 左の一覧の並びは、どの結果も 1 度だけ入り、絞ると、そのタグの結果だけ
+    func testLibraryLabelsTakeAnyText() {
+        monkey("library labels", rounds: 150,
+               make: { rng -> (texts: [String], folders: [Int]) in
+                   let texts = (0..<rng.int(1...30)).map { _ in rng.text(from: MonkeyPool.textFragments + ["#", "##", "a#"], pieces: 0...4) }
+                   return (texts, texts.map { _ in rng.int(0...3) })
+               },
+               describe: { "\($0.texts.count) texts" },
+               check: { input in
+                   func tidy(_ out: String, _ limit: Int) -> String? {
+                       if out.count > limit { return "\(out.count) characters (limit \(limit))" }
+                       if out.first == " " || out.last == " " { return "a space at an end" }
+                       if out.contains("  ") { return "two spaces in a row" }
+                       let bad = out.unicodeScalars.first { scalar in
+                           scalar.properties.generalCategory == .control || LibraryLabels.isRemoved(scalar)
+                               || scalar == "\n" || scalar == "\u{2028}"
+                       }
+                       if let bad { return "a U+\(String(bad.value, radix: 16)) is left" }
+                       return nil
+                   }
+                   for text in input.texts {
+                       if let title = LibraryLabels.title(text) {
+                           if let problem = tidy(title, LibraryLabels.maxTitleLength) { return "title: \(problem)" }
+                           if LibraryLabels.title(title) != title { return "title is not stable" }
+                       }
+                       if let folder = LibraryLabels.folder(text) {
+                           if let problem = tidy(folder, LibraryLabels.maxFolderLength) { return "folder: \(problem)" }
+                           if LibraryLabels.folder(folder) != folder { return "folder is not stable" }
+                       }
+                       if let tag = LibraryLabels.tag(text) {
+                           if let problem = tidy(tag, LibraryLabels.maxTagLength) { return "tag: \(problem)" }
+                           if tag.hasPrefix("#") { return "tag starts with #" }
+                           if LibraryLabels.tag(tag) != tag { return "tag is not stable" }
+                       }
+                   }
+                   let tags = LibraryLabels.tags(input.texts)
+                   if tags.count > LibraryLabels.maxTags { return "\(tags.count) tags" }
+                   if Set(tags.map(LibraryLabels.key)).count != tags.count { return "a tag twice" }
+                   if tags != tags.sorted(by: LibraryLabels.ordered) { return "tags are not sorted" }
+                   if LibraryLabels.tags(tags) != tags { return "tags are not stable" }
+                   // 一覧の並び: フォルダは 3 つ + 無し。タグは、文から 2 つずつ
+                   let folderNames = [nil, "A", "b", "a 10"]
+                   let entries = input.texts.enumerated().map { i, _ in
+                       LibraryLabels.Entry(id: UUID(), folder: folderNames[input.folders[i]],
+                                           tags: LibraryLabels.tags(Array(input.texts[i...].prefix(2))))
+                   }
+                   let groups = LibraryLabels.groups(entries)
+                   if groups.flatMap(\.ids).sorted(by: { $0.uuidString < $1.uuidString })
+                       != entries.map(\.id).sorted(by: { $0.uuidString < $1.uuidString }) {
+                       return "a result is missing or twice in the groups"
+                   }
+                   if groups.contains(where: \.ids.isEmpty) { return "an empty group" }
+                   if let i = groups.firstIndex(where: { $0.folder == nil }), i != 0 { return "the results without a folder are not first" }
+                   for tag in LibraryLabels.allTags(entries) {
+                       let shown = Set(LibraryLabels.groups(entries, tagFilter: tag).flatMap(\.ids))
+                       let expected = Set(entries.filter { $0.tags.contains { LibraryLabels.key($0) == LibraryLabels.key(tag) } }.map(\.id))
+                       if shown != expected || shown.isEmpty { return "the filter #\(tag) shows \(shown.count), expected \(expected.count)" }
+                   }
+                   return nil
+               })
+    }
+
     // 形 1「落ちない」: 直した文を整えるのは、2 度かけても同じ
     func testLineEditNormalizedIsStable() {
         monkey("line edit normalized", rounds: 300,

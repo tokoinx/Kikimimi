@@ -153,6 +153,9 @@ extension AppModel {
         if lineEdit?.jobID == job.id { lineEdit = nil }
         if replaceRequest?.jobID == job.id { replaceRequest = nil }
         replaceUndo[job.id] = nil
+        if nameRequest?.jobID == job.id { nameRequest = nil }
+        // 外した結果だけが持っていたタグで絞っていたら、絞るのをやめる
+        clearTagFilterIfUnused()
     }
 
     private enum Work {

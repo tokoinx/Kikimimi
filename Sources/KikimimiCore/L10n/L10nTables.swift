@@ -15,6 +15,7 @@ enum L10nTables {
         ("JA+Chat", JA.chat),
         ("JA+Outline", JA.outline),
         ("JA+EditTools", JA.editTools),
+        ("JA+Organize", JA.organize),
     ]
 
     /// 言語ごとの表 (鍵 = 英語、値 = その言語の訳)。英語の表は無い (鍵をそのまま出す)

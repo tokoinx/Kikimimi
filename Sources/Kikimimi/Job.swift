@@ -22,7 +22,18 @@ final class Job: Identifiable {
     }
 
     let id: UUID
-    let name: String
+    /// 結果の名前 (左の一覧・結果の画面の題・書き出しのファイル名)。右クリックの「名前を変える…」で変わる。変わったら保存する
+    var name: String {
+        didSet { if name != oldValue { onChange?(self, .document) } }
+    }
+    /// 左の一覧のフォルダ (無ければ nil)。変わったら保存する (版には入れない)
+    var folder: String? {
+        didSet { if folder != oldValue { onChange?(self, .document) } }
+    }
+    /// タグ (`LibraryLabels.tags` で整えた物)。変わったら保存する (版には入れない)
+    var tags: [String] = [] {
+        didSet { if tags != oldValue { onChange?(self, .document) } }
+    }
     var url: URL?
     /// 音声ファイルの場所 (ファイルが見つからなくなっても覚えておく。保存する)
     var sourcePath: String? {

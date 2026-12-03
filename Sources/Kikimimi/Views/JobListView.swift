@@ -41,30 +41,42 @@ struct JobListView: View {
                     .id(model.uiLanguage)
             }
         }
+        // 名前を入れる画面 (右クリックの「名前を変える…」「新しいフォルダ…」「新しいタグ…」)
+        .sheet(isPresented: Binding(
+            get: { model.nameRequest != nil },
+            set: { if !$0 { model.nameRequest = nil } }
+        )) {
+            if let request = model.nameRequest, let job = model.jobs.first(where: { $0.id == request.jobID }) {
+                NameSheet(job: job, request: request)
+                    .environment(model)
+                    .id(model.uiLanguage)
+            }
+        }
     }
 
-    /// 結果の一覧
+    /// 結果の一覧。フォルダに入っていない結果を先に (見出しなし)、次にフォルダごとの開け閉めできる段。
+    /// どの結果もフォルダに入っていなければ、段は無く、前と同じ見た目になる。タグで絞っていれば、その結果だけ
     private var jobList: some View {
-        List(selection: Binding(
+        let groups = model.libraryGroups
+        let byID = Dictionary(model.jobs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let loose = groups.first { $0.folder == nil }
+        let folders = groups.filter { $0.folder != nil }
+        return List(selection: Binding(
             get: { model.selectedJobID },
             set: { id in model.select(model.jobs.first { $0.id == id }) }
         )) {
-            ForEach(model.jobs) { job in
-                JobRow(job: job)
-                    .tag(job.id)
-                    .contextMenu {
-                        if job.isActive || job.isPostActive {
-                            Button(L("Cancel task")) { model.cancel(job) }
-                        }
-                        if let url = job.url {
-                            Button(L("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                        }
-                        // どの結果も (保存していない・作業中の結果も)、確かめの画面を通す
-                        Button(L("Move to Trash…"), role: .destructive) {
-                            model.requestDelete(job)
-                        }
-                        .disabled(model.isRecording)
-                    }
+            if let loose {
+                rows(loose.ids, byID)
+            }
+            ForEach(folders) { group in
+                let folder = group.folder ?? ""
+                Section(isExpanded: expanded(folder)) {
+                    rows(group.ids, byID)
+                } header: {
+                    Text(folder)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
         }
         // 一覧での delete キーは、PlaybackKeys (KikimimiApp.swift) が受ける
@@ -82,6 +94,131 @@ struct JobListView: View {
             }
         }
     }
+
+    /// まとまりの行 (一覧の順)。選ぶ印 (tag) は、行ごとに結果の id
+    private func rows(_ ids: [UUID], _ byID: [UUID: Job]) -> some View {
+        ForEach(ids, id: \.self) { id in
+            if let job = byID[id] {
+                JobListRow(job: job)
+                    .tag(job.id)
+            }
+        }
+    }
+
+    /// フォルダの段が開いているか (閉じた段だけを覚える。保存しない)
+    private func expanded(_ folder: String) -> Binding<Bool> {
+        Binding(
+            get: { !model.collapsedLibraryFolders.contains(folder) },
+            set: { open in
+                if open {
+                    model.collapsedLibraryFolders.remove(folder)
+                } else {
+                    model.collapsedLibraryFolders.insert(folder)
+                }
+            }
+        )
+    }
+}
+
+/// 一覧の 1 行と、その右クリックのメニュー
+private struct JobListRow: View {
+    @Environment(AppModel.self) private var model
+    let job: Job
+
+    var body: some View {
+        JobRow(job: job)
+            .contextMenu {
+                if job.isActive || job.isPostActive {
+                    Button(L("Cancel task")) { model.cancel(job) }
+                }
+                if let url = job.url {
+                    Button(L("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                }
+                if model.canOrganize(job) {
+                    Divider()
+                    OrganizeMenuItems(job: job)
+                    Divider()
+                }
+                // どの結果も (保存していない・作業中の結果も)、確かめの画面を通す
+                Button(L("Move to Trash…"), role: .destructive) {
+                    model.requestDelete(job)
+                }
+                .disabled(model.isRecording)
+            }
+    }
+}
+
+/// 右クリックの「名前を変える…」「フォルダに入れる ▸」「タグ ▸」
+private struct OrganizeMenuItems: View {
+    @Environment(AppModel.self) private var model
+    let job: Job
+
+    var body: some View {
+        Button(L("Rename…")) {
+            model.nameRequest = NameRequest(kind: .rename, jobID: job.id)
+        }
+        Menu(L("Move to Folder")) {
+            let folders = model.libraryFolders
+            ForEach(folders, id: \.self) { folder in
+                Toggle(folder, isOn: Binding(
+                    get: { job.folder == folder },
+                    set: { _ in model.setFolder(folder, for: job) }
+                ))
+            }
+            if !folders.isEmpty { Divider() }
+            Button(L("New Folder…")) {
+                model.nameRequest = NameRequest(kind: .newFolder, jobID: job.id)
+            }
+            if job.folder != nil {
+                Button(L("Remove from Folder")) { model.setFolder(nil, for: job) }
+            }
+        }
+        Menu(L("Tags")) {
+            let tags = model.libraryTags
+            ForEach(tags, id: \.self) { tag in
+                Toggle("#" + tag, isOn: Binding(
+                    get: { job.tags.contains { LibraryLabels.key($0) == LibraryLabels.key(tag) } },
+                    set: { _ in model.toggleTag(tag, for: job) }
+                ))
+            }
+            if !tags.isEmpty { Divider() }
+            Button(L("New Tag…")) {
+                model.nameRequest = NameRequest(kind: .newTag, jobID: job.id)
+            }
+            .disabled(job.tags.count >= LibraryLabels.maxTags)
+        }
+    }
+}
+
+/// 検索の欄の横の、タグで一覧を絞るメニュー (タグが 1 つでも在る時だけ出す)。絞っている時は、印を塗りつぶす
+private struct TagFilterMenu: View {
+    @Environment(AppModel.self) private var model
+    let tags: [String]
+
+    var body: some View {
+        let filter = model.libraryTagFilter
+        Menu {
+            Toggle(L("All results"), isOn: Binding(
+                get: { filter == nil },
+                set: { _ in model.setLibraryTagFilter(nil) }
+            ))
+            Divider()
+            ForEach(tags, id: \.self) { tag in
+                Toggle("#" + tag, isOn: Binding(
+                    get: { filter.map(LibraryLabels.key) == LibraryLabels.key(tag) },
+                    set: { _ in model.setLibraryTagFilter(tag) }
+                ))
+            }
+        } label: {
+            Image(systemName: filter == nil ? "tag" : "tag.fill")
+                .foregroundStyle(filter == nil ? Color.secondary : Color.accentColor)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(filter.map { L("Showing only results tagged #%@", $0) } ?? L("Show only the results with a tag"))
+        .accessibilityLabel(L("Filter by tag"))
+    }
 }
 
 /// 左の列の上の、ライブラリ全部の結果を探す欄 (虫めがねの印・消すボタン)
@@ -89,8 +226,22 @@ private struct LibrarySearchField: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        @Bindable var model = model
+        let tags = model.libraryTags
         HStack(spacing: 6) {
+            field
+            if !tags.isEmpty {
+                TagFilterMenu(tags: tags)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+
+    /// 探す欄 (虫めがねの印・字の欄・消すボタン)
+    private var field: some View {
+        @Bindable var model = model
+        return HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
             TextField(L("Search all results"), text: $model.librarySearchText)
@@ -111,9 +262,6 @@ private struct LibrarySearchField: View {
         .padding(.vertical, 5)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlBackgroundColor)))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
-        .padding(.horizontal, 10)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
     }
 }
 
@@ -222,6 +370,16 @@ struct JobRow: View {
                         .lineLimit(1)
                         // 短い語 (一時停止) の時だけ、マウスを乗せると長い文を出す (行の下は、進み具合の棒と並んで狭いため)
                         .modifier(StatusHelp(text: pausedForChat ? L("Paused while the chat answers") : nil))
+                    // 狭い時は、状態の文とタグを、どちらも終わりを切って並べる (どちらかを先に全部切ると、
+                    // 対訳とメモの在る結果で、タグが「…」だけになった。2026-12-03 に絵 34 で見た)
+                    // タグ (在る時だけ。同じ 1 行の中に、終わりを切って出す。無い結果の行の高さは変わらない)
+                    if !job.tags.isEmpty {
+                        Text(job.tags.map { "#" + $0 }.joined(separator: " "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                     if job.status == .running {
                         ProgressView(value: job.progress)
                             .controlSize(.mini)
