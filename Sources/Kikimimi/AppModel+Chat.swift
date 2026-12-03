@@ -86,6 +86,7 @@ extension AppModel {
         case .useVAD: return toggle(\.useVAD)
         case .autoVADOff: return toggle(\.autoVADOff)
         case .filterHallucinations: return toggle(\.filterHallucinations)
+        case .hideFillers: return toggle(\.hideFillers)
         case .autoMixedLanguage: return toggle(\.autoMixedLanguage)
         case .livePreview: return toggle(\.livePreview)
         case .initialPrompt: return text(\.initialPrompt)
@@ -129,7 +130,7 @@ extension AppModel {
         case .autoVADOff: return useVAD ? nil : .needsOn(.useVAD)
         // 差分が 1 つも入っていない時は、「差分を使う」は働かない
         case .useAdapter: return hasAdapter || hasTranslationAdapter ? nil : .noAdapter
-        case .uiLanguage, .languageCode, .modelID, .preferAccuracy, .useVAD, .filterHallucinations,
+        case .uiLanguage, .languageCode, .modelID, .preferAccuracy, .useVAD, .filterHallucinations, .hideFillers,
              .autoMixedLanguage, .livePreview, .initialPrompt, .llmModelID, .autoAudit, .auditContextCheck, .translationLanguage,
              .autoTranslate, .useLedger, .reuseTranslationMemory, .showBilingual, .showNotes, .notesWidth,
              .practice, .practiceDictation:

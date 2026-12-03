@@ -26,6 +26,17 @@ final class PracticeController {
         var serial: Int
     }
 
+    /// 結果を選んだ直後でも効く、行へ跳ぶ頼み (左の列の横断検索の当たりを押した時)。
+    /// 一覧は結果ごとに作り直されるので、新しい一覧の CurrentLineTracker が現れた時に、待っている頼みを読んで動かす
+    /// (今の一覧の結果への頼みは、onChange で受ける)。segmentID は当たった区間 (対訳の行なら、その区間を含む行へ)、
+    /// start はその始まりの時刻 (行が見つからない時に、時刻で近い行を探す)
+    struct ListJump: Equatable {
+        var jobID: UUID
+        var segmentID: UUID
+        var start: TimeInterval
+        var serial: Int
+    }
+
     /// 行の文字の隠し方 (行の body が見る)
     struct RowConcealment: Equatable {
         /// 隠す対象の行 (目のボタンを出す)
@@ -79,6 +90,8 @@ final class PracticeController {
     private(set) var currentLineID: UUID?
     /// 一覧を動かしてほしい行 (CurrentLineTracker が見る)
     private(set) var scrollRequest: ScrollRequest?
+    /// 待っている、行へ跳ぶ頼み (CurrentLineTracker が見て、受けたら消す)
+    private(set) var listJump: ListJump?
     /// 「この行を見る」で見せた行 (一覧ごと: ジョブを選ぶと忘れる。隠し方を変えても忘れる)
     let reveal = RowReveal()
     /// 書き取りの欄の中身 (打っている文と、答え合わせの結果)。欄だけが見る
@@ -96,6 +109,8 @@ final class PracticeController {
     @ObservationIgnored private var jobID: UUID?
     /// 一覧が対訳で出ている (行は対訳の行)
     @ObservationIgnored private var bilingual = false
+    /// 一覧が言いよどみを隠している (行の文は、隠した後の文)
+    @ObservationIgnored private var hideFillers = false
     @ObservationIgnored private let rowCache = TranscriptRowCache()
     @ObservationIgnored private var rows: [TranscriptListItem] = []
     @ObservationIgnored private var rowIndex: [UUID: Int] = [:]
@@ -130,6 +145,8 @@ final class PracticeController {
 
     /// ジョブを選んだ (AppModel.select)。別のジョブなら、続けて流すのをやめ、いまの行・見せた行・書き取りを忘れる
     func select(_ job: Job?) {
+        // 別の結果を選んだ: その結果への頼みでなければ、待っている跳ぶ頼みを捨てる (後で古い頼みで動かさない)
+        if let jump = listJump, jump.jobID != job?.id { listJump = nil }
         guard job?.id != jobID else {
             self.job = job
             return
@@ -145,11 +162,19 @@ final class PracticeController {
         sync()
     }
 
-    /// 一覧が出た・一覧の行が変わった (一覧の見えない部品から)。行は次に要るときに作り直す
-    func rowsChanged(job: Job, bilingual: Bool, target: String) {
-        if job.id != jobID { select(job) }
+    /// 一覧が出た・一覧の行が変わった (一覧の見えない部品から)。行は次に要るときに作り直す。
+    /// hideFillers は、一覧の行と同じく、言いよどみを隠すか (行の文を一覧と同じにするため)。
+    ///
+    /// 今選んでいる結果 (AppModel.select が select(_:) で決めた物) の知らせだけを受ける。
+    /// 結果を選び直すと、一覧は作り直され、前の結果の一覧は消える途中に在る。その一覧の見えない部品 (PracticeRowsFeeder) は、
+    /// 自分で読む状態 (設定「フィラーを隠す」) が同じ回に変わると、消える前に 1 度動き、前の結果の行で知らせてくる
+    /// (2026-12-03 に、確認の書き出しで見た: 新しい結果の一覧が知らせた後に、前の結果の一覧が知らせ、練習の行が前の結果の物になった)。
+    /// 前は、違う結果の知らせで select し直していたので、練習が前の結果に戻っていた
+    func rowsChanged(job: Job, bilingual: Bool, target: String, hideFillers: Bool = false) {
+        guard job.id == jobID else { return }
         self.job = job
         self.bilingual = bilingual
+        self.hideFillers = hideFillers
         // 同じ値は書かない (書くと、見ている行がすべて描き直される)
         if self.target != target { self.target = target }
         rowsStale = true
@@ -178,7 +203,7 @@ final class PracticeController {
         rowsStale = false
         if let job, let transcript = job.transcript {
             rows = rowCache.items(of: transcript, job: job.id, done: job.status == .done, bilingual: bilingual, query: "",
-                                  target: target)
+                                  target: target, hideFillers: hideFillers)
         } else {
             rows = []
         }
@@ -391,6 +416,19 @@ final class PracticeController {
     /// 一覧の外の部品から、一覧の ScrollViewProxy に届く口が、これ (CurrentLineTracker が見る) しか無いので使う
     func requestListScroll(to id: UUID) {
         requestScroll(id)
+    }
+
+    /// 結果を選んだ直後でも効く、行へ跳ぶ頼み (横断検索の当たりを押した時。AppModel.openLibrarySearchHit)
+    func requestListJump(jobID: UUID, segmentID: UUID, start: TimeInterval) {
+        scrollSerial += 1
+        listJump = ListJump(jobID: jobID, segmentID: segmentID, start: start, serial: scrollSerial)
+    }
+
+    /// その結果の一覧が、待っている頼みを受け取る (受けたら消す。別の結果への頼みは残す)
+    func takeListJump(for jobID: UUID) -> ListJump? {
+        guard let jump = listJump, jump.jobID == jobID else { return nil }
+        listJump = nil
+        return jump
     }
 
     private func requestScroll(_ id: UUID) {

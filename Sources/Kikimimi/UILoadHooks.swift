@@ -73,6 +73,23 @@ enum UILoadHooks {
     static var applyCalls = 0
     static var applyNanos: UInt64 = 0
     static var lastApplyNanos: UInt64 = 0
+    /// 一覧に出ている行の id (PlayableRow の onAppear で足し、onDisappear で除く。確認の最中だけ数える)。
+    /// LazyVStack は、見える行と、その前後の少しを作るので、「見えている所のあたりの行」になる
+    static var shownRows: Set<UUID> = []
+    /// 横断検索の当たりで、一覧が最後に跳んだ行の id (確認の最中だけ入れる)
+    static var lastListJump: UUID?
+
+    /// 行が現れた・消えた (PlayableRow から)
+    static func rowShown(_ id: UUID, _ shown: Bool) {
+        guard isActive else { return }
+        if shown { shownRows.insert(id) } else { shownRows.remove(id) }
+    }
+
+    /// 一覧が、横断検索の当たりの行へ跳んだ (CurrentLineTracker から)
+    static func listJumped(to id: UUID) {
+        if isActive { lastListJump = id }
+    }
+
     /// いまの口を入れた一覧 (その一覧の ListFollow)
     private static var owner: ObjectIdentifier?
 

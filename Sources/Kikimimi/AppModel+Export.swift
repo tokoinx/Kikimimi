@@ -14,15 +14,24 @@ extension AppModel {
         // 訳・対訳は、その結果の訳す先の言語で書き出す (ファイルの名前の印も、その言語のコード)
         let target = translationTarget(for: transcript)
         panel.nameFieldStringValue = "\(base.isEmpty ? "transcript" : base)\(content.fileSuffix(target: target)).\(format.fileExtension)"
-        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .plainText]
+        panel.allowedContentTypes = [Self.contentType(of: format)]
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try Exporter.render(transcript, as: format, content: content, target: target)
-                .write(to: url, atomically: true, encoding: .utf8)
+            // 設定「フィラーを隠す」が入なら、書き出す文からも隠す (保存した文は変えない)
+            try Exporter.renderData(transcript, as: format, content: content, target: target, hideFillers: hideFillers)
+                .write(to: url, options: .atomic)
         } catch {
             errorMessage = L("Could not save: %@", error.localizedDescription)
         }
+    }
+
+    /// 保存の窓の種類。docx は Word の文書の種類 (macOS が名前で知らない時も、決まりの識別子で作る)
+    static func contentType(of format: ExportFormat) -> UTType {
+        if format == .docx {
+            return UTType(filenameExtension: "docx") ?? UTType("org.openxmlformats.wordprocessingml.document") ?? .data
+        }
+        return UTType(filenameExtension: format.fileExtension) ?? .plainText
     }
 
     /// メモを書き出す (.md。中身はメモの文そのまま)

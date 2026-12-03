@@ -175,6 +175,10 @@ extension SettingKey {
             return ChatSettingPresentation(labelKey: LKey("Remove common misrecognitions and repeated sentences"),
                                            summary: "Remove common made-up lines and repeated sentences from transcriptions.",
                                            page: .transcription)
+        case .hideFillers:
+            return ChatSettingPresentation(labelKey: LKey("Hide fillers in results and exports"),
+                                           summary: "Hide filler sounds (um and uh in English, and the Japanese ones) in the result screen and in exports. The saved transcript is not changed. Japanese and English only.",
+                                           page: .transcription)
         case .autoMixedLanguage:
             return ChatSettingPresentation(labelKey: LKey("Automatically transcribe recordings that mix Japanese and English as “Japanese + English”"),
                                            summary: "Detect recordings that mix Japanese and English and transcribe them as ja+en. Needs useVAD on.",

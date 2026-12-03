@@ -186,6 +186,12 @@ enum UILoadSelfTest {
         // 失敗した時の終了コードは、監査の流れの確認と同じ (UILoadExit.library)
         let retranslate = await load.retranslateCheck(root: libraryRoot, screenshots: screenshots)
         lines += retranslate.lines
+        // 横断検索の確認 (LIBRARY SEARCH CHECK。絵 30) と、フィラーを隠す確認 (FILLER CHECK)。
+        // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library。終了コードの表は変えていない)
+        let librarySearch = await load.librarySearchCheck(screenshots: screenshots)
+        lines += librarySearch.lines
+        let filler = await load.fillerCheck()
+        lines += filler.lines
 
         // 4. 音声があれば、1 行を本当に再生して、行の終わりで止まるかを見る
         var lineFailed = false
@@ -225,7 +231,9 @@ enum UILoadSelfTest {
         var failed: Set<UILoadExit> = []
         if slow { failed.insert(.slow) }
         if lineFailed { failed.insert(.line) }
-        if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed { failed.insert(.library) }
+        if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || librarySearch.failed || filler.failed {
+            failed.insert(.library)
+        }
         if practiceFailed { failed.insert(.practice) }
         if chatFailed { failed.insert(.chat) }
         let code = UILoadExit.decide(failed: failed)

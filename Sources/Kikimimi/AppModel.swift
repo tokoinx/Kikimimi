@@ -34,6 +34,18 @@ final class AppModel {
     @ObservationIgnored private(set) var selfTestRevealedFiles: [URL]?
     var showTimestamps = true
     var searchText = ""
+    /// 左の列の検索語 (ライブラリ全部の結果から探す。保存しない)。打つたびに、少し待ってから裏で探す (AppModel+LibrarySearch)
+    var librarySearchText = "" {
+        didSet {
+            if librarySearchText != oldValue { scheduleLibrarySearch() }
+        }
+    }
+    /// 横断検索の当たり (検索語が空なら空)。librarySearchQuery の語で探した物
+    var librarySearchResults: [LibrarySearch.ResultHits] = []
+    /// 今の当たりを探した検索語 (前後の空白を除いた物。探している間は、前の語のまま)
+    var librarySearchQuery = ""
+    /// 待っている・探している仕事 (打つたびに取り消して、新しくする)
+    @ObservationIgnored var librarySearchTask: Task<Void, Never>?
     /// 設定で開いているタブ (保存しない。LLM の案内の「設定で選ぶ…」で「監査・翻訳」に切り替える)
     var settingsTab: SettingsTab = .general
     let player: PlayerController
@@ -84,6 +96,8 @@ final class AppModel {
     /// 無音を飛ばした (VAD) 結果が、音が続いているのに文字が少ない時は、自動で無音を飛ばさずにやり直す (歌・音楽のため)
     var autoVADOff: Bool { didSet { save(autoVADOff, .autoVADOff) } }
     var filterHallucinations: Bool { didSet { save(filterHallucinations, .filterHallucinations) } }
+    /// 結果の画面と書き出しで、言いよどみ (フィラー) を隠す (`FillerFilter`。保存した区間の文は変えない)
+    var hideFillers: Bool { didSet { save(hideFillers, .hideFillers) } }
     /// 「日本語」「英語」「自動判定」のとき、日本語と英語が混ざった録音は自動で「日本語＋英語」で文字にする
     var autoMixedLanguage: Bool { didSet { save(autoMixedLanguage, .autoMixedLanguage) } }
     var livePreview: Bool { didSet { save(livePreview, .livePreview) } }
@@ -220,6 +234,7 @@ final class AppModel {
         useVAD = settings.bool(.useVAD)
         autoVADOff = settings.bool(.autoVADOff)
         filterHallucinations = settings.bool(.filterHallucinations)
+        hideFillers = settings.bool(.hideFillers)
         autoMixedLanguage = settings.bool(.autoMixedLanguage)
         livePreview = settings.bool(.livePreview)
         initialPrompt = settings.string(.initialPrompt) ?? ""

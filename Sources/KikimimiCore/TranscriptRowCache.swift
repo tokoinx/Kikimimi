@@ -121,6 +121,8 @@ public final class TranscriptRowCache {
         var query = ""
         /// 訳す先の言語 (変われば、翻訳の状況も行の「訳」の印も作り直す)
         var target = "ja"
+        /// 言いよどみ (フィラー) を隠す (変われば、全部の行を作り直す)
+        var hideFillers = false
     }
 
     private var summaryCondition: Condition?
@@ -181,10 +183,13 @@ public final class TranscriptRowCache {
         return summaryValue
     }
 
-    /// 一覧に出す行 (対訳表示なら訳ごと、そうでなければ区間ごと)。検索語で絞る。target は訳す先の言語
+    /// 一覧に出す行 (対訳表示なら訳ごと、そうでなければ区間ごと)。検索語で絞る。target は訳す先の言語。
+    /// hideFillers なら、行の文と訳から言いよどみを除く (`FillerFilter`。保存した区間の文は変えない)。
+    /// 検索・行のコピー・メモへの引用・練習は、この行の文を使う
     public func items(of transcript: Transcript, job: UUID, done: Bool, bilingual: Bool, query: String,
-                      target: String = "ja") -> [TranscriptListItem] {
-        let condition = Condition(job: job, done: done, bilingual: bilingual, query: query, target: target)
+                      target: String = "ja", hideFillers: Bool = false) -> [TranscriptListItem] {
+        let condition = Condition(job: job, done: done, bilingual: bilingual, query: query, target: target,
+                                  hideFillers: hideFillers)
         if condition == itemsCondition, let base = itemsBase {
             if base == transcript { return itemsValue }
             if !done, let added = Self.appended(transcript, to: base), appendItems(added, to: transcript, base: base,
@@ -227,6 +232,7 @@ public final class TranscriptRowCache {
                           covered: covered, target: condition.target)
             }
         }
+        if condition.hideFillers { items = items.map(Self.withoutFillers) }
         itemsLastID = items.last?.id
         flaggedItemIDs = notes.isEmpty ? [] : items.filter(\.needsTranslationReview).map(\.id)
         if !q.isEmpty { items = items.filter { Self.matches($0, q) } }
@@ -271,6 +277,7 @@ public final class TranscriptRowCache {
                           covered: covered, target: condition.target)
             }
         }
+        if condition.hideFillers { items = items.map(Self.withoutFillers) }
         if let last = items.last { itemsLastID = last.id }
         if !itemsNotes.isEmpty { flaggedItemIDs += items.filter(\.needsTranslationReview).map(\.id) }
         if !q.isEmpty { items = items.filter { Self.matches($0, q) } }
@@ -330,6 +337,15 @@ public final class TranscriptRowCache {
                                   isTranslated: done && translated, language: unit.language ?? transcriptLanguage,
                                   review: notes[unit.id], heard: heard,
                                   segmentIDs: unit.segments.count > 1 ? unit.segments.map(\.id) : nil)
+    }
+
+    /// 行の文と訳から言いよどみを除いた行 (ほかは同じ)
+    private static func withoutFillers(_ item: TranscriptListItem) -> TranscriptListItem {
+        TranscriptListItem(id: item.id, start: item.start, end: item.end, text: FillerFilter.strip(item.text),
+                           translation: item.translation.map(FillerFilter.strip),
+                           isOriginalInTarget: item.isOriginalInTarget, changes: item.changes,
+                           languageTag: item.languageTag, canTranslate: item.canTranslate, isTranslated: item.isTranslated,
+                           language: item.language, review: item.review, heard: item.heard, segmentIDs: item.segmentIDs)
     }
 
     /// 検索語 (前後の空白を除いたもの) を含む行か

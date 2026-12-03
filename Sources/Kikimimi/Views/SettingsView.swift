@@ -122,6 +122,13 @@ struct TranscriptionSettingsForm: View {
                 .disabled(model.unavailableReason(for: .autoVADOff) != nil)
                 Toggle(L("Remove common misrecognitions and repeated sentences"), isOn: $model.filterHallucinations)
                 VStack(alignment: .leading, spacing: 4) {
+                    Toggle(L("Hide fillers in results and exports"), isOn: $model.hideFillers)
+                    Text(L("Sounds such as “um”, “uh”, “えー” and “あのー” are hidden. The saved transcript is not changed. Japanese and English only."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
                     Toggle(L("Automatically transcribe recordings that mix Japanese and English as “Japanese + English”"), isOn: $model.autoMixedLanguage)
                     Text(L("With “Japanese”, “English”, or “Auto-detect”, the language is checked at several points in the recording before transcribing (a few seconds to a few tens of seconds). When the recording is mixed and the setting is switched, it takes about 2–4 times as long as “Japanese”. A recording in only one language takes no longer, apart from the check. “Skip silence (VAD)” must be on."))
                         .font(.caption)

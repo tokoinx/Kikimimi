@@ -104,8 +104,10 @@ struct TranscriptDetailView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 8)
                 Divider()
+                // 言いよどみを隠す設定が入なら、行の文と訳から隠す (保存した文は変えない。切り替えると全部の行を作り直す)
                 let items = cache.items(of: transcript, job: job.id, done: job.status == .done,
-                                        bilingual: bilingual, query: model.searchText, target: target)
+                                        bilingual: bilingual, query: model.searchText, target: target,
+                                        hideFillers: model.hideFillers)
                 // 右にメモの欄 (「メモ」を入れたときだけ)。メモの中身を見るのは NotesPane だけ (打つたびに一覧を作り直さない)。
                 // メモの欄の幅を見るのも NotesSidebar だけ (区切りを動かしても、この body は動かない)。
                 // 一覧は、メモを出しても消しても同じ場所に置く (置き場所を変えると一覧が作り直され、読んでいた位置が始めに戻る)。
@@ -477,6 +479,11 @@ struct LanguageTagLabel: View {
     }
 }
 
+/// 検索で当たった所の色 (結果の中の検索と、左の列の横断検索で同じ色)
+enum SearchHighlight {
+    static let color = Color.yellow.opacity(0.5)
+}
+
 /// 検索語に色を付ける
 func highlighted(_ text: String, _ query: String) -> AttributedString {
     var s = AttributedString(text)
@@ -485,7 +492,7 @@ func highlighted(_ text: String, _ query: String) -> AttributedString {
     var searchStart = s.startIndex
     while searchStart < s.endIndex,
           let r = s[searchStart...].range(of: q, options: [.caseInsensitive]) {
-        s[r].backgroundColor = Color.yellow.opacity(0.5)
+        s[r].backgroundColor = SearchHighlight.color
         searchStart = r.upperBound
     }
     return s
@@ -554,6 +561,9 @@ struct PlayableRow<Content: View>: View {
             if UILoadHooks.isActive { UILoadHooks.rowHoverChanges += 1 }
             hovering = inside
         }
+        // 画面の重さの確認が、一覧に出ている行を知る (横断検索で跳んだ行が見えているか。ふだんは Bool を 1 つ見るだけ)
+        .onAppear { UILoadHooks.rowShown(item.id, true) }
+        .onDisappear { UILoadHooks.rowShown(item.id, false) }
         .help(canPlay ? hint(isPlaying) : "")
         .contextMenu {
             if canPlay {

@@ -169,9 +169,10 @@ enum MonkeyRun {
             let format = rng.pick(ExportFormat.allCases)
             let content = rng.pick(ExportContent.available(for: format))
             return ("export \(format.rawValue) \(content.rawValue)", {
-                let text = Exporter.render(transcript, as: format, content: content, target: model.translationTarget(for: transcript))
-                try? text.write(to: exportFolder.appendingPathComponent("monkey.\(format.fileExtension)"),
-                                atomically: true, encoding: .utf8)
+                // 全部の形式 (docx も) を、ファイルに書くのと同じバイト列で作る。フィラーを隠す設定も、今の値で通す
+                let data = Exporter.renderData(transcript, as: format, content: content,
+                                               target: model.translationTarget(for: transcript), hideFillers: model.hideFillers)
+                try? data.write(to: exportFolder.appendingPathComponent("monkey.\(format.fileExtension)"), options: .atomic)
             })
         },
         // 7. 再生 (下の再生ボタン・つまみ・行のクリック)。元の音声が /dev/zero・フォルダ・音声でない・無い結果も在る

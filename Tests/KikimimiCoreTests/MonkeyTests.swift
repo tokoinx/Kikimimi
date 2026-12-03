@@ -1023,3 +1023,101 @@ final class MonkeyTests: XCTestCase {
         return String(decoding: data, as: UTF8.self)
     }
 }
+
+// MARK: - 横断検索・フィラー・docx (2026-12-03 に足した)
+
+extension MonkeyTests {
+    // 形 1「落ちない」: 横断検索は、でたらめな検索語と文でも落ちず、当たりの数と切り出しが食い違わない
+    func testLibrarySearchTakesAnyText() {
+        let fragments = MonkeyPool.textFragments.filter { $0.count < 200 } + ["a", "A", "ａ", "é", "e", "予算", "\n", "…"]
+        monkey("library search", rounds: 120,
+               make: { rng -> (sources: [LibrarySearch.Source], query: String) in
+                   let sources = (0..<rng.int(0...4)).map { r in
+                       LibrarySearch.Source(id: UUID(), name: rng.text(from: fragments, pieces: 0...2),
+                                            segments: (0..<rng.int(0...6)).map { i in
+                           TranscriptSegment(start: Double(i), end: Double(i) + 1, text: rng.text(from: fragments, pieces: 0...5),
+                                             translation: rng.int(0...1) == 0 ? nil : rng.text(from: fragments, pieces: 0...3))
+                       })
+                   }
+                   return (sources, rng.text(from: fragments, pieces: 0...2))
+               },
+               describe: { "query \($0.query.debugDescription), \($0.sources.count) results" },
+               check: { input in
+                   let results = LibrarySearch.search(input.sources, query: input.query)
+                   for result in results {
+                       if result.hits.count > result.total { return "more hits shown than counted" }
+                       for hit in result.hits {
+                           let count = hit.snippet.count
+                           if hit.matchOffset < 0 || hit.matchLength < 0 || hit.matchOffset + hit.matchLength > count {
+                               return "the match \(hit.matchOffset)+\(hit.matchLength) is outside the snippet of \(count)"
+                           }
+                       }
+                   }
+                   return nil
+               })
+    }
+
+    // 形 3「時間の内に終わる」: 200 結果 × 500 行を、短い時間 (debug で 2 秒) の内に探し終わる
+    func testLibrarySearchFinishesOnALargeLibrary() {
+        var rng = Monkey(seed: 11)
+        let words = ["budget", "meeting", "schedule", "予算", "会議", "確認します", "thank you", "next", "資料", "today"]
+        let sources = (0..<200).map { r in
+            LibrarySearch.Source(id: UUID(), name: "Recording \(r).wav", segments: (0..<500).map { i in
+                TranscriptSegment(start: Double(i) * 3, end: Double(i) * 3 + 3,
+                                  text: (0..<8).map { _ in rng.pick(words) }.joined(separator: " "),
+                                  translation: i % 2 == 0 ? (0..<6).map { _ in rng.pick(words) }.joined(separator: " ") : nil)
+            })
+        }
+        MonkeyTrail.mark("library search large", seed: 11, round: 0, input: "200 results x 500 lines")
+        let box = MonkeyBox(0)
+        XCTAssertTrue(finishes(within: 2) {
+            box.value = LibrarySearch.search(sources, query: "zzz-not-there").count
+            _ = LibrarySearch.search(sources, query: "予算")
+        }, "200 results x 500 lines: did not finish in 2 s")
+        XCTAssertEqual(box.value, 0)
+    }
+
+    // 形 1「落ちない」: フィラーを除く関数は、どんな文でも落ちず、中身の在る文を空にしない
+    func testFillerFilterTakesAnyText() {
+        let fragments = MonkeyPool.textFragments.filter { $0.count < 200 }
+            + ["えー", "えーと", "、", "。", "あのー", "まあ", "um", "Uh", ",", ".", " ", "…", "hmm", "so"]
+        monkey("filler filter", rounds: 200,
+               make: { rng in rng.text(from: fragments, pieces: 0...8) },
+               describe: { $0.debugDescription },
+               check: { text in
+                   let out = FillerFilter.strip(text)
+                   if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                       return "made \(text.debugDescription) empty"
+                   }
+                   return nil
+               })
+    }
+
+    // 形 1「落ちない」: docx は、でたらめな文 (制御文字・壊れたサロゲート・とても長い文) でも、XMLParser で読める文書になる
+    func testDocxTakesHostileText() {
+        monkey("docx", rounds: 60,
+               make: { rng -> Transcript in
+                   let segments = (0..<rng.int(0...5)).map { i in
+                       TranscriptSegment(start: Double(i), end: Double(i) + 1,
+                                         text: rng.text(from: MonkeyPool.textFragments, pieces: 0...4),
+                                         translation: rng.int(0...1) == 0 ? nil : rng.text(from: MonkeyPool.textFragments, pieces: 0...3))
+                   }
+                   return Transcript(sourceName: rng.text(from: MonkeyPool.textFragments, pieces: 0...2), segments: segments,
+                                     language: "en", translationLanguage: "ja")
+               },
+               describe: { String(describing: $0.segments.map(\.text)).prefix(400).description },
+               check: { transcript in
+                   for content in ExportContent.allCases {
+                       let data = Exporter.renderData(transcript, as: .docx, content: content, hideFillers: content == .translation)
+                       guard let entries = DocxWriterTests.readZip(data), entries.count == 3 else {
+                           return "\(content.rawValue): the zip could not be read"
+                       }
+                       for entry in entries where !XMLParser(data: entry.data).parse() {
+                           return "\(content.rawValue): \(entry.name) is not well-formed XML"
+                       }
+                   }
+                   return nil
+               })
+    }
+}

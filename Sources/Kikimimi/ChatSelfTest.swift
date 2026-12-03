@@ -139,7 +139,8 @@ enum ChatCheck {
             }
         }
         // 設定「同じ音の語を、話の流れで見直す」(auditContextCheck) を足して 21
-        step("catalog has 21 items", catalog.count == 21, "\(catalog.count)")
+        // 設定「フィラー (言いよどみ) を、結果と書き出しで隠す」(hideFillers) を足して 22
+        step("catalog has 22 items", catalog.count == 22, "\(catalog.count)")
         step("every item has a current value", missing.isEmpty, missing.joined(separator: ","))
         step("every item accepts its current value", refused.isEmpty && changed.isEmpty,
              "refused [\(refused.joined(separator: ","))], changed [\(changed.joined(separator: ","))]")

@@ -294,6 +294,8 @@ final class RowTintCell {
 /// - 一覧が現れたとき (一覧はジョブごとに作り直すので、ジョブを選んだとき): 文字起こし中のジョブなら、一覧の終わりへ動かす
 ///   (追いかけるのは、新しい一覧の ListFollow が始めから isOn なので、そのまま続く)。再生していれば、動かさない
 ///   (そのときは、ふつうの再生でいまの行がこのジョブにあれば、その行が見えるように動かす)。
+/// - 横断検索の当たりを押した (PracticeController.listJump): その区間を含む行が、一覧の中ほどに来るように動かす。
+///   結果を選んだ直後 (一覧が作り直された時) は、現れた時に待っている頼みを読み、今の一覧の結果への頼みは onChange で受ける。
 /// 一覧を動かす (scrollTo) のは、どれも次の回にする: 一覧を並べている最中に動かすと、
 /// その場でまた並べ直すことになる
 struct CurrentLineTracker: View {
@@ -329,6 +331,13 @@ struct CurrentLineTracker: View {
                         proxy.scrollTo(current, anchor: .center)
                     }
                 }
+                // 結果を選んだ直後の、行へ跳ぶ頼み (横断検索の当たり)
+                if let jump = practice.takeListJump(for: job.id) { jumpTo(jump) }
+            }
+            .onChange(of: practice.listJump) { _, jump in
+                // 今の一覧の結果への頼み (同じ結果の、別の当たりを押した)
+                guard let jump, jump.jobID == job.id, let taken = practice.takeListJump(for: job.id) else { return }
+                jumpTo(taken)
             }
             .onChange(of: state) { _, new in
                 highlight.update(new)
@@ -382,6 +391,34 @@ struct CurrentLineTracker: View {
             }
     }
 
+    /// 行へ跳ぶ: 区間を含む行 (区間の行・対訳でまとめた行) を探し、無ければ始まりの時刻で近い行にして、一覧の中ほどへ動かす。
+    /// 次の回に動かし、描き直しが済んでから、もう 1 度動かす (LazyVStack は、遠くの行の位置を見積もりで動かすので、
+    /// 1 回目は少しずれる事が在る)。追いかけるのは、やめる (文字起こし中の結果でも、跳んだ行を見ていられるように)
+    private func jumpTo(_ jump: PracticeController.ListJump) {
+        guard let id = rowID(for: jump) else { return }
+        if follow.isOn, job.status == .running { follow.isOn = false }
+        UILoadHooks.listJumped(to: id)
+        Task { @MainActor in
+            proxy.scrollTo(id, anchor: .center)
+            await MainRunLoopTurn.afterRedraw()
+            proxy.scrollTo(id, anchor: .center)
+        }
+    }
+
+    /// 頼みの区間を含む行の id (区間の行・対訳でまとめた行。無ければ、始まりの時刻までに始まった最後の行)
+    private func rowID(for jump: PracticeController.ListJump) -> UUID? {
+        if let item = items.first(where: { $0.id == jump.segmentID || ($0.segmentIDs?.contains(jump.segmentID) ?? false) }) {
+            return item.id
+        }
+        var low = 0
+        var high = items.count
+        while low < high {
+            let mid = (low + high) / 2
+            if items[mid].start <= jump.start { low = mid + 1 } else { high = mid }
+        }
+        return low > 0 ? items[low - 1].id : items.first?.id
+    }
+
     private func currentLine() -> UUID? {
         let player = model.player
         guard player.url != nil, player.url == job.url else { return nil }
@@ -410,19 +447,24 @@ struct PracticeRowsFeeder: View {
     let target: String
 
     var body: some View {
+        // 言いよどみを隠すか (設定。めったに変わらない)。練習の行の文を、一覧の行と同じにする
+        let hideFillers = model.hideFillers
         Color.clear
             .frame(width: 0, height: 0)
             .onAppear {
-                model.practice.rowsChanged(job: job, bilingual: bilingual, target: target)
+                model.practice.rowsChanged(job: job, bilingual: bilingual, target: target, hideFillers: hideFillers)
             }
             .onChange(of: items) { _, _ in
-                model.practice.rowsChanged(job: job, bilingual: bilingual, target: target)
+                model.practice.rowsChanged(job: job, bilingual: bilingual, target: target, hideFillers: hideFillers)
             }
             .onChange(of: bilingual) { _, on in
-                model.practice.rowsChanged(job: job, bilingual: on, target: target)
+                model.practice.rowsChanged(job: job, bilingual: on, target: target, hideFillers: hideFillers)
             }
             .onChange(of: target) { _, code in
-                model.practice.rowsChanged(job: job, bilingual: bilingual, target: code)
+                model.practice.rowsChanged(job: job, bilingual: bilingual, target: code, hideFillers: hideFillers)
+            }
+            .onChange(of: hideFillers) { _, on in
+                model.practice.rowsChanged(job: job, bilingual: bilingual, target: target, hideFillers: on)
             }
     }
 }

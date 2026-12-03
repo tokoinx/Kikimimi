@@ -26,6 +26,8 @@ extension JA {
         "When there is continuous sound but very little text, transcribe again without skipping silence": "音が続いているのに文字が少ない時は、無音を飛ばさずにやり直す",
         "With songs and music, skipping silence may not treat singing as speech, so the lyrics may be missing. When that happens, the audio is transcribed again automatically without skipping silence (this takes longer).": "歌や音楽では、無音を飛ばす機能が歌声を声と見なさず、歌詞が出ない事があります。その時は、自動で、無音を飛ばさずにもう一度文字起こしします (時間は長くなります)。",
         "Remove common misrecognitions and repeated sentences": "定番の誤認識と、同じ文の繰り返しを取り除く",
+        "Hide fillers in results and exports": "フィラー (言いよどみ) を、結果と書き出しで隠す",
+        "Sounds such as “um”, “uh”, “えー” and “あのー” are hidden. The saved transcript is not changed. Japanese and English only.": "「えー」「あのー」「um」「uh」などの音を隠します。保存した文字起こしは変えません。日本語と英語だけです。",
         "Automatically transcribe recordings that mix Japanese and English as “Japanese + English”": "日本語と英語が混ざっている録音は、自動で「日本語＋英語」で文字にする",
         "With “Japanese”, “English”, or “Auto-detect”, the language is checked at several points in the recording before transcribing (a few seconds to a few tens of seconds). When the recording is mixed and the setting is switched, it takes about 2–4 times as long as “Japanese”. A recording in only one language takes no longer, apart from the check. “Skip silence (VAD)” must be on.": "「日本語」「英語」「自動判定」のとき、文字にする前に録音のところどころの言語を確かめます (数秒〜数十秒)。混ざっていて切り替えたときは、「日本語」の 2〜4 倍ほどの時間がかかります。1 つの言語だけの録音は、確かめる時間のほかは変わりません。無音を飛ばす (VAD) が必要です。",
         "Show a preview while recording": "録音中にプレビューを出す",

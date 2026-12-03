@@ -9,10 +9,10 @@ final class SettingsGuardTests: XCTestCase {
     // MARK: 定義の中身
 
     func testKeys() {
-        XCTAssertEqual(SettingKey.allCases.count, 23)
+        XCTAssertEqual(SettingKey.allCases.count, 24)
         XCTAssertEqual(SettingKey.allCases.map(\.rawValue), [
             "uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
-            "filterHallucinations", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
+            "filterHallucinations", "hideFillers", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
             "autoAudit", "auditContextCheck", "translationLanguage", "autoTranslate", "useLedger", "reuseTranslationMemory",
             "useAdapter", "showBilingual", "showNotes", "notesWidth", "practice", "practiceDictation"
         ])
@@ -20,7 +20,7 @@ final class SettingsGuardTests: XCTestCase {
 
     func testDefinitions() {
         let toggles: [SettingKey: Bool] = [
-            .preferAccuracy: true, .useVAD: true, .autoVADOff: true, .filterHallucinations: true,
+            .preferAccuracy: true, .useVAD: true, .autoVADOff: true, .filterHallucinations: true, .hideFillers: false,
             .autoMixedLanguage: true, .livePreview: true, .autoAudit: true, .auditContextCheck: true, .autoTranslate: true,
             .useLedger: true, .reuseTranslationMemory: true, .useAdapter: true, .showBilingual: true,
             .showNotes: false, .practiceDictation: false
@@ -55,7 +55,7 @@ final class SettingsGuardTests: XCTestCase {
         let items = ChatSettingsCatalog.items()
         XCTAssertEqual(items.map(\.key), [
             "uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
-            "filterHallucinations", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
+            "filterHallucinations", "hideFillers", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
             "autoAudit", "auditContextCheck", "translationLanguage", "autoTranslate", "useLedger", "reuseTranslationMemory",
             "useAdapter", "showBilingual", "showNotes", "practiceDictation"
         ])
@@ -80,7 +80,7 @@ final class SettingsGuardTests: XCTestCase {
     func testSelfTestValues() {
         XCTAssertEqual(ChatSettingsCatalog.selfTestValues(), [
             "uiLanguage": "ja", "languageCode": "ja", "modelID": ModelCatalog.defaultModelID,
-            "preferAccuracy": "on", "useVAD": "on", "autoVADOff": "on", "filterHallucinations": "on",
+            "preferAccuracy": "on", "useVAD": "on", "autoVADOff": "on", "filterHallucinations": "on", "hideFillers": "off",
             "autoMixedLanguage": "on", "livePreview": "on", "initialPrompt": "",
             "llmModelID": LLMCatalog.defaultModelID, "autoAudit": "on", "auditContextCheck": "on", "translationLanguage": "ja",
             "autoTranslate": "on", "useLedger": "on", "reuseTranslationMemory": "on", "useAdapter": "on",

@@ -15,6 +15,7 @@ import Foundation
     case useVAD
     case autoVADOff
     case filterHallucinations
+    case hideFillers
     case autoMixedLanguage
     case livePreview
     case initialPrompt
@@ -167,6 +168,9 @@ extension SettingKey {
             return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
         case .filterHallucinations:
             return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
+        case .hideFillers:
+            // 結果の画面と書き出しで、言いよどみ (フィラー) を隠す (`FillerFilter`。保存した文は変えない)。既定は切
+            return SettingDefinition(kind: .toggle, defaultValue: .bool(false))
         case .autoMixedLanguage:
             return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
         case .livePreview:
@@ -219,7 +223,7 @@ extension SettingKey {
         case .llmModelID: return raw
         case .translationLanguage: return TranslationTarget.normalized(raw)
         case .initialPrompt, .practice: return raw
-        case .preferAccuracy, .useVAD, .autoVADOff, .filterHallucinations, .autoMixedLanguage, .livePreview,
+        case .preferAccuracy, .useVAD, .autoVADOff, .filterHallucinations, .hideFillers, .autoMixedLanguage, .livePreview,
              .autoAudit, .auditContextCheck, .autoTranslate, .useLedger, .reuseTranslationMemory, .useAdapter,
              .showBilingual, .showNotes, .notesWidth, .practiceDictation:
             return raw

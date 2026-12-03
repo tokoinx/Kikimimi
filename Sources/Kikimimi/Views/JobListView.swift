@@ -6,6 +6,45 @@ struct JobListView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        Group {
+            // 検索語が在る間は、結果の一覧の代わりに、横断検索の当たりの一覧を出す (消すと戻る。選んでいた結果は、選ばれたまま)
+            if model.isShowingLibrarySearch {
+                LibrarySearchList()
+            } else {
+                jobList
+            }
+        }
+        // 上に、ライブラリ全部の結果を探す欄
+        .safeAreaInset(edge: .top) {
+            LibrarySearchField()
+        }
+        // 結果が在る時も、落として読み込める事が分かるように、一覧の下に案内を出す
+        .safeAreaInset(edge: .bottom) {
+            Label(L("You can also drop audio or video files here"), systemImage: "arrow.down.doc")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+        }
+        .navigationTitle(L("Kikimimi"))
+        // ゴミ箱に入れるかを確かめる画面 (右クリック・ツールバー・メニュー・Delete キー)
+        .sheet(isPresented: Binding(
+            get: { model.pendingDeleteJobID != nil },
+            set: { if !$0 { model.pendingDeleteJobID = nil } }
+        )) {
+            if let job = model.jobs.first(where: { $0.id == model.pendingDeleteJobID }) {
+                DeleteConfirmSheet(job: job)
+                    .environment(model)
+                    // 画面の言語を変えたら作り直す
+                    .id(model.uiLanguage)
+            }
+        }
+    }
+
+    /// 結果の一覧
+    private var jobList: some View {
         List(selection: Binding(
             get: { model.selectedJobID },
             set: { id in model.select(model.jobs.first { $0.id == id }) }
@@ -31,7 +70,8 @@ struct JobListView: View {
         // 一覧での delete キーは、PlaybackKeys (KikimimiApp.swift) が受ける
         .listStyle(.sidebar)
         // 空の時の文は、一覧の行にしない。行にすると、最後の 1 つを消した後、
-        // 一覧がその行を「選んだ行」として青く塗る (2026-11-26 に画面で見た)
+        // 一覧がその行を「選んだ行」として青く塗る (2026-11-26 に画面で見た)。
+        // 上の検索の欄と重ならないように、safeAreaInset の内側 (この一覧の重ね) に置く (重ねは、狭めた安全な範囲の中に出る)
         .overlay(alignment: .topLeading) {
             if model.jobs.isEmpty {
                 Text(L("Nothing here yet"))
@@ -41,29 +81,124 @@ struct JobListView: View {
                     .allowsHitTesting(false)
             }
         }
-        // 結果が在る時も、落として読み込める事が分かるように、一覧の下に案内を出す
-        .safeAreaInset(edge: .bottom) {
-            Label(L("You can also drop audio or video files here"), systemImage: "arrow.down.doc")
-                .font(.caption)
+    }
+}
+
+/// 左の列の上の、ライブラリ全部の結果を探す欄 (虫めがねの印・消すボタン)
+private struct LibrarySearchField: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-        }
-        .navigationTitle(L("Kikimimi"))
-        // ゴミ箱に入れるかを確かめる画面 (右クリック・ツールバー・メニュー・Delete キー)
-        .sheet(isPresented: Binding(
-            get: { model.pendingDeleteJobID != nil },
-            set: { if !$0 { model.pendingDeleteJobID = nil } }
-        )) {
-            if let job = model.jobs.first(where: { $0.id == model.pendingDeleteJobID }) {
-                DeleteConfirmSheet(job: job)
-                    .environment(model)
-                    // 画面の言語を変えたら作り直す
-                    .id(model.uiLanguage)
+            TextField(L("Search all results"), text: $model.librarySearchText)
+                .textFieldStyle(.plain)
+            if !model.librarySearchText.isEmpty {
+                Button {
+                    model.librarySearchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(L("Clear the search"))
+                .accessibilityLabel(L("Clear the search"))
             }
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+}
+
+/// 横断検索の当たりの一覧: 結果ごとの見出し (結果の名前と、当たりの数) と、当たりの行 (時刻と、切り出した文)。
+/// 見出しを押すと、その結果を選ぶ。当たりの行を押すと、その結果を選び、その行へ跳ぶ (一覧は出したまま)
+private struct LibrarySearchList: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let results = model.librarySearchResults
+        let query = model.librarySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 探し終えた語の答えか (打っている途中は、前の語の当たりを出したままにする)
+        let searched = model.librarySearchQuery == query
+        List {
+            if searched && results.isEmpty {
+                Text(L("No results match “%@”", query))
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(results) { result in
+                Section {
+                    ForEach(result.hits) { hit in
+                        Button {
+                            model.openLibrarySearchHit(jobID: result.id, hit: hit)
+                        } label: {
+                            LibrarySearchHitRow(hit: hit)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if result.hidden > 0 {
+                        Text(LPlural(result.hidden, one: "and %d more", other: "and %d more"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Button {
+                        model.openLibrarySearchResult(jobID: result.id)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(result.name)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 4)
+                            Text(LPlural(result.total, one: "%d match", other: "%d matches"))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+}
+
+/// 当たりの行: 時刻 (mm:ss) と、切り出した文 (当たった所に、結果の中の検索と同じ色)
+private struct LibrarySearchHitRow: View {
+    let hit: LibrarySearch.Hit
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(TimeFormat.short(hit.start))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Text(marked)
+                .font(.callout)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+    }
+
+    /// 当たった所に色を付けた文
+    private var marked: AttributedString {
+        var text = AttributedString(hit.snippet)
+        let characters = text.characters
+        guard hit.matchOffset >= 0, hit.matchLength > 0, hit.matchOffset + hit.matchLength <= characters.count else {
+            return text
+        }
+        let from = characters.index(characters.startIndex, offsetBy: hit.matchOffset)
+        let to = characters.index(from, offsetBy: hit.matchLength)
+        text[from..<to].backgroundColor = SearchHighlight.color
+        return text
     }
 }
 
