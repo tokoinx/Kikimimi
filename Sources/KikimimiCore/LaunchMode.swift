@@ -14,6 +14,7 @@ public enum LaunchMode: Equatable, Sendable {
     public static let toolArguments: Set<String> = [
         "--eval-llm",
         "--outline-llm",
+        "--ask-llm",
         "--export-translation-eval",
         "--export-translation-training",
         "--export-training",

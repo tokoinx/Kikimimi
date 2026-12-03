@@ -184,6 +184,107 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(store.load(id: doc.id)?.outline, doc.outline, "the document itself keeps it")
     }
 
+    private func sampleAnswers(_ doc: SavedDocument) -> [TranscriptAnswer] {
+        let segments = doc.transcript.segments
+        return [
+            TranscriptAnswer(question: "何の話? \"quoted\" \\ 🎧", points: [
+                TranscriptAnswer.Point(text: "オーケストラの話", sources: [TranscriptAnswer.Source(id: segments[1].id, time: segments[1].start),
+                                                                    TranscriptAnswer.Source(id: segments[2].id, time: segments[2].start)])
+            ], model: "Qwen3.5 4B", date: Date(timeIntervalSinceReferenceDate: 815_000_000.25), unread: 3),
+            TranscriptAnswer(question: "Who is the conductor?", points: [], model: "Qwen3.5 4B",
+                             date: Date(timeIntervalSinceReferenceDate: 815_000_100.5)),
+            TranscriptAnswer(question: "途中で止めた質問", points: [
+                TranscriptAnswer.Point(text: "最初の要点", sources: [TranscriptAnswer.Source(id: segments[0].id, time: segments[0].start)])
+            ], model: "Qwen3.5 4B", date: Date(timeIntervalSinceReferenceDate: 815_000_200), unread: 40, partial: true)
+        ]
+    }
+
+    /// 質問と答え: 在る時だけ書き、読み直すと同じ。項目の無い古いファイルは nil。書き方の番号は 1 のまま。2 度書いても同じバイト
+    func testAnswersAreWrittenOnlyWhenSetAndRoundTrip() throws {
+        var doc = document()
+        try store.save(doc)
+        var json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("answers"), "no key when there are no answers")
+        XCTAssertNil(store.load(id: doc.id)?.answers, "an old document without the key reads as nil")
+        doc.answers = sampleAnswers(doc)
+        try store.save(doc)
+        let first = try Data(contentsOf: store.documentURL(for: doc.id))
+        json = String(decoding: first, as: UTF8.self)
+        XCTAssertTrue(json.contains("\"answers\""), json)
+        XCTAssertTrue(json.contains("\"formatVersion\" : 1"), "the format number stays 1")
+        // 途中で止めた印は、止めた答えにだけ書く (1 つだけ)
+        XCTAssertEqual(json.components(separatedBy: "\"partial\" : true").count, 2, json)
+        XCTAssertFalse(json.contains("\"partial\" : false"))
+        XCTAssertEqual(store.load(id: doc.id)?.answers?.map(\.partial), [false, false, true])
+        XCTAssertEqual(store.load(id: doc.id)?.answers, doc.answers)
+        XCTAssertEqual(store.load(id: doc.id), doc)
+        try store.save(doc)
+        XCTAssertEqual(try Data(contentsOf: store.documentURL(for: doc.id)), first, "two saves give the same bytes")
+        // 空にすると、書かない
+        doc.answers = []
+        try store.save(doc)
+        json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("answers"))
+        XCTAssertNil(store.load(id: doc.id)?.answers)
+    }
+
+    /// 多すぎる・長すぎる答えは、読み込みで上限に切る。読めない答えは 1 つずつ捨てる。配列でない時は、無いのと同じ
+    func testTooManyOrBrokenAnswersAreCutOrDroppedWhenRead() throws {
+        var doc = document()
+        let sample = sampleAnswers(doc)[0]
+        var long = sample
+        long.question = String(repeating: "問", count: 2000)
+        long.points = Array(repeating: TranscriptAnswer.Point(text: String(repeating: "あ", count: 5000),
+                                                              sources: Array(repeating: sample.points[0].sources[0], count: 9)),
+                            count: 20)
+        long.unread = -4
+        doc.answers = (0..<40).map { k in
+            var a = k == 39 ? long : sample
+            a.id = UUID()
+            a.question = k == 39 ? a.question : "質問 \(k)"
+            return a
+        }
+        try store.save(doc)
+        let back = try XCTUnwrap(store.load(id: doc.id)?.answers)
+        XCTAssertEqual(back.count, TranscriptAnswer.maxAnswers)
+        XCTAssertEqual(back.first?.question, "質問 10", "the oldest answers are dropped")
+        let last = try XCTUnwrap(back.last)
+        XCTAssertEqual(last.question.count, TranscriptAnswer.maxQuestionLength)
+        XCTAssertEqual(last.points.count, TranscriptAnswer.maxPoints)
+        XCTAssertEqual(last.points[0].text.count, TranscriptAnswer.maxPointLength)
+        XCTAssertEqual(last.points[0].sources.count, TranscriptAnswer.maxSourcesPerPoint)
+        XCTAssertEqual(last.unread, 0)
+        // 1 つだけ壊す (問いが文字列でなく数): その答えだけを捨て、ほかは読む
+        let url = store.documentURL(for: doc.id)
+        var json = try String(contentsOf: url, encoding: .utf8)
+        let range = try XCTUnwrap(json.range(of: "\"question\" : \"質問 12\""))
+        json.replaceSubrange(range, with: "\"question\" : 12")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        let partly = try XCTUnwrap(store.load(id: doc.id)?.answers)
+        // ファイルには 40 の答えが在る (書く時は切らない)。壊した 1 つを捨てた 39 から、新しい 30 を読む
+        XCTAssertEqual(partly.count, TranscriptAnswer.maxAnswers)
+        XCTAssertFalse(partly.contains { $0.question == "質問 12" })
+        XCTAssertEqual(partly.first?.question, "質問 9")
+        // 配列でない: 文書は読め、答えだけが nil
+        let whole = try XCTUnwrap(json.range(of: "\"answers\" : ["))
+        json.replaceSubrange(whole, with: "\"answers\" : 7, \"unused\" : [")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        let reread = try XCTUnwrap(store.load(id: doc.id))
+        XCTAssertNil(reread.answers)
+        XCTAssertEqual(reread.transcript, doc.transcript)
+    }
+
+    /// 質問と答えは、版には入らない
+    func testAnswersAreNotInVersions() throws {
+        var doc = document(notes: "メモ")
+        doc.answers = sampleAnswers(doc)
+        try store.save(doc)
+        doc = try store.addVersion(to: doc, label: "A", origin: .manual, date: Date(timeIntervalSince1970: 1_800_000_500))
+        let data = try Data(contentsOf: store.versionURL(documentID: doc.id, versionID: doc.versions[0].id))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("answers"))
+        XCTAssertEqual(store.load(id: doc.id)?.answers, doc.answers, "the document itself keeps it")
+    }
+
     /// 名前・フォルダ・タグ: 読み直すと同じ。フォルダとタグは、在る時だけ書く。項目の無い古いファイルは nil。書き方の番号は 1 のまま
     func testTitleFolderAndTagsRoundTripAndAreWrittenOnlyWhenSet() throws {
         var doc = document()

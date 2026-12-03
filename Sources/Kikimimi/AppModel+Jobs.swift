@@ -145,6 +145,8 @@ extension AppModel {
     private func remove(_ job: Job) {
         if job.isActive { cancel(job) }
         cancelPost(job)
+        // その結果の質問に答えている途中なら止める
+        cancelAsk(for: job)
         jobs.removeAll { $0.id == job.id }
         if selectedJobID == job.id { select(jobs.first) }
         if historyJobID == job.id { historyJobID = nil }

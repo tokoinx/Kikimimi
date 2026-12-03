@@ -111,6 +111,17 @@ final class Job: Identifiable {
     }
     /// 要約が在る (在るかどうかが変わったときだけ変わる。書き出しのメニューが見る)
     private(set) var hasOutline = false
+    /// 文字起こしへの質問と答え (古い順。30 まで。保存する。版には入れない)。変わったら、結果と一緒に保存する。
+    /// これを見るのは質問の欄 (AskPane) と、書き出し・コピーだけにする (要約と同じ訳)
+    var answers: [TranscriptAnswer] = [] {
+        didSet {
+            if answers != oldValue { onChange?(self, .document) }
+            let has = !answers.isEmpty
+            if hasAnswers != has { hasAnswers = has }
+        }
+    }
+    /// 答えが在る (在るかどうかが変わったときだけ変わる。書き出しのメニューが見る)
+    private(set) var hasAnswers = false
     /// 行の「訳」で頼まれた文の区間 (頼まれた順。訳し終えるまで残る。行ではこの区間に待ちの印を出す)
     var lineQueue: [UUID] = []
     /// 行の「訳」で頼まれた区間のうち、訳のある文を訳し直すもの (右クリックの「この文を訳し直す」)

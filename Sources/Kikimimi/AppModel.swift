@@ -202,6 +202,10 @@ final class AppModel {
     var importingLLM = false
     /// LLM とのチャット (会話は保存しない。アプリを閉じると消える)
     let chat = ChatController()
+    /// 文字起こしへの質問の、答えている途中の様子 (見るのは質問の欄 AskPane だけ。結果の画面と一覧は見ない)
+    let askState = AskState()
+    /// 結果の右の欄の上の「要約 | 質問」の選び (保存しない。アプリを開くたびに「要約」)
+    var sidePaneTab: SidePaneTab = .summary
 
     let store = ModelStore()
     let llmStore: LLMModelStore

@@ -138,6 +138,28 @@ final class LLMService: @unchecked Sendable {
         }
     }
 
+    /// 文字起こしへの質問のための口。`runInteractive` と同じく、監査・翻訳の合間に先に通る (チャットの道は変えない)。
+    /// body は生成器 (`any TextGenerating`) を受け取る。確認用の代わりの生成器 (`selfTestGenerator`) が入っている間は、
+    /// モデルを読まずに、それを LLM の列の上で body に渡す (割り込みの待ち行列は通さない)
+    func runInteractiveText<T>(modelPath: String,
+                               shouldCancel: @escaping @Sendable () -> Bool,
+                               _ body: @escaping (any TextGenerating) throws -> T) async throws -> T {
+        if selfTestGenerator != nil {
+            return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
+                queue.async {
+                    do {
+                        // 列の上で読み直す (確認が外した後なら、答えずに中止にする)
+                        guard let standIn = self.selfTestGenerator else { throw LLMError.cancelled }
+                        cont.resume(returning: try body(standIn))
+                    } catch {
+                        cont.resume(throwing: error)
+                    }
+                }
+            }
+        }
+        return try await runInteractive(modelPath: modelPath, shouldCancel: shouldCancel) { engine in try body(engine) }
+    }
+
     private func loadedEngine(_ path: String, adapterPath: String?, shouldCancel: @escaping () -> Bool) throws -> LlamaEngine {
         let wanted = AdapterID(adapterPath)
         lock.lock()

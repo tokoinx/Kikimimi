@@ -43,13 +43,17 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
     /// タグ (`LibraryLabels.tags` で整えた物)。無い時は nil (空の時も書かない)。版には入れない。
     /// 読む時に整え、読めない形の時は、無いのと同じにする
     public var tags: [String]?
+    /// 文字起こしへの質問と答え (`TranscriptQA`。古い順)。無い時は nil (空の時も書かない。古いファイルも nil と読む)。版には入れない。
+    /// 読む時は、読めない答えを 1 つずつ捨て、長さ・数の上限で切る (`TranscriptAnswer.clipped(_:)`)
+    public var answers: [TranscriptAnswer]?
 
     public init(formatVersion: Int = SavedDocument.currentFormatVersion, id: UUID = UUID(), title: String,
                 sourcePath: String? = nil, isRecording: Bool = false, createdAt: Date = Date(),
                 updatedAt: Date? = nil, languageCode: String? = nil, autoMixedFrom: String? = nil,
                 vadSkippedAutomatically: Bool = false,
                 transcript: Transcript, versions: [VersionInfo] = [], notes: String = "",
-                postNote: String? = nil, outline: Outline? = nil, folder: String? = nil, tags: [String]? = nil) {
+                postNote: String? = nil, outline: Outline? = nil, folder: String? = nil, tags: [String]? = nil,
+                answers: [TranscriptAnswer]? = nil) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -67,12 +71,13 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         self.outline = outline
         self.folder = folder
         self.tags = tags
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, id, title, sourcePath, isRecording, createdAt, updatedAt
         case languageCode, autoMixedFrom, vadSkippedAutomatically, transcript, versions, postNote, outline
-        case folder, tags
+        case folder, tags, answers
     }
 
     public init(from decoder: Decoder) throws {
@@ -100,6 +105,18 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         folder = LibraryLabels.folder((try? c.decodeIfPresent(String.self, forKey: .folder)) ?? nil)
         let tagList = LibraryLabels.tags(((try? c.decodeIfPresent([String].self, forKey: .tags)) ?? nil) ?? [])
         tags = tagList.isEmpty ? nil : tagList
+        // 答えは 1 つずつ読む (読めない答えだけを捨てる)。配列でない時は、無いのと同じにする
+        let read = ((try? c.decodeIfPresent([LossyAnswer].self, forKey: .answers)) ?? nil)?.compactMap(\.value) ?? []
+        let answerList = TranscriptAnswer.clipped(read)
+        answers = answerList.isEmpty ? nil : answerList
+    }
+
+    /// 読めない答えを nil にして読む包み
+    private struct LossyAnswer: Decodable {
+        let value: TranscriptAnswer?
+        init(from decoder: Decoder) throws {
+            value = try? TranscriptAnswer(from: decoder)
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -120,6 +137,7 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         try c.encodeIfPresent(outline, forKey: .outline)
         try c.encodeIfPresent(folder, forKey: .folder)
         if let tags, !tags.isEmpty { try c.encode(tags, forKey: .tags) }
+        if let answers, !answers.isEmpty { try c.encode(answers, forKey: .answers) }
     }
 
     /// いちばん新しい、自分で残した版 (「いちばん新しい版に上書き」で上書きするもの)

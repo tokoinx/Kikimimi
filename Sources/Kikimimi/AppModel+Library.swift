@@ -99,6 +99,7 @@ extension AppModel {
             job.outline = document.outline
             job.folder = document.folder
             job.tags = document.tags ?? []
+            job.answers = document.answers ?? []
             job.status = .done
             job.progress = 1
             job.message = L("Done")
@@ -183,7 +184,8 @@ extension AppModel {
                              notes: job.notes,
                              // 「録音のあいだ一時停止しています」は、その時だけの知らせなので、保存しない
                              postNote: job.postNoteIsPause ? nil : job.postNote,
-                             outline: job.outline, folder: job.folder, tags: job.tags.isEmpty ? nil : job.tags)
+                             outline: job.outline, folder: job.folder, tags: job.tags.isEmpty ? nil : job.tags,
+                             answers: job.answers.isEmpty ? nil : job.answers)
     }
 
     /// 1 秒ほどあとに document.json を書く。待っているあいだの変化は、その 1 回にまとめる

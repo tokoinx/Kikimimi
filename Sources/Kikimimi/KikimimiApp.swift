@@ -9,6 +9,7 @@ import SwiftUI
 /// `--selftest-ui-load` は、ふつうに起動して、数千行の結果を出したまま再生や文字起こしと同じ変化を起こし、画面が固まらないかを測る。
 /// `--eval-llm` は、決まった場面で監査役・翻訳役を動かして成績を数える (評価ハーネス)。
 /// `--outline-llm` は、決まった場面で要約とチャプターを作って印刷する (出来ばえを見る道具)。
+/// `--ask-llm` は、決まった場面で文字起こしへの質問に答えて印刷する (出来ばえを見る道具)。
 /// `--export-translation-eval` は、訳の記憶の取り分けた直しを、評価の問題に書き出す。
 /// `--export-translation-training` は、訳の記憶の取り分けでない直しを、翻訳の追加学習のデータに書き出す
 @main
@@ -45,6 +46,10 @@ enum KikimimiMain {
         // 要約とチャプターを、本物の LLM で場面ごとに作って印刷する (出来ばえを人が見る道具。画面は出さない)
         if args.contains("--outline-llm") {
             exit(OutlineTool.run(arguments: args))
+        }
+        // 文字起こしへの質問に、本物の LLM で答えて印刷する (出来ばえを人が見る道具。画面は出さない)
+        if args.contains("--ask-llm") {
+            exit(AskTool.run(arguments: args))
         }
         // 訳の記憶の取り分けた直しを、翻訳の評価の問題に書き出す (LLM は使わない)
         if args.contains("--export-translation-eval") {
@@ -184,6 +189,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // 答えている途中の質問を止める (答えは捨てる。前の答えは保存済み)
+        model?.cancelAsk()
         endLaunchGuard()
         // 起動の確認 (`--selftest-launch`) の途中で、ふつうの終了をした時だけ: 終わる前に結果を書く
         LaunchSelfTest.reportOnQuit?()
@@ -499,6 +506,7 @@ struct KikimimiApp: App {
                         $0.status == .done && ($0.transcript?.hasTranslation ?? false)
                     } ?? false, target: selectedTranslationTarget, hasNotes: model.selectedJob?.hasNotes ?? false,
                                     hasOutline: model.selectedJob?.hasOutline ?? false,
+                                    hasAnswers: model.selectedJob?.hasAnswers ?? false,
                                     hasMarks: model.selectedJob?.transcript?.marks?.isEmpty == false)
                         .environment(model)
                 }

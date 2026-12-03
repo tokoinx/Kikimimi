@@ -1678,7 +1678,7 @@ struct ExportMenu: View {
     var body: some View {
         Menu {
             ExportMenuItems(hasTranslation: hasTranslation, target: target, hasNotes: job.hasNotes, hasOutline: job.hasOutline,
-                            hasMarks: job.transcript?.marks?.isEmpty == false)
+                            hasAnswers: job.hasAnswers, hasMarks: job.transcript?.marks?.isEmpty == false)
         } label: {
             Label(L("Export"), systemImage: "square.and.arrow.up")
                 .actionLabelStyle(iconOnly: iconOnly)
@@ -1722,6 +1722,8 @@ struct ExportMenuItems: View {
     let hasNotes: Bool
     /// 要約が在る (「要約 (.md)」も出す)
     var hasOutline = false
+    /// 質問の答えが在る (「質問と答え (.md)」も出す)
+    var hasAnswers = false
     /// 色の印が在る (「ハイライト (.md)」を押せる。印が無い時も、項目は出して押せなくする)
     var hasMarks = false
 
@@ -1733,6 +1735,9 @@ struct ExportMenuItems: View {
         }
         if hasOutline {
             Button(L("Summary (.md)")) { model.exportOutline() }
+        }
+        if hasAnswers {
+            Button(L("Questions and answers (.md)")) { model.exportAnswers() }
         }
         Button(L("Highlights (.md)")) { model.exportHighlights() }
             .disabled(!hasMarks)

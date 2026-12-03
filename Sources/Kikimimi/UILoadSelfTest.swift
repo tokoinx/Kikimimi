@@ -107,12 +107,14 @@ enum UILoadSelfTest {
         let editTools = 20.0
         // 保存した結果の整理の確認の段 (ORGANIZE CHECK。ライブラリの読み直し・絵 34・35。数秒) のぶんも足す (organize)
         let organize = 20.0
+        // 文字起こしへの質問の確認の段 (ASK CHECK。質問を 7 回ほど、LLM の代わりで。ライブラリの読み直し・絵 36・37。数秒〜十数秒) のぶんも足す (ask)
+        let ask = 30.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)
         let experiment = LoadRun.experimentEnabled ? 100.0 : 0.0
         // 一覧が終わりへ小刻みに追いつく (macOS 15 以降。burst ごとに 1 秒ほど) のを待つぶんと、止まるかの確かめのぶんも足す (catchUp)
         let catchUp = 20.0
-        let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize
+        let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
@@ -209,6 +211,10 @@ enum UILoadSelfTest {
         // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library)
         let organize = await load.organizeCheck(root: libraryRoot, screenshots: screenshots)
         lines += organize.lines
+        // 文字起こしへの質問の確認 (ASK CHECK。UILoadAskCheck.swift。絵 36・37)。
+        // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library)
+        let ask = await load.askCheck(root: libraryRoot, screenshots: screenshots)
+        lines += ask.lines
 
         // 4. 音声があれば、1 行を本当に再生して、行の終わりで止まるかを見る
         var lineFailed = false
@@ -249,7 +255,7 @@ enum UILoadSelfTest {
         if slow { failed.insert(.slow) }
         if lineFailed { failed.insert(.line) }
         if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || librarySearch.failed || filler.failed
-            || outline.failed || editTools.failed || organize.failed {
+            || outline.failed || editTools.failed || organize.failed || ask.failed {
             failed.insert(.library)
         }
         if practiceFailed { failed.insert(.practice) }

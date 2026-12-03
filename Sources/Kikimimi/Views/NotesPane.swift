@@ -84,10 +84,28 @@ struct NotesSidebar: View {
                         }
                 )
             VStack(spacing: 0) {
-                // 要約の中身を見るのは OutlinePane だけ、メモの中身を見るのは NotesPane だけ
+                // 要約の中身を見るのは OutlinePane だけ、質問と答えを見るのは AskPane だけ、メモの中身を見るのは NotesPane だけ。
+                // 要約の所は、上の「要約 | 質問」で、要約と質問を切り替える (選びは保存しない)
                 if model.showOutline {
-                    OutlinePane(job: job)
-                        .frame(maxHeight: .infinity)
+                    VStack(spacing: 0) {
+                        Picker(L("Summary or questions"), selection: Bindable(model).sidePaneTab) {
+                            Text(L("Summary")).tag(SidePaneTab.summary)
+                            Text(L("Questions")).tag(SidePaneTab.questions)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        Divider()
+                        if model.sidePaneTab == .summary {
+                            OutlinePane(job: job)
+                        } else {
+                            AskPane(job: job)
+                        }
+                    }
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .frame(maxHeight: .infinity)
                 }
                 if model.showOutline && model.showNotes {
                     Divider()

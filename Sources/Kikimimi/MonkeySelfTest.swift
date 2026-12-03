@@ -437,7 +437,45 @@ enum MonkeyRun {
                 }
             })
         },
-        // 14. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
+        // 14. 文字起こしへの質問の答え (LLM は使わない。作った答えを、アプリの足す口で足す) と、答えの削除。
+        // 答えの文・質問は、ふつうの文か変な文。根拠は、結果の区間か、無い区間
+        Action(name: "add answer", weight: 2) { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canAsk($0) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let segments = job.transcript?.segments ?? []
+            let question = rng.int(0...1) == 0 ? rng.pick(organizeNames) + "?" : rng.text(from: HostileValues.textFragments, pieces: 0...4)
+            let points = (0..<rng.int(0...8)).map { _ in
+                TranscriptAnswer.Point(text: rng.text(from: HostileValues.textFragments, pieces: 1...3),
+                                       sources: (0..<rng.int(0...6)).map { _ in
+                                           if rng.int(0...4) == 0 || segments.isEmpty { return TranscriptAnswer.Source(id: UUID(), time: 1) }
+                                           let s = rng.pick(segments)
+                                           return TranscriptAnswer.Source(id: s.id, time: s.start)
+                                       })
+            }
+            let answer = TranscriptAnswer(question: question, points: points, model: "monkey", date: Date(timeIntervalSince1970: 1_800_000_000))
+            return ("add an answer to \(show(question)) with \(points.count) points to \(show(job.name))", {
+                let count = job.answers.count
+                model.appendAnswer(answer, to: job)
+                if job.answers.last != answer.clipped() || job.answers.count != min(count + 1, TranscriptAnswer.maxAnswers) {
+                    actionProblem = "add answer: \(job.answers.count) answers (had \(count)), the last is \(job.answers.last?.id == answer.id ? "it" : "another")"
+                }
+            })
+        },
+        Action(name: "delete answer") { model, rng in
+            let jobs = ordered(model.jobs).filter { !$0.answers.isEmpty }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let answer = rng.pick(job.answers)
+            return ("delete the answer to \(show(answer.question)) in \(show(job.name))", {
+                let count = job.answers.count
+                model.deleteAnswer(answer.id, in: job)
+                if job.answers.contains(where: { $0.id == answer.id }) || job.answers.count != count - 1 {
+                    actionProblem = "delete answer: \(job.answers.count) answers (had \(count))"
+                }
+            })
+        },
+        // 15. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
         Action(name: "ui language") { model, rng in
             let language = rng.pick(UILanguage.allCases.filter { $0 != model.uiLanguage })
             return ("ui language \(language.rawValue)", { model.uiLanguage = language })
@@ -627,6 +665,12 @@ enum MonkeyRun {
             }
             // 区間の文と訳は、上限の内 (読む所で断り、行を直す・訳を直す所で止める。上限を超えると、次の読み込みで断られる)
             if SegmentTextLimit.refuses(t) { return "\(show(job.name)) has a text over \(SegmentTextLimit.maxLength) characters" }
+        }
+        // 質問の答えは 30 まで・上限の内で、「答えが在る」の印と合う
+        for job in model.jobs {
+            if job.answers.count > TranscriptAnswer.maxAnswers { return "\(show(job.name)) has \(job.answers.count) answers" }
+            if job.hasAnswers != !job.answers.isEmpty { return "\(show(job.name)) has answers \(job.answers.count), hasAnswers \(job.hasAnswers)" }
+            if job.answers != TranscriptAnswer.clipped(job.answers) { return "\(show(job.name)) has an answer over the limits" }
         }
         return nil
     }
