@@ -11,7 +11,6 @@ extension L10nTables {
         "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "질문에 답하려면 로컬 LLM “%@”이(가) 필요합니다. 설정의 “점검 및 번역” 탭에서 다운로드해 주세요.",
         "Could not answer: %@": "답할 수 없음: %@",
         "Questions and answers (.md)": "질문과 답 (.md)",
-        "Summary or questions": "요약 또는 질문",
         "Questions": "질문",
         "Ask a question about this recording. The LLM on your Mac answers only from the transcript, and each point shows the lines it comes from.": "이 녹음에 대해 질문할 수 있습니다. Mac의 LLM이 전사본만을 바탕으로 답하며, 각 요점에 근거가 된 줄을 표시합니다.",
         "Reading %1$d/%2$d": "읽는 중 %1$d/%2$d",

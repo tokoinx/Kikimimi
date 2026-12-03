@@ -120,6 +120,12 @@ enum UILoadHooks {
     /// 質問の確認の絵 38 の出力の行 (撮った所から、確認の出力へ渡す)
     static var askShotLine: String?
 
+    /// 議事録の「コピー」で、確認用の起動の時にクリップボードの代わりに残した文 (利用者のクリップボードには書かない)
+    static var lastCopiedMinutes: String?
+
+    /// 議事録の書き出し (.md・.docx) で、確認用の起動の時に保存の窓を出さずに書く先の置き場 (nil なら、ふつうに保存の窓を出す)
+    static var minutesExportDirectory: URL?
+
     /// 行が現れた・消えた (PlayableRow から)
     static func rowShown(_ id: UUID, _ shown: Bool) {
         guard isActive else { return }

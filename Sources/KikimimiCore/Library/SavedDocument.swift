@@ -46,6 +46,9 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
     /// 文字起こしへの質問と答え (`TranscriptQA`。古い順)。無い時は nil (空の時も書かない。古いファイルも nil と読む)。版には入れない。
     /// 読む時は、読めない答えを 1 つずつ捨て、長さ・数の上限で切る (`TranscriptAnswer.clipped(_:)`)
     public var answers: [TranscriptAnswer]?
+    /// 議事録 (`MinutesMaker`)。無い時は nil (項目ごと書かない。古いファイルも nil と読む)。版には入れない。
+    /// 読む時は、長さ・数の上限で切る (`Minutes.clipped()`。型に無い区切りは捨てる)。読めない形 (知らない型など) の時は、無いのと同じにする
+    public var minutes: Minutes?
 
     public init(formatVersion: Int = SavedDocument.currentFormatVersion, id: UUID = UUID(), title: String,
                 sourcePath: String? = nil, isRecording: Bool = false, createdAt: Date = Date(),
@@ -53,7 +56,7 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
                 vadSkippedAutomatically: Bool = false,
                 transcript: Transcript, versions: [VersionInfo] = [], notes: String = "",
                 postNote: String? = nil, outline: Outline? = nil, folder: String? = nil, tags: [String]? = nil,
-                answers: [TranscriptAnswer]? = nil) {
+                answers: [TranscriptAnswer]? = nil, minutes: Minutes? = nil) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -72,12 +75,13 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         self.folder = folder
         self.tags = tags
         self.answers = answers
+        self.minutes = minutes
     }
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, id, title, sourcePath, isRecording, createdAt, updatedAt
         case languageCode, autoMixedFrom, vadSkippedAutomatically, transcript, versions, postNote, outline
-        case folder, tags, answers
+        case folder, tags, answers, minutes
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,6 +113,7 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         let read = ((try? c.decodeIfPresent([LossyAnswer].self, forKey: .answers)) ?? nil)?.compactMap(\.value) ?? []
         let answerList = TranscriptAnswer.clipped(read)
         answers = answerList.isEmpty ? nil : answerList
+        minutes = ((try? c.decodeIfPresent(Minutes.self, forKey: .minutes)) ?? nil)?.clipped()
     }
 
     /// 読めない答えを nil にして読む包み
@@ -138,6 +143,7 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         try c.encodeIfPresent(folder, forKey: .folder)
         if let tags, !tags.isEmpty { try c.encode(tags, forKey: .tags) }
         if let answers, !answers.isEmpty { try c.encode(answers, forKey: .answers) }
+        try c.encodeIfPresent(minutes, forKey: .minutes)
     }
 
     /// いちばん新しい、自分で残した版 (「いちばん新しい版に上書き」で上書きするもの)

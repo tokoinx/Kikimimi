@@ -97,6 +97,8 @@ final class TranscriptListRulesTests: XCTestCase {
         (#"\b(notesSaved|notesRevision|notesSpace|NotesSpace|notesWidth|showNotes)\b"#, "notes state"),
         // 要約 (Job.outline と、要約の欄を出すか)
         (#"\b(outline|hasOutline|showOutline|Outline)\b"#, "summary (job.outline)"),
+        // 議事録 (Job.minutes と、次に作る型)
+        (#"\b(minutes|hasMinutes|minutesTemplate|Minutes|MinutesPane)\b"#, "minutes (job.minutes)"),
         // 追いかけるか (ListFollow.isOn)
         (#"\.\s*isOn\b"#, "follow state (ListFollow.isOn)"),
         // 行の色 (RowHighlight の中・RowTintCell)
@@ -170,6 +172,19 @@ final class TranscriptListRulesTests: XCTestCase {
                                 (#"\bOutlinePane\b"#, "OutlinePane (put it in NotesSidebar)")] {
             XCTAssertNil(body.range(of: pattern, options: .regularExpression),
                          "Rule 4: TranscriptDetailView must not read \(what); only OutlinePane reads the summary. \(Self.reasonsAt)")
+        }
+    }
+
+    /// 結果の画面 (TranscriptDetailView の body) は、議事録 (job.minutes・次に作る型) を読まない: 読むと、議事録が出来るたびに
+    /// 結果の画面の body が動き、一覧を作り直すことになる。読むのは議事録の欄 (MinutesPane) だけ (要約と同じ)
+    func testRule4DetailViewDoesNotReadTheMinutes() throws {
+        let detail = try SwiftCode.read(SwiftCode.detailFile)
+        let body = try XCTUnwrap(detail.typeText("TranscriptDetailView"), "found no `struct TranscriptDetailView` (did the scan break?)")
+        for (pattern, what) in [(#"\.\s*minutes\b"#, "job.minutes"), (#"\bhasMinutes\b"#, "job.hasMinutes"),
+                                (#"\bminutesTemplate\b"#, "job.minutesTemplate"),
+                                (#"\bMinutesPane\b"#, "MinutesPane (put it in NotesSidebar)")] {
+            XCTAssertNil(body.range(of: pattern, options: .regularExpression),
+                         "Rule 4: TranscriptDetailView must not read \(what); only MinutesPane reads the minutes. \(Self.reasonsAt)")
         }
     }
 

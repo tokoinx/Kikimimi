@@ -11,7 +11,6 @@ extension L10nTables {
         "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Pour répondre aux questions, le LLM local « %@ » est nécessaire. Téléchargez-le dans l’onglet « Vérification et traduction » des Réglages.",
         "Could not answer: %@": "Impossible de répondre : %@",
         "Questions and answers (.md)": "Questions et réponses (.md)",
-        "Summary or questions": "Résumé ou questions",
         "Questions": "Questions",
         "Ask a question about this recording. The LLM on your Mac answers only from the transcript, and each point shows the lines it comes from.": "Posez une question sur cet enregistrement. Le LLM de votre Mac répond uniquement à partir de la transcription, et chaque point indique les lignes d’où il vient.",
         "Reading %1$d/%2$d": "Lecture %1$d/%2$d",

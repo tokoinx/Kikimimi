@@ -317,13 +317,15 @@ public enum TranscriptQA {
         ].joined(separator: "\n")
     }
 
-    /// まとめの答えの文法: `- 要点 [k]`〜`- 要点 [k, l, m]` を 1〜6 行と `END`。番号は 1〜notes のどれか
-    public static func combineGrammar(notes count: Int) -> String {
-        precondition(count > 0)
+    /// まとめの答えの文法: `- 要点 [k]`〜`- 要点 [k, l, m]` を 1〜maxPoints 行 (質問は 6、議事録の区切りは 12) と `END`。
+    /// 番号は 1〜notes のどれか
+    public static func combineGrammar(notes count: Int, maxPoints: Int = TranscriptAnswer.maxPoints) -> String {
+        precondition(count > 0 && maxPoints > 0)
         let point = "p ::= \(GBNF.literal("- ")) text \(GBNF.literal(" [")) n (\(GBNF.literal(", ")) n)? "
             + "(\(GBNF.literal(", ")) n)? \(GBNF.literal("]\n"))"
+        let points = (["p"] + Array(repeating: "p?", count: maxPoints - 1)).joined(separator: " ")
         return [
-            "root ::= p p? p? p? p? p? \(GBNF.literal("END\n"))",
+            "root ::= \(points) \(GBNF.literal("END\n"))",
             point,
             numberRule("n", count: count),
             "text ::= \(Outliner.textCharacter){2,240}"
@@ -455,12 +457,9 @@ public enum TranscriptQA {
                            date: Date = Date()) throws -> TranscriptAnswer {
         let question = tidyQuestion(question)
         guard !question.isEmpty else { throw TranscriptQAError.noQuestion }
-        // 読む行: 文字の在る区間 (記号だけの区間は除く)。改行は空白にする
-        let spoken = segments.filter { !TextSimilarity.key($0.text).isEmpty }
+        let (spoken, lines) = readableLines(segments)
         guard !spoken.isEmpty else { throw TranscriptQAError.noText }
-        let lines = spoken.map { Outline.oneLine($0.text).trimmingCharacters(in: .whitespaces) }
-        let chunks = LLMChunker.chunks(Array(lines.indices), cost: { generator.tokenCount(lines[$0]) + 4 },
-                                       maxLines: maxLinesPerChunk, maxCost: maxTokensPerChunk)
+        let chunks = lineChunks(lines, generator: generator)
         let order = readingOrder(chunks: chunks, lineTexts: spoken.map { [$0.text] + ($0.translation.map { [$0] } ?? []) },
                                  question: question)
         let languageName = answerLanguageName(for: question)
@@ -566,6 +565,18 @@ public enum TranscriptQA {
         }
         let points = answer.prefix(TranscriptAnswer.maxPoints).map(point)
         return TranscriptAnswer(question: question, points: Array(points), model: modelName, date: date, unread: unread).clipped()
+    }
+
+    /// 読む行: 文字の在る区間 (記号だけの区間は除く) と、その 1 行の文 (改行は空白にする)。議事録 (MinutesMaker) も使う
+    static func readableLines(_ segments: [TranscriptSegment]) -> (spoken: [TranscriptSegment], lines: [String]) {
+        let spoken = segments.filter { !TextSimilarity.key($0.text).isEmpty }
+        return (spoken, spoken.map { Outline.oneLine($0.text).trimmingCharacters(in: .whitespaces) })
+    }
+
+    /// 行を、まとまり (120 行・2400 トークンまで。行の位置の並び) に分ける。議事録 (MinutesMaker) も同じ分け方
+    static func lineChunks(_ lines: [String], generator: any TextGenerating) -> [[Int]] {
+        LLMChunker.chunks(Array(lines.indices), cost: { generator.tokenCount(lines[$0]) + 4 },
+                          maxLines: maxLinesPerChunk, maxCost: maxTokensPerChunk)
     }
 
     /// 全体から均等に count 個を選ぶ (順は元のまま)

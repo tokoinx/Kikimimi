@@ -15,6 +15,7 @@ public enum LaunchMode: Equatable, Sendable {
         "--eval-llm",
         "--outline-llm",
         "--ask-llm",
+        "--minutes-llm",
         "--export-translation-eval",
         "--export-translation-training",
         "--export-training",

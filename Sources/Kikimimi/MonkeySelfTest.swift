@@ -475,6 +475,46 @@ enum MonkeyRun {
                 }
             })
         },
+        // 14b. 議事録 (LLM は使わない。作った議事録を、アプリの入れる口で入れる) と、議事録を外す。
+        // 型は 3 つのどれか、区切りは型の物か知らない鍵、項目の数は 0〜16、文はふつうの文か変な文。根拠は、結果の区間か、無い区間
+        Action(name: "set minutes", weight: 2) { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canAsk($0) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let segments = job.transcript?.segments ?? []
+            let template = rng.pick(MinutesTemplate.allCases)
+            let keys = template.sections.map(\.key) + ["unknown"]
+            let sections = keys.filter { _ in rng.int(0...3) > 0 }.map { key in
+                Minutes.Section(key: key, items: (0..<rng.int(0...16)).map { _ in
+                    TranscriptAnswer.Point(text: rng.text(from: HostileValues.textFragments, pieces: 1...3),
+                                           sources: (0..<rng.int(0...6)).map { _ in
+                                               if rng.int(0...4) == 0 || segments.isEmpty { return TranscriptAnswer.Source(id: UUID(), time: 1) }
+                                               let s = rng.pick(segments)
+                                               return TranscriptAnswer.Source(id: s.id, time: s.start)
+                                           })
+                })
+            }
+            let minutes = Minutes(template: template, language: "ja", model: "monkey", date: Date(timeIntervalSince1970: 1_800_000_000),
+                                  sections: sections, unread: rng.int(-2...40))
+            return ("set \(template.rawValue) minutes with \(minutes.itemCount) items to \(show(job.name))", {
+                model.setMinutes(minutes, in: job)
+                if job.minutes != minutes.clipped() || !job.hasMinutes {
+                    actionProblem = "set minutes: the result has \(job.minutes.map { "\($0.itemCount) items" } ?? "none"), "
+                        + "expected \(minutes.clipped().itemCount) items"
+                }
+            })
+        },
+        Action(name: "remove minutes") { model, rng in
+            let jobs = ordered(model.jobs).filter { $0.minutes != nil }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            return ("remove the minutes of \(show(job.name))", {
+                model.setMinutes(nil, in: job)
+                if job.minutes != nil || job.hasMinutes {
+                    actionProblem = "remove minutes: the minutes are still there (hasMinutes \(job.hasMinutes))"
+                }
+            })
+        },
         // 15. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
         Action(name: "ui language") { model, rng in
             let language = rng.pick(UILanguage.allCases.filter { $0 != model.uiLanguage })
@@ -671,6 +711,16 @@ enum MonkeyRun {
             if job.answers.count > TranscriptAnswer.maxAnswers { return "\(show(job.name)) has \(job.answers.count) answers" }
             if job.hasAnswers != !job.answers.isEmpty { return "\(show(job.name)) has answers \(job.answers.count), hasAnswers \(job.hasAnswers)" }
             if job.answers != TranscriptAnswer.clipped(job.answers) { return "\(show(job.name)) has an answer over the limits" }
+        }
+        // 議事録は上限の内 (区切り 1 つに 12 まで・型の区切りだけ) で、「議事録が在る」の印と合う
+        for job in model.jobs {
+            if job.hasMinutes != (job.minutes != nil) { return "\(show(job.name)) has minutes \(job.minutes != nil), hasMinutes \(job.hasMinutes)" }
+            if let minutes = job.minutes {
+                if minutes != minutes.clipped() { return "\(show(job.name)) has minutes over the limits" }
+                if minutes.sections.contains(where: { $0.items.count > Minutes.maxItemsPerSection }) {
+                    return "\(show(job.name)) has a minutes section with more than \(Minutes.maxItemsPerSection) items"
+                }
+            }
         }
         return nil
     }

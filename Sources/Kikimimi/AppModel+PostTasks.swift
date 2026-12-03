@@ -476,6 +476,39 @@ extension AppModel {
                     job.postNote = LPlural(count, one: "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.",
                                            other: "The LLM’s answer could not be read in %d places, so the summary may miss parts of the recording.")
                 }
+
+            case .minutes:
+                // 頼んだ後に LLM を消した: 前の議事録のまま、LLM が要る事を知らせる
+                guard useLLM else {
+                    job.postNote = llmNeededForMinutes
+                    return
+                }
+                if pauseIfRecording(.minutes, job: job) { return }
+                job.postState = .running(.minutes, message: preparing ? L("Making minutes… (loading the LLM)") : L("Making minutes…"),
+                                         progress: nil)
+                let segments = transcript.segments
+                // 型は、仕事を始めた時の欄の選び。書く言語は、要約と同じく訳す先の言語の設定
+                let template = job.minutesTemplate
+                let outputLanguage = translationLanguage
+                // 差分は使わない (adapter は nil)。LLM の列 (`llm.run`) を通すので、チャットは呼び出しの合間に割り込める
+                let minutes = try await llm.run(modelPath: selection.url.path, adapterPath: nil,
+                                                shouldCancel: { flag.isSet }) { engine in
+                    try MinutesMaker.make(template: template, segments: segments, outputLanguage: outputLanguage,
+                                          modelName: selection.name, generator: engine, shouldCancel: { flag.isSet },
+                                          onProgress: { done, total in
+                                              Task { @MainActor in
+                                                  guard case .running(.minutes, _, _) = job.postState, job.postCancel === flag else { return }
+                                                  job.postState = .running(.minutes, message: L("Making minutes %1$d/%2$d", done, total),
+                                                                           progress: total > 0 ? Double(done) / Double(total) : nil)
+                                              }
+                                          })
+                }
+                // 作っている間に、結果が変わって区間が無くなっていても、議事録は使う (押すと、時刻でいちばん近い行へ跳ぶ)
+                setMinutes(minutes, in: job)
+                if minutes.unread > 0 {
+                    job.postNote = LPlural(minutes.unread, one: "The LLM’s answer could not be read for %d line, so the minutes may miss a part of the recording.",
+                                           other: "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.")
+                }
             }
         } catch {
             let cancelled = flag.isSet || (error as? LLMError) == .cancelled
@@ -489,6 +522,10 @@ extension AppModel {
                 // 要約は、出来上がった時だけ入れ替えるので、前の要約のまま
                 job.postNote = cancelled ? L("Making the summary was canceled. The previous summary is kept.")
                     : L("Could not summarize: %@", error.localizedDescription)
+            case .minutes:
+                // 議事録も、出来上がった時だけ入れ替えるので、前の議事録のまま
+                job.postNote = cancelled ? L("Making the minutes was canceled. The previous minutes are kept.")
+                    : L("Could not make minutes: %@", error.localizedDescription)
             }
         }
     }
@@ -501,6 +538,24 @@ extension AppModel {
             return
         }
         schedulePostTasks(for: job, automatic: false, tasks: [.summarize])
+    }
+
+    /// 議事録を作る (議事録の欄の「議事録を作る」「作り直す」。自動では走らせない)。型は、欄で選んだ物。
+    /// LLM が無い時は、要約の時と同じ形で、取得を案内する
+    func makeMinutes(_ job: Job, template: MinutesTemplate) {
+        guard isLLMInstalled || llm.selfTestGenerator != nil else {
+            errorMessage = llmNeededForMinutes
+            return
+        }
+        // 待っている間・作っている間は、型を変えない (始める時に読む)
+        guard !job.postQueue.contains(.minutes), job.postState.task != .minutes else { return }
+        if job.minutesTemplate != template { job.minutesTemplate = template }
+        schedulePostTasks(for: job, automatic: false, tasks: [.minutes])
+    }
+
+    /// LLM が無いので議事録を作れない時の知らせ
+    var llmNeededForMinutes: String {
+        L("Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.", currentLLM.name)
     }
 
     /// LLM が無いので要約を作れない時の知らせ

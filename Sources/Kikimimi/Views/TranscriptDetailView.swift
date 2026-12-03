@@ -1352,6 +1352,7 @@ struct PostProcessBar: View {
             case .translate: return L("Translation")
             case .translateLines: return L("Translation of the selected sentences")
             case .summarize: return L("Summary")
+            case .minutes: return L("Minutes")
             }
         }.joined(separator: L(", "))
     }
@@ -1362,6 +1363,7 @@ struct PostProcessBar: View {
         case .audit: return "checkmark.seal"
         case .translate, .translateLines: return "character.bubble"
         case .summarize: return "list.bullet.rectangle"
+        case .minutes: return "list.clipboard"
         }
     }
 }
@@ -1678,7 +1680,8 @@ struct ExportMenu: View {
     var body: some View {
         Menu {
             ExportMenuItems(hasTranslation: hasTranslation, target: target, hasNotes: job.hasNotes, hasOutline: job.hasOutline,
-                            hasAnswers: job.hasAnswers, hasMarks: job.transcript?.marks?.isEmpty == false)
+                            hasAnswers: job.hasAnswers, hasMinutes: job.hasMinutes,
+                            hasMarks: job.transcript?.marks?.isEmpty == false)
         } label: {
             Label(L("Export"), systemImage: "square.and.arrow.up")
                 .actionLabelStyle(iconOnly: iconOnly)
@@ -1724,6 +1727,8 @@ struct ExportMenuItems: View {
     var hasOutline = false
     /// 質問の答えが在る (「質問と答え (.md)」も出す)
     var hasAnswers = false
+    /// 議事録が在る (「議事録 (.md)」「議事録 (.docx)」も出す)
+    var hasMinutes = false
     /// 色の印が在る (「ハイライト (.md)」を押せる。印が無い時も、項目は出して押せなくする)
     var hasMarks = false
 
@@ -1738,6 +1743,10 @@ struct ExportMenuItems: View {
         }
         if hasAnswers {
             Button(L("Questions and answers (.md)")) { model.exportAnswers() }
+        }
+        if hasMinutes {
+            Button(L("Minutes (.md)")) { model.exportMinutes(as: .markdown) }
+            Button(L("Minutes (.docx)")) { model.exportMinutes(as: .docx) }
         }
         Button(L("Highlights (.md)")) { model.exportHighlights() }
             .disabled(!hasMarks)

@@ -285,6 +285,95 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(store.load(id: doc.id)?.answers, doc.answers, "the document itself keeps it")
     }
 
+    private func sampleMinutes(_ doc: SavedDocument) -> Minutes {
+        let segments = doc.transcript.segments
+        func source(_ k: Int) -> TranscriptAnswer.Source { TranscriptAnswer.Source(id: segments[k].id, time: segments[k].start) }
+        return Minutes(template: .meeting, language: "ja", model: "Qwen3.5 4B",
+                       date: Date(timeIntervalSinceReferenceDate: 815_000_300.5), sections: [
+                        Minutes.Section(key: "decisions", items: [
+                            TranscriptAnswer.Point(text: "決まった事 \"quoted\" \\ 🎧", sources: [source(0), source(1)])
+                        ]),
+                        Minutes.Section(key: "actions", items: []),
+                        Minutes.Section(key: "discussion", items: [TranscriptAnswer.Point(text: "話した事", sources: [source(2)])]),
+                        Minutes.Section(key: "open", items: [])
+                       ], unread: 5)
+    }
+
+    /// 議事録: 在る時だけ書き、読み直すと同じ。項目の無い古いファイルは nil。書き方の番号は 1 のまま。2 度書いても同じバイト
+    func testMinutesAreWrittenOnlyWhenSetAndRoundTrip() throws {
+        var doc = document()
+        try store.save(doc)
+        var json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("minutes"), "no key when there are no minutes")
+        XCTAssertNil(store.load(id: doc.id)?.minutes, "an old document without the key reads as nil")
+        doc.minutes = sampleMinutes(doc)
+        try store.save(doc)
+        let first = try Data(contentsOf: store.documentURL(for: doc.id))
+        json = String(decoding: first, as: UTF8.self)
+        XCTAssertTrue(json.contains("\"minutes\""), json)
+        XCTAssertTrue(json.contains("\"template\" : \"meeting\""), json)
+        XCTAssertTrue(json.contains("\"formatVersion\" : 1"), "the format number stays 1")
+        XCTAssertEqual(store.load(id: doc.id)?.minutes, doc.minutes)
+        XCTAssertEqual(store.load(id: doc.id), doc)
+        try store.save(doc)
+        XCTAssertEqual(try Data(contentsOf: store.documentURL(for: doc.id)), first, "two saves give the same bytes")
+        // 外すと、書かない
+        doc.minutes = nil
+        try store.save(doc)
+        json = try String(contentsOf: store.documentURL(for: doc.id), encoding: .utf8)
+        XCTAssertFalse(json.contains("minutes"))
+        XCTAssertNil(store.load(id: doc.id)?.minutes)
+    }
+
+    /// 多すぎる・長すぎる項目は、読み込みで上限に切る。型に無い区切りは捨てる。知らない型・壊れた形の議事録は、無いのと同じにして、
+    /// 文書の残りは読む
+    func testTooLongOrUnknownMinutesAreCutOrDroppedWhenRead() throws {
+        var doc = document()
+        var big = sampleMinutes(doc)
+        let item = big.sections[0].items[0]
+        big.sections[0].items = Array(repeating: TranscriptAnswer.Point(text: String(repeating: "あ", count: 900),
+                                                                       sources: Array(repeating: item.sources[0], count: 9)),
+                                      count: 30)
+        big.sections.insert(Minutes.Section(key: "party", items: [item]), at: 0)
+        big.unread = -3
+        doc.minutes = big
+        try store.save(doc)
+        let back = try XCTUnwrap(store.load(id: doc.id)?.minutes)
+        XCTAssertEqual(back, big.clipped())
+        XCTAssertEqual(back.sections.map(\.key), ["decisions", "actions", "discussion", "open"], "the unknown section is dropped")
+        XCTAssertEqual(back.sections[0].items.count, Minutes.maxItemsPerSection)
+        XCTAssertEqual(back.sections[0].items[0].text.count, Minutes.maxItemLength)
+        XCTAssertEqual(back.sections[0].items[0].sources.count, Minutes.maxSourcesPerItem)
+        XCTAssertEqual(back.unread, 0)
+        // 知らない型: 文書は読め、議事録だけが nil
+        let url = store.documentURL(for: doc.id)
+        var json = try String(contentsOf: url, encoding: .utf8)
+        let range = try XCTUnwrap(json.range(of: "\"template\" : \"meeting\""))
+        json.replaceSubrange(range, with: "\"template\" : \"party\"")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        var reread = try XCTUnwrap(store.load(id: doc.id))
+        XCTAssertNil(reread.minutes)
+        XCTAssertEqual(reread.transcript, doc.transcript)
+        // 形の壊れた議事録 (物でなく数)
+        let whole = try XCTUnwrap(json.range(of: "\"minutes\" : {"))
+        json.replaceSubrange(whole, with: "\"minutes\" : 3, \"unused\" : {")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        reread = try XCTUnwrap(store.load(id: doc.id))
+        XCTAssertNil(reread.minutes)
+        XCTAssertEqual(reread.transcript, doc.transcript)
+    }
+
+    /// 議事録は、版には入らない
+    func testMinutesAreNotInVersions() throws {
+        var doc = document(notes: "メモ")
+        doc.minutes = sampleMinutes(doc)
+        try store.save(doc)
+        doc = try store.addVersion(to: doc, label: "A", origin: .manual, date: Date(timeIntervalSince1970: 1_800_000_500))
+        let data = try Data(contentsOf: store.versionURL(documentID: doc.id, versionID: doc.versions[0].id))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("minutes"))
+        XCTAssertEqual(store.load(id: doc.id)?.minutes, doc.minutes, "the document itself keeps it")
+    }
+
     /// 名前・フォルダ・タグ: 読み直すと同じ。フォルダとタグは、在る時だけ書く。項目の無い古いファイルは nil。書き方の番号は 1 のまま
     func testTitleFolderAndTagsRoundTripAndAreWrittenOnlyWhenSet() throws {
         var doc = document()

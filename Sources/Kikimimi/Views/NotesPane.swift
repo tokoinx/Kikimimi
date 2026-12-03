@@ -84,13 +84,14 @@ struct NotesSidebar: View {
                         }
                 )
             VStack(spacing: 0) {
-                // 要約の中身を見るのは OutlinePane だけ、質問と答えを見るのは AskPane だけ、メモの中身を見るのは NotesPane だけ。
-                // 要約の所は、上の「要約 | 質問」で、要約と質問を切り替える (選びは保存しない)
+                // 要約の中身を見るのは OutlinePane だけ、質問と答えを見るのは AskPane だけ、議事録を見るのは MinutesPane だけ、
+                // メモの中身を見るのは NotesPane だけ。要約の所は、上の「要約 | 質問 | 議事録」で切り替える (選びは保存しない)
                 if model.showOutline {
                     VStack(spacing: 0) {
-                        Picker(L("Summary or questions"), selection: Bindable(model).sidePaneTab) {
+                        Picker(L("Summary, questions or minutes"), selection: Bindable(model).sidePaneTab) {
                             Text(L("Summary")).tag(SidePaneTab.summary)
                             Text(L("Questions")).tag(SidePaneTab.questions)
+                            Text(L("Minutes")).tag(SidePaneTab.minutes)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
@@ -98,10 +99,13 @@ struct NotesSidebar: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         Divider()
-                        if model.sidePaneTab == .summary {
+                        switch model.sidePaneTab {
+                        case .summary:
                             OutlinePane(job: job)
-                        } else {
+                        case .questions:
                             AskPane(job: job)
+                        case .minutes:
+                            MinutesPane(job: job)
                         }
                     }
                     .background(Color(nsColor: .textBackgroundColor))

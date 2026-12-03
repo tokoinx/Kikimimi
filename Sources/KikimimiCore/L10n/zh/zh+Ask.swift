@@ -11,7 +11,6 @@ extension L10nTables {
         "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "回答问题需要本地 LLM“%@”。请在“设置”的“审核与翻译”标签页中下载。",
         "Could not answer: %@": "无法回答：%@",
         "Questions and answers (.md)": "问题与回答 (.md)",
-        "Summary or questions": "摘要或问题",
         "Questions": "问题",
         "Ask a question about this recording. The LLM on your Mac answers only from the transcript, and each point shows the lines it comes from.": "可以就这段录音提问。Mac 上的 LLM 只根据转写内容回答，每个要点都会标出来源行。",
         "Reading %1$d/%2$d": "正在读取 %1$d/%2$d",

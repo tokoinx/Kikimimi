@@ -171,11 +171,13 @@ private struct AnswerView: View {
 }
 
 /// 要点 1 つ: 文と、根拠の行の時刻 (押すと、その行へ跳ぶ。無くなった行の時刻は押せない)。答えと、答えている途中の要点で使う
-private struct AnswerPointView: View {
+/// 議事録の欄 (MinutesPane) の項目にも使う (isMinutesItem。読み上げの名前だけが変わる)
+struct AnswerPointView: View {
     @Environment(AppModel.self) private var model
     let job: Job
     let point: TranscriptAnswer.Point
     let present: Set<UUID>
+    var isMinutesItem = false
 
     var body: some View {
         pointView(point, present: present)
@@ -190,7 +192,7 @@ private struct AnswerPointView: View {
                 Text(point.text)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(Text(L("Answer: %@", point.text)))
+                    .accessibilityLabel(Text(isMinutesItem ? L("Minutes item: %@", point.text) : L("Answer: %@", point.text)))
                 HStack(spacing: 8) {
                     ForEach(Array(point.sources.enumerated()), id: \.offset) { _, source in
                         sourceButton(source, present: present.contains(source.id))

@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 enum SidePaneTab: String, CaseIterable, Identifiable {
     case summary
     case questions
+    case minutes
 
     var id: String { rawValue }
 }

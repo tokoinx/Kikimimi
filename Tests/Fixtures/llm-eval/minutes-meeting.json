@@ -1,0 +1,363 @@
+{
+  "name": "minutes-meeting",
+  "about": "Meetings for the minutes tool (--minutes-llm --template meeting). Each scene has 3 clear decisions, 3 action items (who, what, by when), 2 open questions left for the next meeting, and some small talk. answerKey lists them with line numbers (1-based). The lines are written as the right transcript (lines == expected).",
+  "answerKey": {
+    "ja-meeting-app": {
+      "decisions": [
+        [
+          "The release date is December 15",
+          [
+            12,
+            15
+          ]
+        ],
+        [
+          "No ads in the free version",
+          [
+            21
+          ]
+        ],
+        [
+          "Yamada and Sato go to the trade show",
+          [
+            28
+          ]
+        ]
+      ],
+      "actions": [
+        [
+          "Suzuki sends the test results by Friday",
+          [
+            16,
+            17
+          ]
+        ],
+        [
+          "Tanaka fixes the description page by next Monday",
+          [
+            25,
+            26
+          ]
+        ],
+        [
+          "Sato finishes the trade show application this month",
+          [
+            29
+          ]
+        ]
+      ],
+      "open": [
+        [
+          "The price of the paid version (300 or 500 yen a month), next meeting",
+          [
+            22,
+            23,
+            24
+          ]
+        ],
+        [
+          "Whether to ask an outside company to handle inquiries (ask the department head), next meeting",
+          [
+            32,
+            33,
+            34
+          ]
+        ]
+      ],
+      "discussion": [
+        [
+          "Test with 20 users; the save button is hard to find; move it to the bottom",
+          [
+            5,
+            6,
+            7
+          ]
+        ],
+        [
+          "Ads raise income but make the screen harder to see",
+          [
+            19,
+            20
+          ]
+        ]
+      ],
+      "smallTalk": [
+        35,
+        36,
+        37
+      ],
+      "notDecisions": "The next meeting time (line 39) is information, not a decision; it may appear under discussion."
+    },
+    "en-meeting-office-move": {
+      "decisions": [
+        [
+          "The move is on March 14",
+          [
+            7,
+            9
+          ]
+        ],
+        [
+          "Use Blue Truck as the moving company",
+          [
+            13,
+            14
+          ]
+        ],
+        [
+          "Buy ten standing desks for now",
+          [
+            20
+          ]
+        ]
+      ],
+      "actions": [
+        [
+          "Lisa signs the contract with Blue Truck by next Friday",
+          [
+            15,
+            16
+          ]
+        ],
+        [
+          "Tom sends the desk form by Wednesday",
+          [
+            21,
+            22
+          ]
+        ],
+        [
+          "Maria packs the meeting room things on March 12",
+          [
+            27,
+            28
+          ]
+        ]
+      ],
+      "open": [
+        [
+          "Parking: 20 spaces for 30 people, next time",
+          [
+            24,
+            25,
+            26
+          ]
+        ],
+        [
+          "Whether to have a party at the new office, next meeting",
+          [
+            29,
+            30,
+            31
+          ]
+        ]
+      ],
+      "discussion": [
+        [
+          "Rooms ready by March 10, internet two days later",
+          [
+            5,
+            6
+          ]
+        ],
+        [
+          "Prices from three companies; Blue Truck cheapest",
+          [
+            11,
+            12
+          ]
+        ],
+        [
+          "Standing desks cost about twice as much",
+          [
+            19
+          ]
+        ]
+      ],
+      "smallTalk": [
+        32,
+        33,
+        34
+      ]
+    }
+  },
+  "audit": [
+    {
+      "id": "ja-meeting-app",
+      "language": "ja",
+      "lines": [
+        "それでは、定例の会議を始めます。",
+        "皆さん、お疲れさまです。",
+        "今日は、新しい家計簿アプリの公開について話します。",
+        "まず、テストの進み具合を報告してください。",
+        "はい、先週、二十人の利用者にテストをしてもらいました。",
+        "多くの人が、保存のボタンが見つけにくいと言っていました。",
+        "ボタンを画面の下に動かせば、使いやすくなると思います。",
+        "それは良い考えですね。",
+        "次に、公開の日についてです。",
+        "先月の会議では、十二月一日の予定でした。",
+        "でも、テストの直しに、もう少し時間が要ります。",
+        "では、公開日は、十二月十五日にしましょう。",
+        "皆さん、それでいいですか。",
+        "はい、賛成です。",
+        "公開日は、十二月十五日に決まりました。",
+        "それから、鈴木さん、テストの結果をまとめて、金曜日までに皆さんに送ってください。",
+        "分かりました、金曜日までに送ります。",
+        "次は、無料版の広告の話です。",
+        "広告を入れると、収入は増えます。",
+        "しかし、画面が見にくくなるという声もあります。",
+        "話し合った結果、無料版には広告を入れないことにします。",
+        "有料版の値段は、どうしましょうか。",
+        "月三百円か、五百円か、まだ意見が分かれています。",
+        "他の会社の値段も調べてから、次回もう一度話し合いましょう。",
+        "田中さん、説明のページの文を、来週の月曜日までに直してもらえますか。",
+        "はい、月曜日までに直します。",
+        "続いて、来月の展示会についてです。",
+        "展示会には、山田さんと佐藤さんの二人で行くことに決まりました。",
+        "佐藤さんは、今月中に、展示会の申し込みを済ませてください。",
+        "承知しました。",
+        "最後に、問い合わせの窓口についてです。",
+        "問い合わせが増えたら、外の会社に頼むという案があります。",
+        "ただ、費用がかかるので、部長に相談してから決めます。",
+        "この件は、次の会議に回しましょう。",
+        "ところで、駅前に新しいカフェができましたね。",
+        "あそこのコーヒーは、とてもおいしいですよ。",
+        "今度、皆で行きましょう。",
+        "では、今日の会議はこれで終わります。",
+        "次の会議は、来週の水曜日の午後二時からです。",
+        "お疲れさまでした。"
+      ],
+      "expected": [
+        "それでは、定例の会議を始めます。",
+        "皆さん、お疲れさまです。",
+        "今日は、新しい家計簿アプリの公開について話します。",
+        "まず、テストの進み具合を報告してください。",
+        "はい、先週、二十人の利用者にテストをしてもらいました。",
+        "多くの人が、保存のボタンが見つけにくいと言っていました。",
+        "ボタンを画面の下に動かせば、使いやすくなると思います。",
+        "それは良い考えですね。",
+        "次に、公開の日についてです。",
+        "先月の会議では、十二月一日の予定でした。",
+        "でも、テストの直しに、もう少し時間が要ります。",
+        "では、公開日は、十二月十五日にしましょう。",
+        "皆さん、それでいいですか。",
+        "はい、賛成です。",
+        "公開日は、十二月十五日に決まりました。",
+        "それから、鈴木さん、テストの結果をまとめて、金曜日までに皆さんに送ってください。",
+        "分かりました、金曜日までに送ります。",
+        "次は、無料版の広告の話です。",
+        "広告を入れると、収入は増えます。",
+        "しかし、画面が見にくくなるという声もあります。",
+        "話し合った結果、無料版には広告を入れないことにします。",
+        "有料版の値段は、どうしましょうか。",
+        "月三百円か、五百円か、まだ意見が分かれています。",
+        "他の会社の値段も調べてから、次回もう一度話し合いましょう。",
+        "田中さん、説明のページの文を、来週の月曜日までに直してもらえますか。",
+        "はい、月曜日までに直します。",
+        "続いて、来月の展示会についてです。",
+        "展示会には、山田さんと佐藤さんの二人で行くことに決まりました。",
+        "佐藤さんは、今月中に、展示会の申し込みを済ませてください。",
+        "承知しました。",
+        "最後に、問い合わせの窓口についてです。",
+        "問い合わせが増えたら、外の会社に頼むという案があります。",
+        "ただ、費用がかかるので、部長に相談してから決めます。",
+        "この件は、次の会議に回しましょう。",
+        "ところで、駅前に新しいカフェができましたね。",
+        "あそこのコーヒーは、とてもおいしいですよ。",
+        "今度、皆で行きましょう。",
+        "では、今日の会議はこれで終わります。",
+        "次の会議は、来週の水曜日の午後二時からです。",
+        "お疲れさまでした。"
+      ]
+    },
+    {
+      "id": "en-meeting-office-move",
+      "language": "en",
+      "lines": [
+        "Okay, let's get started with the planning meeting.",
+        "Thanks for coming, everyone.",
+        "Today we need to talk about the office move.",
+        "First, an update on the new office.",
+        "The building owner says the rooms will be ready by March 10.",
+        "The internet company can connect us two days later.",
+        "So, are we all fine with moving on the weekend of March 14?",
+        "Yes, that works for my team.",
+        "Good, then the move is set for March 14.",
+        "Next, the moving company.",
+        "We got prices from three companies.",
+        "Blue Truck was the cheapest, and they have good reviews.",
+        "Let's go with Blue Truck.",
+        "Everyone agreed, so we will use Blue Truck.",
+        "Lisa, could you sign the contract with them by next Friday?",
+        "Sure, I'll sign it by Friday.",
+        "Now, about the furniture.",
+        "Some people asked for standing desks.",
+        "Standing desks cost about twice as much.",
+        "We decided to buy ten standing desks for now, not more.",
+        "Tom, please send everyone a form to choose their desk by Wednesday.",
+        "Okay, I'll send the form by Wednesday.",
+        "What about parking at the new office?",
+        "There are only twenty spaces, and we have thirty people.",
+        "We don't have an answer for that yet.",
+        "Let's look into the parking problem and talk about it next time.",
+        "Also, Maria will pack the meeting room things on March 12.",
+        "Yes, I'll do that on the twelfth.",
+        "One more thing, should we have a party at the new office?",
+        "Some people want a party, others don't have time.",
+        "Let's leave the party question for the next meeting.",
+        "By the way, did anyone see the snow this morning?",
+        "It was beautiful, but the trains were late.",
+        "I had to wait almost an hour.",
+        "Okay, back to work.",
+        "To sum up, the move is on March 14 with Blue Truck.",
+        "Please check your email for the desk form.",
+        "Our next meeting is on Monday at ten.",
+        "Thanks, everyone.",
+        "See you on Monday."
+      ],
+      "expected": [
+        "Okay, let's get started with the planning meeting.",
+        "Thanks for coming, everyone.",
+        "Today we need to talk about the office move.",
+        "First, an update on the new office.",
+        "The building owner says the rooms will be ready by March 10.",
+        "The internet company can connect us two days later.",
+        "So, are we all fine with moving on the weekend of March 14?",
+        "Yes, that works for my team.",
+        "Good, then the move is set for March 14.",
+        "Next, the moving company.",
+        "We got prices from three companies.",
+        "Blue Truck was the cheapest, and they have good reviews.",
+        "Let's go with Blue Truck.",
+        "Everyone agreed, so we will use Blue Truck.",
+        "Lisa, could you sign the contract with them by next Friday?",
+        "Sure, I'll sign it by Friday.",
+        "Now, about the furniture.",
+        "Some people asked for standing desks.",
+        "Standing desks cost about twice as much.",
+        "We decided to buy ten standing desks for now, not more.",
+        "Tom, please send everyone a form to choose their desk by Wednesday.",
+        "Okay, I'll send the form by Wednesday.",
+        "What about parking at the new office?",
+        "There are only twenty spaces, and we have thirty people.",
+        "We don't have an answer for that yet.",
+        "Let's look into the parking problem and talk about it next time.",
+        "Also, Maria will pack the meeting room things on March 12.",
+        "Yes, I'll do that on the twelfth.",
+        "One more thing, should we have a party at the new office?",
+        "Some people want a party, others don't have time.",
+        "Let's leave the party question for the next meeting.",
+        "By the way, did anyone see the snow this morning?",
+        "It was beautiful, but the trains were late.",
+        "I had to wait almost an hour.",
+        "Okay, back to work.",
+        "To sum up, the move is on March 14 with Blue Truck.",
+        "Please check your email for the desk form.",
+        "Our next meeting is on Monday at ten.",
+        "Thanks, everyone.",
+        "See you on Monday."
+      ]
+    }
+  ],
+  "translation": []
+}

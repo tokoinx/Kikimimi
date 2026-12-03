@@ -122,6 +122,19 @@ final class Job: Identifiable {
     }
     /// 答えが在る (在るかどうかが変わったときだけ変わる。書き出しのメニューが見る)
     private(set) var hasAnswers = false
+    /// 議事録 (LLM で作る。保存する。版には入れない)。変わったら、結果と一緒に保存する。
+    /// これを見るのは議事録の欄 (MinutesPane) と、書き出し・コピーだけにする (要約と同じ訳)
+    var minutes: Minutes? {
+        didSet {
+            if minutes != oldValue { onChange?(self, .document) }
+            let has = minutes != nil
+            if hasMinutes != has { hasMinutes = has }
+        }
+    }
+    /// 議事録が在る (在るかどうかが変わったときだけ変わる。書き出しのメニューが見る)
+    private(set) var hasMinutes = false
+    /// 次に作る議事録の型 (議事録の欄の型の選び。保存しない。仕事を始める時に読む)
+    var minutesTemplate: MinutesTemplate = .meeting
     /// 行の「訳」で頼まれた文の区間 (頼まれた順。訳し終えるまで残る。行ではこの区間に待ちの印を出す)
     var lineQueue: [UUID] = []
     /// 行の「訳」で頼まれた区間のうち、訳のある文を訳し直すもの (右クリックの「この文を訳し直す」)
@@ -205,13 +218,15 @@ enum PostTask: Equatable {
     case translateLines
     /// 要約とチャプターを作る (手で押した時だけ)
     case summarize
+    /// 議事録を作る (型は Job.minutesTemplate)
+    case minutes
 
     /// この仕事に渡す追加学習の差分の種類 (監査は監査用、翻訳は翻訳用)。要約には差分を使わない (nil)
     var adapterKind: AdapterKind? {
         switch self {
         case .audit: return .audit
         case .translate, .translateLines: return .translation
-        case .summarize: return nil
+        case .summarize, .minutes: return nil
         }
     }
 }

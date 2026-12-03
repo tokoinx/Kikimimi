@@ -10,6 +10,7 @@ import SwiftUI
 /// `--eval-llm` は、決まった場面で監査役・翻訳役を動かして成績を数える (評価ハーネス)。
 /// `--outline-llm` は、決まった場面で要約とチャプターを作って印刷する (出来ばえを見る道具)。
 /// `--ask-llm` は、決まった場面で文字起こしへの質問に答えて印刷する (出来ばえを見る道具)。
+/// `--minutes-llm` は、決まった場面で議事録を作って印刷する (出来ばえを見る道具)。
 /// `--export-translation-eval` は、訳の記憶の取り分けた直しを、評価の問題に書き出す。
 /// `--export-translation-training` は、訳の記憶の取り分けでない直しを、翻訳の追加学習のデータに書き出す
 @main
@@ -50,6 +51,10 @@ enum KikimimiMain {
         // 文字起こしへの質問に、本物の LLM で答えて印刷する (出来ばえを人が見る道具。画面は出さない)
         if args.contains("--ask-llm") {
             exit(AskTool.run(arguments: args))
+        }
+        // 議事録を、本物の LLM で作って印刷する (出来ばえを人が見る道具。画面は出さない)
+        if args.contains("--minutes-llm") {
+            exit(MinutesTool.run(arguments: args))
         }
         // 訳の記憶の取り分けた直しを、翻訳の評価の問題に書き出す (LLM は使わない)
         if args.contains("--export-translation-eval") {
@@ -507,6 +512,7 @@ struct KikimimiApp: App {
                     } ?? false, target: selectedTranslationTarget, hasNotes: model.selectedJob?.hasNotes ?? false,
                                     hasOutline: model.selectedJob?.hasOutline ?? false,
                                     hasAnswers: model.selectedJob?.hasAnswers ?? false,
+                                    hasMinutes: model.selectedJob?.hasMinutes ?? false,
                                     hasMarks: model.selectedJob?.transcript?.marks?.isEmpty == false)
                         .environment(model)
                 }

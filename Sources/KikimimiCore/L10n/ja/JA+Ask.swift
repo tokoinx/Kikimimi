@@ -11,7 +11,6 @@ extension JA {
         "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "質問に答えるには、ローカル LLM「%@」が必要です。設定の「監査・翻訳」から取得してください。",
         "Could not answer: %@": "答えられませんでした: %@",
         "Questions and answers (.md)": "質問と答え (.md)",
-        "Summary or questions": "要約か質問か",
         "Questions": "質問",
         "Ask a question about this recording. The LLM on your Mac answers only from the transcript, and each point shows the lines it comes from.": "この録音について質問できます。Mac の中の LLM が、文字起こしだけをもとに答え、どの要点にも元の行を示します。",
         "Reading %1$d/%2$d": "読んでいます %1$d/%2$d",

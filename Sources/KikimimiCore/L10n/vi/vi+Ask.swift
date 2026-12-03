@@ -11,7 +11,6 @@ extension L10nTables {
         "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Để trả lời câu hỏi cần LLM cục bộ “%@”. Hãy tải xuống trong thẻ “Rà soát & dịch” của Cài đặt.",
         "Could not answer: %@": "Không thể trả lời: %@",
         "Questions and answers (.md)": "Câu hỏi và câu trả lời (.md)",
-        "Summary or questions": "Tóm tắt hoặc câu hỏi",
         "Questions": "Câu hỏi",
         "Ask a question about this recording. The LLM on your Mac answers only from the transcript, and each point shows the lines it comes from.": "Hãy đặt câu hỏi về bản ghi âm này. LLM trên máy Mac chỉ trả lời dựa trên bản ghi lời, và mỗi ý đều chỉ ra các dòng gốc.",
         "Reading %1$d/%2$d": "Đang đọc %1$d/%2$d",
