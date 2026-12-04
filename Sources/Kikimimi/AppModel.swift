@@ -66,6 +66,12 @@ final class AppModel {
     var recordingStartedAt: Date?
     var recordingLevel: Float = 0
     var livePreviewText = ""
+    /// 録っている物 (録音中だけ。帯に出す)
+    var recordingKind: RecordingKind?
+    /// 録音中の帯に出す知らせ (Mac の音が途中で止まった時など。録音を止めると消える)
+    var recordingNotice: String?
+    /// 知らせ (errorMessage) に「システム設定を開く」のボタンを出す (Mac の音の許可が無い時。知らせを閉じると下ろす)
+    var showsScreenCaptureSettingsButton = false
 
     // 設定 (UserDefaults に保存)
     /// 画面の言語 (キー uiLanguage)。変えると、文を今の言語で引き直し (画面は `.id(uiLanguage)` で作り直す)、
@@ -223,7 +229,23 @@ final class AppModel {
     @ObservationIgnored var llmDownloadTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var worker: Task<Void, Never>?
     @ObservationIgnored var downloadTasks: [String: Task<Void, Error>] = [:]
-    @ObservationIgnored var recorder: LiveRecorder?
+    @ObservationIgnored var recorder: (any RecordingSession)?
+    /// 録音を始めている途中 (マイク・画面収録の許可を待つ間)
+    @ObservationIgnored var isStartingRecording = false
+    /// マイクの係を作る (確認では、本物のマイクに触らない にせ物の音に差し替える)
+    @ObservationIgnored var makeMicrophone: @MainActor () -> LiveRecorder = { LiveRecorder() }
+    /// この Mac の音の係を作る (確認では、本物の取り込みを起こさない にせ物に差し替える)
+    @ObservationIgnored var makeSystemAudio: @MainActor () -> any SystemAudioSource = { ScreenAudioCapture() }
+    /// 「システム設定を開く」で呼ぶ (確認では、本当に開かず、呼ばれた事だけを数える物に差し替える)
+    @ObservationIgnored var openScreenCaptureSettingsAction: @MainActor () -> Void = {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+    /// 録音を置くフォルダを、確認の時だけ一時のフォルダに向ける (nil = ふだんの置き場)
+    @ObservationIgnored var recordingsDirectoryOverride: URL?
+    /// 確認用: 録音を止めて結果を作った時に、仕事を始める前に呼ぶ (nil = 何もしない)
+    @ObservationIgnored var recordedJobHook: ((Job) -> Void)?
     @ObservationIgnored var previewTask: Task<Void, Never>?
     @ObservationIgnored var vadTask: Task<String?, Never>?
     @ObservationIgnored var vadRetryAfter: Date?

@@ -19,6 +19,7 @@ enum L10nTables {
         ("JA+Ask", JA.ask),
         ("JA+Minutes", JA.minutes),
         ("JA+Speakers", JA.speakers),
+        ("JA+Meeting", JA.meeting),
     ]
 
     /// 言語ごとの表 (鍵 = 英語、値 = その言語の訳)。英語の表は無い (鍵をそのまま出す)

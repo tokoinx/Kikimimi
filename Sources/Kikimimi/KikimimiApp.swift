@@ -12,6 +12,7 @@ import SwiftUI
 /// `--ask-llm` は、決まった場面で文字起こしへの質問に答えて印刷する (出来ばえを見る道具)。
 /// `--minutes-llm` は、決まった場面で議事録を作って印刷する (出来ばえを見る道具)。
 /// `--diarize-worker` は、話者分離の作業役 (アプリが別のプロセスとして起こす。DiarizeWorker.swift)。
+/// `--system-audio-probe` は、この Mac の音を本物の ScreenCaptureKit で取って確かめる道具 (SystemAudioProbe.swift)。
 /// `--export-translation-eval` は、訳の記憶の取り分けた直しを、評価の問題に書き出す。
 /// `--export-translation-training` は、訳の記憶の取り分けでない直しを、翻訳の追加学習のデータに書き出す
 @main
@@ -56,6 +57,10 @@ enum KikimimiMain {
         // 話者分離の作業役 (アプリが別のプロセスとして起こす。画面は出さない。設定は読まず・書かない)
         if args.contains("--diarize-worker") {
             exit(DiarizeWorker.run(arguments: args))
+        }
+        // この Mac の音を、本物の ScreenCaptureKit で取って確かめる (画面は出さない。許可が無ければ確認を出さずに終わる)
+        if args.contains("--system-audio-probe") {
+            SystemAudioProbe.run(arguments: args)
         }
         // 議事録を、本物の LLM で作って印刷する (出来ばえを人が見る道具。画面は出さない)
         if args.contains("--minutes-llm") {
@@ -498,6 +503,16 @@ struct KikimimiApp: App {
                     Task { await model.toggleRecording() }
                 }
                 .keyboardShortcut("r")
+                // 会議 (マイク + この Mac の音) と、この Mac の音だけ。録音中は、上の「止める」1 つだけにする
+                if !model.isRecording {
+                    Button(L("Record a meeting (microphone and this Mac’s sound)")) {
+                        Task { await model.toggleRecording(.meeting) }
+                    }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    Button(L("Record this Mac’s sound only")) {
+                        Task { await model.toggleRecording(.systemOnly) }
+                    }
+                }
                 Button(L("Cancel selected task")) {
                     if let job = model.selectedJob { model.cancel(job) }
                 }

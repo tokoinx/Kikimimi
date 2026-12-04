@@ -17,6 +17,7 @@ public enum LaunchMode: Equatable, Sendable {
         "--ask-llm",
         "--minutes-llm",
         "--diarize-worker",
+        "--system-audio-probe",
         "--export-translation-eval",
         "--export-translation-training",
         "--export-training",

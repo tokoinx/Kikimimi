@@ -14,23 +14,46 @@ extension AppModel {
         }
     }
 
-    private func startRecording() async {
-        let recorder = LiveRecorder()
-        recorder.onLevel = { [weak self] level in
-            self?.recordingLevel = level
+    /// 録音を始める (録音中なら止める)。kind は録る物 (マイク・会議・この Mac の音だけ)。毎回選び、覚えない
+    func toggleRecording(_ kind: RecordingKind) async {
+        if isRecording {
+            stopRecording()
+        } else {
+            await startRecording(kind)
         }
-        recorder.onInterrupted = { [weak self] error in
-            guard let self else { return }
-            self.stopRecording()
-            self.errorMessage = L("Recording stopped because the input device changed. The recording so far will be transcribed. (%@)", error.localizedDescription)
+    }
+
+    /// 「システム設定を開く」(Mac の音の許可が無い時の知らせのボタン)
+    func openScreenCaptureSettings() {
+        openScreenCaptureSettingsAction()
+    }
+
+    private func startRecording(_ kind: RecordingKind = .microphone) async {
+        let session: any RecordingSession
+        if kind == .microphone {
+            let recorder = makeMicrophone()
+            recorder.onLevel = { [weak self] level in
+                self?.recordingLevel = level
+            }
+            recorder.onInterrupted = { [weak self] error in
+                guard let self else { return }
+                self.stopRecording()
+                self.errorMessage = L("Recording stopped because the input device changed. The recording so far will be transcribed. (%@)", error.localizedDescription)
+            }
+            do {
+                try await recorder.start()
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+            session = recorder
+        } else {
+            guard let meeting = await startMeetingRecorder(kind) else { return }
+            session = meeting
         }
-        do {
-            try await recorder.start()
-        } catch {
-            errorMessage = error.localizedDescription
-            return
-        }
-        self.recorder = recorder
+        self.recorder = session
+        recordingKind = kind
+        recordingNotice = nil
         // 録音を始めたら、練習の続きは終わりにする
         practice.stop()
         isRecording = true
@@ -56,6 +79,7 @@ extension AppModel {
         while isRecording, !Task.isCancelled {
             try? await Task.sleep(for: .seconds(2))
             guard isRecording, livePreview, let recorder else { continue }
+            // 会議の録音では、混ぜた音の直近 12 秒
             let window = recorder.recentSamples(seconds: 12)
             guard window.count >= Int(LiveRecorder.sampleRate) else { continue }
             let spec = currentModel
@@ -76,6 +100,46 @@ extension AppModel {
         }
     }
 
+    /// 会議の録音 (マイク + この Mac の音) か、この Mac の音だけの録音を始める。始められなければ nil (知らせを出す)。
+    /// Mac の音の許可が無い時は、マイクだけで始めてしまわない
+    private func startMeetingRecorder(_ kind: RecordingKind) async -> MeetingRecorder? {
+        // 始める操作が、続けて 2 回届いても、2 つめは始めない (取り込みの用意を待つ間に押された時)
+        guard !isStartingRecording else { return nil }
+        isStartingRecording = true
+        defer { isStartingRecording = false }
+        let meeting = MeetingRecorder(kind: kind, microphone: kind == .meeting ? makeMicrophone() : nil,
+                                      system: makeSystemAudio())
+        meeting.onLevel = { [weak self] level in
+            self?.recordingLevel = level
+        }
+        meeting.onMicrophoneInterrupted = { [weak self] error in
+            guard let self else { return }
+            self.stopRecording()
+            self.errorMessage = L("Recording stopped because the input device changed. The recording so far will be transcribed. (%@)", error.localizedDescription)
+        }
+        meeting.onSystemInterrupted = { [weak self] error in
+            guard let self, self.recorder === meeting else { return }
+            if kind == .systemOnly {
+                // 録る物が無くなった: そこまでの音を文字起こしする
+                self.stopRecording()
+                self.errorMessage = L("Recording stopped because this Mac’s sound stopped. The recording so far will be transcribed. (%@)", error.localizedDescription)
+            } else {
+                self.recordingNotice = L("This Mac’s sound stopped partway. The microphone is still being recorded.")
+            }
+        }
+        do {
+            try await meeting.start()
+        } catch SystemAudioError.permissionDenied {
+            errorMessage = SystemAudioError.permissionDenied.localizedDescription
+            showsScreenCaptureSettingsButton = true
+            return nil
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+        return meeting
+    }
+
     private func stopRecording() {
         guard let recorder else { return }
         previewTask?.cancel()
@@ -85,6 +149,8 @@ extension AppModel {
         isRecording = false
         recordingLevel = 0
         livePreviewText = ""
+        recordingKind = nil
+        recordingNotice = nil
         let started = recordingStartedAt ?? Date()
         recordingStartedAt = nil
         // 録音中に止めておいた監査・翻訳 (メモリの少ない Mac) を続ける
@@ -98,12 +164,14 @@ extension AppModel {
         let job = Job(name: L("Recording %@", Self.displayStamp.string(from: started)), url: url, isRecording: true, samples: samples)
         adopt(job)
         select(job)
+        recordedJobHook?(job)
         ensureWorker()
     }
 
     /// 録音を置くフォルダ (モデルのフォルダのとなり: ~/Library/Application Support/Kikimimi/Recordings)
     var recordingsDirectory: URL {
-        store.directory.deletingLastPathComponent().appendingPathComponent("Recordings", isDirectory: true)
+        if let recordingsDirectoryOverride { return recordingsDirectoryOverride }
+        return store.directory.deletingLastPathComponent().appendingPathComponent("Recordings", isDirectory: true)
     }
 
     private func saveRecording(_ samples: [Float], startedAt: Date) throws -> URL {

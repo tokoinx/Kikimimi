@@ -96,9 +96,25 @@ struct ContentView: View {
         }
         .alert(L("Notice"), isPresented: Binding(
             get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } }
+            set: {
+                if !$0 {
+                    model.errorMessage = nil
+                    model.showsScreenCaptureSettingsButton = false
+                }
+            }
         )) {
-            Button("OK") { model.errorMessage = nil }
+            Button("OK") {
+                model.errorMessage = nil
+                model.showsScreenCaptureSettingsButton = false
+            }
+            // Mac の音の許可が無い時だけ、許可を出す所 (システム設定) を開くボタンを出す
+            if model.showsScreenCaptureSettingsButton {
+                Button(L("Open System Settings")) {
+                    model.openScreenCaptureSettings()
+                    model.errorMessage = nil
+                    model.showsScreenCaptureSettingsButton = false
+                }
+            }
             // 知らせに関わるファイル (読めずにとっておいた保存ファイルなど) が在る時だけ、Finder で見せるボタンを出す
             if !model.noticeFiles.isEmpty {
                 Button(L("Show in Finder")) { model.revealNoticeFiles() }
@@ -291,18 +307,49 @@ struct RecordButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button {
-            Task { await model.toggleRecording() }
-        } label: {
-            if model.isRecording {
+        if model.isRecording {
+            Button {
+                Task { await model.toggleRecording() }
+            } label: {
                 Label(L("Stop and transcribe"), systemImage: "stop.circle.fill")
                     .foregroundStyle(.red)
                     .symbolEffect(.pulse)
-            } else {
-                Label(L("Record"), systemImage: "mic.circle")
             }
+            .help(L("Stop recording and transcribe all of it (⌘R)"))
+        } else {
+            // 押すとマイクで録る (前と同じ)。横の矢印で、会議・この Mac の音だけを選ぶ
+            Menu {
+                RecordKindButtons()
+            } label: {
+                Label(L("Record"), systemImage: "mic.circle")
+            } primaryAction: {
+                Task { await model.toggleRecording() }
+            }
+            .help(L("Record with the microphone and transcribe (⌘R)"))
         }
-        .help(model.isRecording ? L("Stop recording and transcribe all of it (⌘R)") : L("Record with the microphone and transcribe (⌘R)"))
+    }
+}
+
+/// 録る物を選ぶボタン (ツールバーの録音のメニューと、アプリのメニュー)。マイクは前からの物
+struct RecordKindButtons: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button {
+            Task { await model.toggleRecording(.microphone) }
+        } label: {
+            Label(L("Record with microphone"), systemImage: "mic")
+        }
+        Button {
+            Task { await model.toggleRecording(.meeting) }
+        } label: {
+            Label(L("Record a meeting (microphone and this Mac’s sound)"), systemImage: "person.2.wave.2")
+        }
+        Button {
+            Task { await model.toggleRecording(.systemOnly) }
+        } label: {
+            Label(L("Record this Mac’s sound only"), systemImage: "speaker.wave.2")
+        }
     }
 }
 
@@ -317,8 +364,24 @@ struct RecordingView: View {
                 Circle()
                     .fill(Color.red)
                     .frame(width: 12, height: 12)
-                Text(L("Recording"))
+                Text(title)
                     .font(.title3.weight(.semibold))
+            }
+            // 会議・この Mac の音を録る時は、相手の同意を求める 1 行と、途中で止まった時の知らせ
+            if model.recordingKind?.usesSystemAudio == true {
+                VStack(spacing: 6) {
+                    Text(L("Get the consent of the other people before you record them."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let notice = model.recordingNotice {
+                        Label(notice, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: 560)
             }
             TimelineView(.periodic(from: .now, by: 0.5)) { context in
                 let elapsed = model.recordingStartedAt.map { context.date.timeIntervalSince($0) } ?? 0
@@ -362,6 +425,13 @@ struct RecordingView: View {
         }
         .padding(30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// 録っている物
+    private var title: String {
+        if model.recordingKind == .meeting { return L("Recording the microphone and this Mac’s sound") }
+        if model.recordingKind == .systemOnly { return L("Recording this Mac’s sound") }
+        return L("Recording")
     }
 
     private var previewText: String {
@@ -449,6 +519,15 @@ struct EmptyStateView: View {
                     }
                     .controlSize(.large)
                     .padding(.top, 4)
+                    // 会議を録る小さい入口 (マイクとこの Mac の音)
+                    Button {
+                        Task { await model.toggleRecording(.meeting) }
+                    } label: {
+                        Label(L("Record a meeting"), systemImage: "person.2.wave.2")
+                            .font(.callout)
+                    }
+                    .buttonStyle(.link)
+                    .help(L("Record a meeting (microphone and this Mac’s sound)"))
 
                     // 監査・翻訳の LLM (任意)。結果の画面を待たずに、ここでも取得できるようにする。
                     // 任意なので、文字起こしの操作より後に置く (収まらないときにスクロールの先に回るのは、こちら)

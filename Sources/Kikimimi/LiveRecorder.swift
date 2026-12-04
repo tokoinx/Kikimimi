@@ -52,13 +52,30 @@ final class LiveRecorder {
     var onLevel: ((Float) -> Void)?
     /// 入力デバイスの変更後に録音を続けられなかったとき (メインスレッドで呼ばれる)
     var onInterrupted: ((Error) -> Void)?
+    /// 会議の録音の時だけ: バッファごとに、16 kHz モノラルの音と、その頭のホストの時計の秒を渡す (音の糸から呼ぶ)。
+    /// start の前に入れる。マイクだけの録音では nil (前と同じ道)
+    var onTimedSamples: (@Sendable ([Float], Double) -> Void)?
+    /// 全部の音を手元に持つか (会議の録音では、混ぜる係が持つので持たない)。start の前に入れる
+    var keepsSamples = true
 
     private var engine = AVAudioEngine()
     private let store = SampleStore()
-    private var isRunning = false
+    private(set) var isRunning = false
     private var configObserver: NSObjectProtocol?
+    /// 確認用: 本物のマイクの代わりに流す音 (nil = 本物のマイク)。本物のマイクにも、マイクの許可にも触らない
+    private let testFeed: [Float]?
+    private var feedTask: Task<Void, Never>?
+
+    init(testFeed: [Float]? = nil) {
+        self.testFeed = testFeed
+    }
 
     func start() async throws {
+        if let testFeed {
+            startTestFeed(testFeed)
+            isRunning = true
+            return
+        }
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             throw RecorderError.microphoneDenied
         }
@@ -84,7 +101,8 @@ final class LiveRecorder {
         }
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat,
                          block: Self.makeTapBlock(converter: converter, target: target,
-                                                  inputFormat: inputFormat, store: store, level: level))
+                                                  inputFormat: inputFormat, store: store, level: level,
+                                                  keeps: keepsSamples, timed: onTimedSamples))
         engine.prepare()
         do {
             try engine.start()
@@ -124,6 +142,12 @@ final class LiveRecorder {
 
     /// 録音を止めて、全体の音声を返す
     func stop() -> [Float] {
+        if testFeed != nil {
+            feedTask?.cancel()
+            feedTask = nil
+            isRunning = false
+            return store.all()
+        }
         removeConfigObserver()
         if isRunning {
             engine.inputNode.removeTap(onBus: 0)
@@ -142,9 +166,11 @@ final class LiveRecorder {
                                                  target: AVAudioFormat,
                                                  inputFormat: AVAudioFormat,
                                                  store: SampleStore,
-                                                 level: @escaping @Sendable (Float) -> Void) -> AVAudioNodeTapBlock {
+                                                 level: @escaping @Sendable (Float) -> Void,
+                                                 keeps: Bool,
+                                                 timed: (@Sendable ([Float], Double) -> Void)?) -> AVAudioNodeTapBlock {
         let ratio = target.sampleRate / inputFormat.sampleRate
-        return { buffer, _ in
+        return { buffer, when in
             let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 32
             guard let converted = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
             let input = TapInput(buffer: buffer)
@@ -161,11 +187,54 @@ final class LiveRecorder {
             }
             guard status != .error, converted.frameLength > 0, let channels = converted.floatChannelData else { return }
             let count = Int(converted.frameLength)
-            let samples = channels[0]
-            store.append(samples, count: count)
-            var sum: Float = 0
-            for i in 0..<count { sum += samples[i] * samples[i] }
-            level((sum / Float(count)).squareRoot())
+            // バッファの頭の時刻 (ホストの時計の秒)。会議の録音の時だけ使う
+            var seconds: Double?
+            if timed != nil {
+                seconds = when.isHostTimeValid ? AVAudioTime.seconds(forHostTime: when.hostTime)
+                    : HostClock.now() - Double(buffer.frameLength) / inputFormat.sampleRate
+            }
+            deliver(channels[0], count: count, seconds: seconds, store: store, level: level, keeps: keeps, timed: timed)
+        }
+    }
+
+    /// 16 kHz モノラルにした音を渡す (本物のマイクのタップと、確認用の音の両方がここを通る)。
+    /// マイクだけの録音 (keeps = true・timed = nil) では、前と同じく、全部を持ち、強さを知らせるだけ
+    nonisolated private static func deliver(_ samples: UnsafePointer<Float>, count: Int, seconds: Double?,
+                                            store: SampleStore, level: @escaping @Sendable (Float) -> Void,
+                                            keeps: Bool, timed: (@Sendable ([Float], Double) -> Void)?) {
+        if keeps { store.append(samples, count: count) }
+        if let timed, let seconds { timed(Array(UnsafeBufferPointer(start: samples, count: count)), seconds) }
+        var sum: Float = 0
+        for i in 0..<count { sum += samples[i] * samples[i] }
+        level((sum / Float(count)).squareRoot())
+    }
+
+    /// 確認用の音を、本当の時の速さで 0.1 秒ずつ流す (本物のマイクのタップと同じく deliver を通る)
+    private func startTestFeed(_ samples: [Float]) {
+        let store = store
+        let keeps = keepsSamples
+        let timed = onTimedSamples
+        let level: @Sendable (Float) -> Void = { [weak self] value in
+            Task { @MainActor in self?.onLevel?(value) }
+        }
+        let origin = HostClock.now()
+        feedTask = Task { @MainActor in
+            let chunk = 1_600
+            var offset = 0
+            while offset < samples.count, !Task.isCancelled {
+                let at = Double(offset) / Self.sampleRate
+                let wait = origin + at - HostClock.now()
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                guard !Task.isCancelled else { return }
+                let end = min(samples.count, offset + chunk)
+                samples[offset..<end].withUnsafeBufferPointer { pointer in
+                    if let base = pointer.baseAddress {
+                        Self.deliver(base, count: end - offset, seconds: origin + at, store: store, level: level,
+                                     keeps: keeps, timed: timed)
+                    }
+                }
+                offset = end
+            }
         }
     }
 }

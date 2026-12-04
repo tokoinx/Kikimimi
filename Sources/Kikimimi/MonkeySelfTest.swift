@@ -595,6 +595,17 @@ enum MonkeyRun {
                 }
             })
         },
+        // 16. 会議の録音・この Mac の音だけの録音を、にせ物の音で始めて止める (本物のマイク・画面収録は起こさない。
+        // 許可が無い形も在る)。出来た結果は文字起こしせずに一覧から外し、録音のファイルは一時のフォルダごと消す
+        Action(name: "record a meeting") { model, rng in
+            guard !model.isRecording else { return nil }
+            let kind: RecordingKind = rng.int(0...1) == 0 ? .meeting : .systemOnly
+            let denies = rng.int(0...3) == 0
+            let seconds = Double(rng.int(6...12)) / 10
+            return ("record \(kind.rawValue) for \(seconds) s\(denies ? " without permission" : "")", {
+                await recordMeeting(model, kind: kind, denies: denies, seconds: seconds)
+            })
+        },
         // 15. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
         Action(name: "ui language") { model, rng in
             let language = rng.pick(UILanguage.allCases.filter { $0 != model.uiLanguage })
@@ -735,6 +746,51 @@ enum MonkeyRun {
         let counts = actions.compactMap { action in done[action.name].map { "\(action.name) \($0)" } }.joined(separator: ", ")
         model.flushLibrary()
         finish(log, "MONKEY OK (seed \(seed), steps \(steps), \(counts))", code: 0)
+    }
+
+    /// にせ物の音で録音を始め、seconds 秒で止める。出来た結果を一覧から外し、録音のファイルを消し、選んでいた結果に戻す
+    private static func recordMeeting(_ model: AppModel, kind: RecordingKind, denies: Bool, seconds: Double) async {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kikimimi-monkey-recordings-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        let selected = model.selectedJob
+        let before = Set(model.jobs.map(\.id))
+        let makeMicrophone = model.makeMicrophone
+        let makeSystemAudio = model.makeSystemAudio
+        var made: [Job] = []
+        let tone = LoadRun.tone(660, seconds: seconds)
+        model.makeMicrophone = { LiveRecorder(testFeed: tone) }
+        model.makeSystemAudio = { FakeSystemAudioSource(samples: tone, startsAt: 0.1, denies: denies) }
+        model.recordingsDirectoryOverride = folder
+        model.recordedJobHook = { job in
+            job.status = .cancelled
+            made.append(job)
+        }
+        defer {
+            model.makeMicrophone = makeMicrophone
+            model.makeSystemAudio = makeSystemAudio
+            model.recordingsDirectoryOverride = nil
+            model.recordedJobHook = nil
+            model.showsScreenCaptureSettingsButton = false
+            model.jobs.removeAll { !before.contains($0.id) }
+            try? FileManager.default.removeItem(at: folder)
+            model.select(selected)
+        }
+        await model.toggleRecording(kind)
+        if denies {
+            if model.isRecording { actionProblem = "recording started without permission for this Mac’s sound" }
+            return
+        }
+        guard model.isRecording, model.recordingKind == kind else {
+            actionProblem = "the \(kind.rawValue) recording did not start (\(show(model.errorMessage ?? "no notice")))"
+            return
+        }
+        try? await Task.sleep(for: .seconds(seconds + 0.25))
+        await model.toggleRecording()
+        let length = Double(made.first?.samples?.count ?? 0) / LiveRecorder.sampleRate
+        if model.isRecording || made.count != 1 || abs(length - (seconds + 0.1)) > 0.15 {
+            actionProblem = "after stopping the \(kind.rawValue) recording: recording \(model.isRecording), results \(made.count), "
+                + String(format: "length %.2f s (expected about %.2f)", length, seconds + 0.1)
+        }
     }
 
     /// 知らせの窓が出ていたら、文を足あとに書いてから消す (閉じる人が居ないので)
