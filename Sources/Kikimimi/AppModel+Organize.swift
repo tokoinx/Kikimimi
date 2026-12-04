@@ -13,6 +13,8 @@ struct NameRequest: Identifiable, Equatable {
         case newFolder
         /// 新しいタグを作って、結果に付ける
         case newTag
+        /// 話者 (番号) の名前を変える (行の右クリックの「話者の名前を変える…」)
+        case speaker(Int)
     }
 
     let id = UUID()
@@ -87,6 +89,9 @@ extension AppModel {
             if !job.tags.contains(where: { LibraryLabels.key($0) == LibraryLabels.key(tag) }) {
                 setTags(job.tags + [tag], for: job)
             }
+            return true
+        case .speaker(let number):
+            renameSpeaker(number, to: text, in: job)
             return true
         }
     }

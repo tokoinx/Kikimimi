@@ -28,7 +28,9 @@ jobs:
   macos:
     name: ${{ matrix.os }} / Xcode ${{ matrix.xcode }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # 上限は 60 分。話者分離の部品 (FluidAudio) を足す前は、1 列 32〜35 分だった (上限 45 分)。
+    # 部品を足すと、組む時間が延びるので、上げた
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

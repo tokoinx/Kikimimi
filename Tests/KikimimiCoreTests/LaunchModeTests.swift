@@ -19,6 +19,9 @@ final class LaunchModeTests: XCTestCase {
         XCTAssertEqual(LaunchMode(arguments: [bin, "--outline-llm", "m.gguf", "--set", "s.json"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--ask-llm", "m.gguf", "--set", "s.json", "--question", "q"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--minutes-llm", "m.gguf", "--set", "s.json", "--template", "meeting"]), .tool)
+        XCTAssertEqual(LaunchMode(arguments: [bin, "--diarize-worker", "--audio", "a.wav", "--segmentation", "s", "--embedding", "e",
+                                               "--output", "o.json"]), .tool)
+        XCTAssertEqual(LaunchMode(arguments: [bin, "--diarize-worker", "--selfcheck", "o.json"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-training"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-translation-eval"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-translation-training"]), .tool)

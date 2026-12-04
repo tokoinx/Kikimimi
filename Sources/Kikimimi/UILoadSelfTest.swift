@@ -111,12 +111,14 @@ enum UILoadSelfTest {
         let ask = 30.0
         // 議事録の確認の段 (MINUTES CHECK。議事録を 5 回ほど、LLM の代わりで。ライブラリの読み直し・絵 39・40。数秒〜十数秒) のぶんも足す (minutes)
         let minutes = 30.0
+        // 話者分離の確認の段 (SPEAKERS CHECK。子プロセスを 4 回ほど起こす。ライブラリの読み直し・絵 41〜43。十数秒) のぶんも足す (speakers)
+        let speakers = 30.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)
         let experiment = LoadRun.experimentEnabled ? 100.0 : 0.0
         // 一覧が終わりへ小刻みに追いつく (macOS 15 以降。burst ごとに 1 秒ほど) のを待つぶんと、止まるかの確かめのぶんも足す (catchUp)
         let catchUp = 20.0
-        let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes
+        let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
@@ -221,6 +223,10 @@ enum UILoadSelfTest {
         // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library)
         let minutesCheck = await load.minutesCheck(root: libraryRoot, screenshots: screenshots)
         lines += minutesCheck.lines
+        // 話者分離の確認 (SPEAKERS CHECK。UILoadSpeakersCheck.swift。絵 41〜43)。
+        // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library)
+        let speakersCheck = await load.speakersCheck(root: libraryRoot, screenshots: screenshots)
+        lines += speakersCheck.lines
 
         // 4. 音声があれば、1 行を本当に再生して、行の終わりで止まるかを見る
         var lineFailed = false
@@ -262,7 +268,7 @@ enum UILoadSelfTest {
         if lineFailed { failed.insert(.line) }
         if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || librarySearch.failed || filler.failed
             || outline.failed || editTools.failed || organize.failed || ask.failed
-            || minutesCheck.failed {
+            || minutesCheck.failed || speakersCheck.failed {
             failed.insert(.library)
         }
         if practiceFailed { failed.insert(.practice) }

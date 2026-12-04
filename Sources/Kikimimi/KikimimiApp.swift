@@ -11,6 +11,7 @@ import SwiftUI
 /// `--outline-llm` は、決まった場面で要約とチャプターを作って印刷する (出来ばえを見る道具)。
 /// `--ask-llm` は、決まった場面で文字起こしへの質問に答えて印刷する (出来ばえを見る道具)。
 /// `--minutes-llm` は、決まった場面で議事録を作って印刷する (出来ばえを見る道具)。
+/// `--diarize-worker` は、話者分離の作業役 (アプリが別のプロセスとして起こす。DiarizeWorker.swift)。
 /// `--export-translation-eval` は、訳の記憶の取り分けた直しを、評価の問題に書き出す。
 /// `--export-translation-training` は、訳の記憶の取り分けでない直しを、翻訳の追加学習のデータに書き出す
 @main
@@ -51,6 +52,10 @@ enum KikimimiMain {
         // 文字起こしへの質問に、本物の LLM で答えて印刷する (出来ばえを人が見る道具。画面は出さない)
         if args.contains("--ask-llm") {
             exit(AskTool.run(arguments: args))
+        }
+        // 話者分離の作業役 (アプリが別のプロセスとして起こす。画面は出さない。設定は読まず・書かない)
+        if args.contains("--diarize-worker") {
+            exit(DiarizeWorker.run(arguments: args))
         }
         // 議事録を、本物の LLM で作って印刷する (出来ばえを人が見る道具。画面は出さない)
         if args.contains("--minutes-llm") {
@@ -196,6 +201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // 答えている途中の質問を止める (答えは捨てる。前の答えは保存済み)
         model?.cancelAsk()
+        // 話者分離の作業役が動いていれば止める (アプリが閉じた後に残さない)
+        DiarizeRunner.terminateAll()
         endLaunchGuard()
         // 起動の確認 (`--selftest-launch`) の途中で、ふつうの終了をした時だけ: 終わる前に結果を書く
         LaunchSelfTest.reportOnQuit?()

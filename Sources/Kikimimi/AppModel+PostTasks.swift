@@ -168,6 +168,13 @@ extension AppModel {
         guard job.status == .done, let transcript = job.transcript, !transcript.segments.isEmpty else { return }
         let flag = CancelFlag()
         job.postCancel = flag
+        // 話者分離は LLM を使わない (別のプロセスの作業役。LLM の列も、Whisper を手放す事も、録音のための一時停止も通らない)
+        if task == .speakers {
+            defer { job.postState = .idle }
+            if job.postNoteIsPause { job.postNote = nil }
+            await runSpeakers(for: job, flag: flag)
+            return
+        }
         let selection = currentLLM
         // 確認用の起動が LLM の代わりを入れている間は、LLM が手元に無くても LLM の段まで進む (ふだんは入っていない)
         let useLLM = isLLMInstalled || llm.selfTestGenerator != nil
@@ -509,6 +516,10 @@ extension AppModel {
                     job.postNote = LPlural(minutes.unread, one: "The LLM’s answer could not be read for %d line, so the minutes may miss a part of the recording.",
                                            other: "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.")
                 }
+
+            case .speakers:
+                // 上の runSpeakers で済ませてある (ここには来ない)
+                return
             }
         } catch {
             let cancelled = flag.isSet || (error as? LLMError) == .cancelled
@@ -526,6 +537,8 @@ extension AppModel {
                 // 議事録も、出来上がった時だけ入れ替えるので、前の議事録のまま
                 job.postNote = cancelled ? L("Making the minutes was canceled. The previous minutes are kept.")
                     : L("Could not make minutes: %@", error.localizedDescription)
+            case .speakers:
+                break
             }
         }
     }

@@ -10,6 +10,7 @@ extension AppModel {
     // MARK: モデル
     func refreshInstalled() {
         installedModelIDs = Set(ModelCatalog.all.filter { store.isInstalled($0) }.map(\.id))
+        refreshDiarizerInstalled()
     }
 
     func availability(of spec: WhisperModelSpec) -> ModelAvailability {

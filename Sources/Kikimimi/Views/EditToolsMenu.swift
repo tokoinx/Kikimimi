@@ -16,6 +16,12 @@ struct EditToolsMenu: View {
             Button(L("Undo the last replace")) { model.undoReplace(in: job) }
                 .disabled(!model.canUndoReplace(job))
             Divider()
+            Button(L("Separate speakers…")) {
+                model.refreshDiarizerInstalled()
+                model.speakersSheetJobID = job.id
+            }
+            .disabled(job.status != .done)
+            Divider()
             Toggle(L("Show only highlighted lines"), isOn: $model.showMarkedOnly)
         } label: {
             Image(systemName: "ellipsis.circle")

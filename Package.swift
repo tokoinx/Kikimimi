@@ -15,6 +15,10 @@ let package = Package(
     products: [
         .executable(name: "Kikimimi", targets: ["Kikimimi"]),
     ],
+    dependencies: [
+        // 話者分離 (古い方式の DiarizerManager だけを使う)。版を固定する
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.5")
+    ],
     targets: [
         // プラットフォーム非依存のコア (書き出し・モデル一覧・WAV・誤認識フィルタ)
         .target(
@@ -36,10 +40,16 @@ let package = Package(
             dependencies: ["KikimimiCore", "LlamaFramework"],
             swiftSettings: wrapperSettings
         ),
+        // FluidAudio の話者分離 (DiarizerManager) を包む。アプリとは別のプロセス (作業役) の中だけで使う
+        .target(
+            name: "KikimimiDiarizer",
+            dependencies: ["KikimimiCore", .product(name: "FluidAudio", package: "FluidAudio")],
+            swiftSettings: wrapperSettings
+        ),
         // macOS アプリ本体 (SwiftUI + AVFoundation)
         .executableTarget(
             name: "Kikimimi",
-            dependencies: ["KikimimiCore", "KikimimiWhisper", "KikimimiLLM"],
+            dependencies: ["KikimimiCore", "KikimimiWhisper", "KikimimiLLM", "KikimimiDiarizer"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             // .app に同梱する whisper.framework / llama.framework (Contents/Frameworks) を見つけられるようにする
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]

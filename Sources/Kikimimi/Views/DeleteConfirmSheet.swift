@@ -98,6 +98,10 @@ struct DeleteConfirmSheet: View {
             return removesFromListOnly
                 ? L("Minutes are being made. They will be stopped, then the result is removed from the list.")
                 : L("Minutes are being made. They will be stopped, then the result is moved to the Trash.")
+        case .speakers:
+            return removesFromListOnly
+                ? L("Speakers are being separated. It will be stopped, then the result is removed from the list.")
+                : L("Speakers are being separated. It will be stopped, then the result is moved to the Trash.")
         case nil:
             return removesFromListOnly
                 ? L("An audit or translation is in progress. It will be stopped, then the result is removed from the list.")

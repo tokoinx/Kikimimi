@@ -135,6 +135,8 @@ final class Job: Identifiable {
     private(set) var hasMinutes = false
     /// 次に作る議事録の型 (議事録の欄の型の選び。保存しない。仕事を始める時に読む)
     var minutesTemplate: MinutesTemplate = .meeting
+    /// 次に話者を分ける時の話者の数 (nil = 自動。保存しない。仕事を始める時に読む)
+    @ObservationIgnored var speakerCountRequest: Int?
     /// 行の「訳」で頼まれた文の区間 (頼まれた順。訳し終えるまで残る。行ではこの区間に待ちの印を出す)
     var lineQueue: [UUID] = []
     /// 行の「訳」で頼まれた区間のうち、訳のある文を訳し直すもの (右クリックの「この文を訳し直す」)
@@ -220,13 +222,15 @@ enum PostTask: Equatable {
     case summarize
     /// 議事録を作る (型は Job.minutesTemplate)
     case minutes
+    /// 話者を分ける (LLM は使わない。別のプロセスの作業役。話者の数は Job.speakerCountRequest)
+    case speakers
 
     /// この仕事に渡す追加学習の差分の種類 (監査は監査用、翻訳は翻訳用)。要約には差分を使わない (nil)
     var adapterKind: AdapterKind? {
         switch self {
         case .audit: return .audit
         case .translate, .translateLines: return .translation
-        case .summarize, .minutes: return nil
+        case .summarize, .minutes, .speakers: return nil
         }
     }
 }

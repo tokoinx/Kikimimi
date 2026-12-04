@@ -113,11 +113,11 @@ public enum Exporter {
             for row in all {
                 let text = lines(row, content)[0]
                 if text.isEmpty { continue }
-                blocks.append(.paragraph("[\(TimeFormat.short(row.start))] " + text, bold: false))
+                blocks.append(.paragraph("[\(TimeFormat.short(row.start))] " + said(row, text), bold: false))
             }
         case .bilingual:
             blocks.append(.table(header: docxTableHeader(target: target),
-                                 rows: all.map { [TimeFormat.short($0.start), $0.original, $0.translation ?? ""] }))
+                                 rows: all.map { [TimeFormat.short($0.start), said($0, $0.original), $0.translation ?? ""] }))
         }
         return blocks
     }
@@ -147,20 +147,31 @@ public enum Exporter {
         var translation: String?
         /// 原文の言語 (「日本語＋英語」で文字にしたときだけ)
         var language: String? = nil
+        /// 話者の表示の名前 (話者の在る結果だけ。訳のまとまりは、話者の在る初めの区間の話者)
+        var speaker: String? = nil
     }
 
     static func rows(_ t: Transcript, _ content: ExportContent, target: String) -> [Row] {
+        // 話者の無い結果では、空の表 (行には何も足さない。出力は前と同じバイト)
+        let names = t.speakerNamesBySegment
         switch content {
         case .original:
             return t.segments.map {
-                Row(start: $0.start, end: $0.end, original: clean($0.text), translation: nil, language: $0.language)
+                Row(start: $0.start, end: $0.end, original: clean($0.text), translation: nil, language: $0.language,
+                    speaker: names[$0.id])
             }
         case .translation, .bilingual:
-            return t.bilingualUnits(target: target).map {
-                Row(start: $0.start, end: $0.end, original: clean($0.text), translation: $0.translation.map(clean),
-                    language: $0.language)
+            return t.bilingualUnits(target: target).map { unit in
+                Row(start: unit.start, end: unit.end, original: clean(unit.text), translation: unit.translation.map(clean),
+                    language: unit.language, speaker: unit.segments.lazy.compactMap { names[$0.id] }.first)
             }
         }
+    }
+
+    /// 行の頭に話者の名前を付けた文 (「名前: 文」。話者の無い行は、文のまま)。txt・md・docx が使う (字幕には付けない)
+    static func said(_ row: Row, _ text: String) -> String {
+        guard let speaker = row.speaker, !text.isEmpty else { return text }
+        return L("%1$@: %2$@", speaker, text)
     }
 
     /// 1 行に書く文
@@ -180,13 +191,17 @@ public enum Exporter {
         let target = resolvedTarget(t, target)
         switch content {
         case .original:
-            return t.text + "\n"
+            // 話者の在る結果は、行ごとに名前を付ける (空の行は、本文 (t.text) と同じく飛ばす)
+            guard t.hasSpeakers else { return t.text + "\n" }
+            return rows(t, content, target: target).map { said($0, $0.original) }.filter { !$0.isEmpty }
+                .joined(separator: "\n") + "\n"
         case .translation:
-            return rows(t, content, target: target).map { lines($0, content)[0] }.filter { !$0.isEmpty }.joined(separator: "\n") + "\n"
+            return rows(t, content, target: target).map { said($0, lines($0, content)[0]) }.filter { !$0.isEmpty }
+                .joined(separator: "\n") + "\n"
         case .bilingual:
             return rows(t, content, target: target).map { row in
                 let l = lines(row, content)
-                return "[\(TimeFormat.short(row.start))] " + l[0] + (l.count > 1 ? "\n        " + l[1] : "")
+                return "[\(TimeFormat.short(row.start))] " + said(row, l[0]) + (l.count > 1 ? "\n        " + l[1] : "")
             }.joined(separator: "\n") + "\n"
         }
     }
@@ -234,10 +249,10 @@ public enum Exporter {
             }
             out += [L("| Time | Original | %@ translation |", TranslationTarget.displayName(for: target)), "| --- | --- | --- |"]
             out += rows(t, content, target: target).map { row in
-                "| \(TimeFormat.short(row.start)) | \(cell(row.original)) | \(cell(row.translation ?? "")) |"
+                "| \(TimeFormat.short(row.start)) | \(cell(said(row, row.original))) | \(cell(row.translation ?? "")) |"
             }
         case .original, .translation:
-            out += rows(t, content, target: target).map { "- **\(TimeFormat.short($0.start))** \(lines($0, content)[0])" }
+            out += rows(t, content, target: target).map { "- **\(TimeFormat.short($0.start))** \(said($0, lines($0, content)[0]))" }
         }
         return out.joined(separator: "\n") + "\n"
     }
@@ -248,10 +263,15 @@ public enum Exporter {
         // 2 つ以上の言語が混ざるとき (「日本語＋英語」) だけ、最後に原文の言語の列を足す (ほかはこれまでと同じ形)
         let mixed = t.spokenLanguages.count >= 2
         let languageHeader = mixed ? ",language" : ""
-        func language(_ row: Row) -> String { mixed ? "," + (row.language ?? "") : "" }
+        // 話者の在る結果だけ、いちばん最後に話者の列を足す
+        let speakers = t.hasSpeakers
+        func language(_ row: Row) -> String {
+            (mixed ? "," + (row.language ?? "") : "") + (speakers ? "," + q(row.speaker ?? "") : "")
+        }
+        let speakerHeader = speakers ? ",speaker" : ""
         switch content {
         case .original, .translation:
-            var out = ["start,end,text" + languageHeader]
+            var out = ["start,end,text" + languageHeader + speakerHeader]
             out += rows(t, content, target: target).map {
                 String(format: "%.3f,%.3f,", $0.start, $0.end) + q(lines($0, content)[0]) + language($0)
             }
@@ -259,7 +279,7 @@ public enum Exporter {
         case .bilingual:
             // 訳の列の名前: 日本語へ訳した時は、これまでと同じ「japanese」
             let column = target == "ja" ? "japanese" : "translation"
-            var out = ["start,end,text,\(column)" + languageHeader]
+            var out = ["start,end,text,\(column)" + languageHeader + speakerHeader]
             out += rows(t, content, target: target).map {
                 String(format: "%.3f,%.3f,", $0.start, $0.end) + q($0.original) + "," + q($0.translation ?? "") + language($0)
             }

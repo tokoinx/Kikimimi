@@ -637,6 +637,8 @@ struct PlayableRow<Content: View>: View {
                         }
                     }
                 }
+                // 話者 (行が持つ区間の全部に付ける。結果を読むのは、メニューの部品の中だけ)
+                SpeakerMenu(job: job, ids: item.editSegmentIDs, current: item.speaker?.number)
             }
             // 行の「訳」と同じ (VoiceOver では行が 1 つの要素になるので、ここからも訳せるように)
             if item.canTranslate || item.isTranslated {
@@ -721,6 +723,8 @@ struct SegmentRow: View {
             if showTimestamp {
                 TimestampLabel(time: item.start)
             }
+            // 話者の名前の列 (話者の在る結果では、どの行も同じ幅。話者の無い結果では何も出さず、並びは前と同じ)
+            SpeakerLabel(tag: item.speaker, column: item.speakerColumn)
             LanguageTagLabel(tag: item.languageTag)
             Text(highlighted(item.text, highlight))
                 // 隠すときは、同じ場所に灰色の帯を出す (行の高さは変わらない)
@@ -932,6 +936,8 @@ struct BilingualRow: View {
             if showTimestamp {
                 TimestampLabel(time: item.start)
             }
+            // 話者の名前の列 (話者の在る結果では、どの行も同じ幅。話者の無い結果では何も出さず、並びは前と同じ)
+            SpeakerLabel(tag: item.speaker, column: item.speakerColumn)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 LanguageTagLabel(tag: item.languageTag)
                 Text(highlighted(item.text, highlight))
@@ -1353,6 +1359,7 @@ struct PostProcessBar: View {
             case .translateLines: return L("Translation of the selected sentences")
             case .summarize: return L("Summary")
             case .minutes: return L("Minutes")
+            case .speakers: return L("Speaker separation")
             }
         }.joined(separator: L(", "))
     }
@@ -1364,6 +1371,7 @@ struct PostProcessBar: View {
         case .translate, .translateLines: return "character.bubble"
         case .summarize: return "list.bullet.rectangle"
         case .minutes: return "list.clipboard"
+        case .speakers: return "person.2"
         }
     }
 }

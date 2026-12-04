@@ -515,6 +515,86 @@ enum MonkeyRun {
                 }
             })
         },
+        // 14c. 話者 (作業役は起こさない。作業役の結果に当たる物を作り、アプリの入れる口で入れる)。
+        // 区切りは 0〜40 個で、時刻・番号・特徴の長さに変な値も混ぜる (読む所と同じく cleaned() で整えてから入れる)。話者の数は自動か 1〜8
+        Action(name: "set speakers", weight: 2) { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canEditSpeakers($0) && !($0.transcript?.segments.isEmpty ?? true) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let end = max(1, job.transcript?.segments.map(\.end).max() ?? 1)
+            let spans = (0..<rng.int(0...40)).map { _ -> DiarizationOutput.Span in
+                let start = rng.int(0...9) == 0 ? -Double(rng.int(1...5)) : end * Double(rng.int(0...1000)) / 1000
+                let length = rng.int(0...9) == 0 ? -1 : Double(rng.int(1...300)) / 10
+                let speaker = rng.int(0...9) == 0 ? rng.int(-3...400) : rng.int(0...4)
+                let dimension = rng.pick([0, 3, 3, 3, 4, 2000])
+                return DiarizationOutput.Span(start: start, end: start + length, speaker: speaker,
+                                              embedding: (0..<dimension).map { _ in Float(rng.int(-100...100)) / 100 })
+            }
+            let output = DiarizationOutput(duration: end, spans: spans).cleaned()
+            let count: Int? = rng.int(0...2) == 0 ? nil : rng.int(1...8)
+            return ("set speakers from \(output.spans.count) spans (count \(count.map(String.init) ?? "auto")) to \(show(job.name))", {
+                model.applySpeakers(output, count: count, to: job)
+                if let count, let t = job.transcript, t.speakerCount > max(count, 0) {
+                    actionProblem = "set speakers: \(t.speakerCount) speakers, asked for \(count)"
+                }
+            })
+        },
+        Action(name: "line speaker", weight: 2) { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canEditSpeakers($0) && !($0.transcript?.segments.isEmpty ?? true) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let segments = job.transcript?.segments ?? []
+            var ids = (0..<rng.int(1...3)).map { _ in rng.pick(segments).id }
+            if rng.int(0...5) == 0 { ids.append(UUID()) }
+            let choice = rng.int(0...5)
+            let speaker = rng.int(-2...(SpeakerMark.maxSpeakers + 1))
+            switch choice {
+            case 0:
+                return ("new speaker for \(ids.count) lines of \(show(job.name))", { model.setNewSpeaker(segments: ids, in: job) })
+            case 1:
+                return ("no speaker for \(ids.count) lines of \(show(job.name))", {
+                    model.setSpeaker(nil, segments: ids, in: job)
+                    if let t = job.transcript, ids.contains(where: { t.speaker(forSegment: $0) != nil }) {
+                        actionProblem = "no speaker: a line still has a speaker"
+                    }
+                })
+            default:
+                return ("speaker \(speaker) for \(ids.count) lines of \(show(job.name))", { model.setSpeaker(speaker, segments: ids, in: job) })
+            }
+        },
+        Action(name: "rename speaker") { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canEditSpeakers($0) && ($0.transcript?.hasSpeakers ?? false) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let number = rng.int(-1...(job.transcript?.speakerCount ?? 1))
+            let name = rng.int(0...4) == 0 ? String(repeating: "長", count: rng.int(30...90)) // l10n: keep (試す値。画面の文ではない)
+                : rng.text(from: HostileValues.textFragments, pieces: 0...3)
+            return ("rename speaker \(number) of \(show(job.name)) to \(show(name))", { model.renameSpeaker(number, to: name, in: job) })
+        },
+        Action(name: "merge speakers") { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canEditSpeakers($0) && ($0.transcript?.speakerCount ?? 0) >= 2 }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            let count = job.transcript?.speakerCount ?? 2
+            let from = rng.int(0...(count - 1)), into = rng.int(0...(count - 1))
+            return ("merge speaker \(from) into \(into) in \(show(job.name))", {
+                model.mergeSpeaker(from, into: into, in: job)
+                if from != into, let t = job.transcript, t.speakerCount > count - 1 {
+                    actionProblem = "merge speakers: \(t.speakerCount) speakers after merging (had \(count))"
+                }
+            })
+        },
+        Action(name: "clear speakers") { model, rng in
+            let jobs = ordered(model.jobs).filter { model.canEditSpeakers($0) && ($0.transcript?.hasSpeakers ?? false) }
+            guard !jobs.isEmpty else { return nil }
+            let job = rng.pick(jobs)
+            return ("clear the speakers of \(show(job.name))", {
+                model.clearSpeakers(in: job)
+                if job.transcript?.speakers != nil || job.transcript?.speakerNames != nil {
+                    actionProblem = "clear speakers: speakers are still there"
+                }
+            })
+        },
         // 15. 画面の言語を、別の言語に替える (確認用の起動は、設定を書かない)
         Action(name: "ui language") { model, rng in
             let language = rng.pick(UILanguage.allCases.filter { $0 != model.uiLanguage })
@@ -692,7 +772,8 @@ enum MonkeyRun {
         }
         // シートの相手は、一覧に在る結果
         for (name, id) in [("history", model.historyJobID), ("line edit", model.lineEdit?.jobID),
-                           ("translation edit", model.translationEdit?.jobID), ("name", model.nameRequest?.jobID)] {
+                           ("translation edit", model.translationEdit?.jobID), ("name", model.nameRequest?.jobID),
+                           ("speakers", model.speakersSheetJobID)] {
             if let id, !model.jobs.contains(where: { $0.id == id }) { return "the \(name) sheet is for a result not in the list" }
         }
         // どの結果の時刻も、使える範囲の中で、終わりは始まりより前にならない (読み込む所で直し、直した後も崩れない)
@@ -711,6 +792,25 @@ enum MonkeyRun {
             if job.answers.count > TranscriptAnswer.maxAnswers { return "\(show(job.name)) has \(job.answers.count) answers" }
             if job.hasAnswers != !job.answers.isEmpty { return "\(show(job.name)) has answers \(job.answers.count), hasAnswers \(job.hasAnswers)" }
             if job.answers != TranscriptAnswer.clipped(job.answers) { return "\(show(job.name)) has an answer over the limits" }
+        }
+        // 話者の印は、在る区間だけに 1 つずつ、番号は範囲の中。名前は上限の内。空の配列は持たない
+        for job in model.jobs {
+            guard let t = job.transcript else { continue }
+            let ids = Set(t.segments.map(\.id))
+            if let marks = t.speakers {
+                if marks.isEmpty { return "\(show(job.name)) has an empty speaker list" }
+                if let mark = marks.first(where: { !ids.contains($0.segmentID) }) { return "\(show(job.name)) has a speaker mark on a missing line \(mark.segmentID)" }
+                if let mark = marks.first(where: { $0.speaker < 0 || $0.speaker >= SpeakerMark.maxSpeakers }) {
+                    return "\(show(job.name)) has speaker number \(mark.speaker)"
+                }
+                if Set(marks.map(\.segmentID)).count != marks.count { return "\(show(job.name)) has two speakers on one line" }
+            }
+            if let names = t.speakerNames {
+                if names.isEmpty || names.count > SpeakerMark.maxSpeakers { return "\(show(job.name)) has \(names.count) speaker names" }
+                if let name = names.first(where: { $0.count > SpeakerMark.maxNameLength || $0.contains("\n") }) {
+                    return "\(show(job.name)) has a speaker name over the limits: \(show(name))"
+                }
+            }
         }
         // 議事録は上限の内 (区切り 1 つに 12 まで・型の区切りだけ) で、「議事録が在る」の印と合う
         for job in model.jobs {

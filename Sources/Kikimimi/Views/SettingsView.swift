@@ -167,6 +167,8 @@ struct TranscriptionSettingsForm: View {
                 ForEach(ModelCatalog.all) { spec in
                     ModelRow(spec: spec)
                 }
+                // 話者分離のモデル (取得は、ここかシートのボタンを押した時だけ)
+                DiarizerModelRow()
                 HStack {
                     Button(L("Add a local file…")) { model.importModelFile() }
                     Button(L("Open the models folder")) { model.revealModelsFolder() }
@@ -342,6 +344,42 @@ struct ModelRow: View {
                 Text("\(Int(fraction * 100))%")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// 設定のモデルの所の、話者分離のモデルの行 (入っている・取得・削除と、使用条件の 1 行)
+struct DiarizerModelRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Speaker separation"))
+                Text(L("About %d MB. Used by “Separate speakers…”.", DiarizerModelSpec.approximateMegabytes))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(DiarizerModelSpec.licenseLine)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            if let fraction = model.diarizerDownload {
+                ProgressView(value: fraction)
+                    .frame(width: 90)
+                Text("\(Int(fraction * 100))%")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Button(L("Stop")) { model.cancelDiarizerDownload() }
+            } else if model.isDiarizerInstalled {
+                Label(L("Downloaded"), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .labelStyle(.titleAndIcon)
+                Button(L("Delete")) { model.deleteDiarizer() }
+            } else {
+                Button(L("Download")) { model.downloadDiarizer() }
             }
         }
     }

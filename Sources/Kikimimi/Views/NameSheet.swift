@@ -42,9 +42,10 @@ struct NameSheet: View {
             guard !started else { return }
             started = true
             if request.kind == .rename { text = job.name }
+            if case .speaker(let number) = request.kind { text = job.transcript?.speakerName(number) ?? "" }
             focused = true
             // 名前を変える時は、今の名前の全部を選んでおく (打つと置き換わる)
-            if request.kind == .rename {
+            if request.kind != .newFolder && request.kind != .newTag {
                 DispatchQueue.main.async { NSApp.keyWindow?.firstResponder.flatMap { $0 as? NSText }?.selectAll(nil) }
             }
         }
@@ -55,6 +56,7 @@ struct NameSheet: View {
         case .rename: return L("Rename")
         case .newFolder: return L("New Folder")
         case .newTag: return L("New Tag")
+        case .speaker: return L("Rename Speaker")
         }
     }
 
@@ -64,6 +66,7 @@ struct NameSheet: View {
         case .rename: return LibraryLabels.maxTitleLength
         case .newFolder: return LibraryLabels.maxFolderLength
         case .newTag: return LibraryLabels.maxTagLength
+        case .speaker: return SpeakerMark.maxNameLength
         }
     }
 
@@ -73,6 +76,10 @@ struct NameSheet: View {
         case .rename: return LibraryLabels.title(text)
         case .newFolder: return LibraryLabels.folder(text)
         case .newTag: return LibraryLabels.tag(text)
+        case .speaker:
+            // 空にすると、既定の名前 (「話者 1」など) に戻る
+            let name = SpeakerMark.cleanName(text)
+            return name.isEmpty ? "" : name
         }
     }
 
@@ -80,6 +87,14 @@ struct NameSheet: View {
 
     /// 空の時・長すぎる時の説明 (どちらでもなければ nil)
     private var caption: String? {
+        if case .speaker = request.kind {
+            if SpeakerMark.cleanName(text).isEmpty { return L("Leave it empty to use the default name.") }
+            if text.count > limit {
+                return LPlural(limit, one: "Up to %d character. The rest will be cut.",
+                               other: "Up to %d characters. The rest will be cut.")
+            }
+            return nil
+        }
         guard normalized != nil else { return L("Enter a name.") }
         if LibraryLabels.wouldCut(text, limit: limit, isTag: request.kind == .newTag) {
             return LPlural(limit, one: "Up to %d character. The rest will be cut.",

@@ -154,6 +154,7 @@ extension AppModel {
         if translationEdit?.jobID == job.id { translationEdit = nil }
         if lineEdit?.jobID == job.id { lineEdit = nil }
         if replaceRequest?.jobID == job.id { replaceRequest = nil }
+        if speakersSheetJobID == job.id { speakersSheetJobID = nil }
         replaceUndo[job.id] = nil
         if nameRequest?.jobID == job.id { nameRequest = nil }
         // 外した結果だけが持っていたタグで絞っていたら、絞るのをやめる

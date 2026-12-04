@@ -182,6 +182,15 @@ final class AppModel {
     var replaceRequest: ReplaceRequest?
     /// 結果ごとの、最後のすべて置き換えるを元に戻すための記録 (メモリの中だけ。結果を消す・アプリを終えると無くなる)
     var replaceUndo: [UUID: ReplaceUndo] = [:]
+    /// 話者分離のシート (道具のメニューの「話者を分ける…」) を開いている結果 (nil なら閉じている)
+    var speakersSheetJobID: UUID?
+    /// 話者分離のモデルが入っている
+    var isDiarizerInstalled = false
+    /// 話者分離のモデルを取得している時の進み (0〜1。取得していない時は nil)
+    var diarizerDownload: Double?
+    @ObservationIgnored var diarizerDownloadTask: Task<Void, Never>?
+    /// 話者分離のモデルの置き場 (`Models/Diarizer`。確認の時だけ、一時のフォルダに向ける)
+    @ObservationIgnored var diarizerStore = DiarizerModelStore(root: ModelStore().directory)
     /// 追加学習の差分 (LoRA) を使う (選んでいる LLM 用の差分が入っているときだけ効く)。
     /// 入・切は 1 つで、監査用・翻訳用の両方に効く
     var useAdapter: Bool { didSet { save(useAdapter, .useAdapter) } }

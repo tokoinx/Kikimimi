@@ -32,12 +32,17 @@ public struct TranscriptListItem: Identifiable, Hashable, Sendable {
     public var segmentIDs: [UUID]?
     /// 行の色の印 (行の区間のうち、印の在る初めの区間の色。無ければ nil)。行は、この値を出すだけにする
     public var mark: LineMark.Color?
+    /// 行の話者 (行の区間のうち、話者の在る初めの区間の話者。無ければ nil)。行は、この値を出すだけにする
+    public var speaker: SpeakerTag?
+    /// 話者の列に出しうる名前の全部 (結果の有効な話者の、行に出す短い名前。重ねず、番号の順)。話者の在る結果では、
+    /// どの行にも同じ物が入り、行はこの中で一番広い名前の幅を取る (行をまたいで文の頭が揃う)。話者の無い結果は nil
+    public var speakerColumn: [String]?
 
     public init(id: UUID, start: TimeInterval, end: TimeInterval, text: String, translation: String?,
                 isOriginalInTarget: Bool, changes: [AuditChange], languageTag: String? = nil,
                 canTranslate: Bool = false, isTranslated: Bool = false, language: String? = nil,
                 review: TranslationNote? = nil, heard: String? = nil, segmentIDs: [UUID]? = nil,
-                mark: LineMark.Color? = nil) {
+                mark: LineMark.Color? = nil, speaker: SpeakerTag? = nil, speakerColumn: [String]? = nil) {
         self.id = id
         self.start = start
         self.end = end
@@ -53,6 +58,8 @@ public struct TranscriptListItem: Identifiable, Hashable, Sendable {
         self.heard = heard
         self.segmentIDs = segmentIDs
         self.mark = mark
+        self.speaker = speaker
+        self.speakerColumn = speakerColumn
     }
 
     /// 利用者が手で直した、聞き取った文の行か
@@ -74,6 +81,19 @@ public struct TranscriptListItem: Identifiable, Hashable, Sendable {
 
     /// 訳せなかった理由の覚えが在る、訳の無い行か (「未翻訳」に理由を添える)
     public var hasUntranslatedReason: Bool { translation == nil && review?.isFlagged == true }
+}
+
+/// 行に出す話者 (番号・表示の名前)。色は番号から決める (`SpeakerMark.colorIndex`)
+public struct SpeakerTag: Hashable, Sendable {
+    public let number: Int
+    public let name: String
+
+    public init(number: Int, name: String) {
+        self.number = number
+        self.name = name
+    }
+
+    public var colorIndex: Int { SpeakerMark.colorIndex(number) }
 }
 
 /// 行の言語の印
@@ -147,6 +167,8 @@ public final class TranscriptRowCache {
     private var itemsLineEdits: [UUID: LineEdit] = [:]
     /// 今も有効な、行の色の印 (区間の id ごと)
     private var itemsMarks: [UUID: LineMark.Color] = [:]
+    /// 今も有効な、行の話者 (区間の id ごと) と、話者の列に出しうる名前
+    private var itemsSpeakers = RowSpeakers(tags: [:], column: nil)
     /// 行に言語の印を付けている
     private var itemsTags = false
     /// 検索で絞る前の、最後の行の id
@@ -231,16 +253,18 @@ public final class TranscriptRowCache {
         let lineEdits = transcript.validLineEdits
         // 行の色の印 (印が無ければ、区間を見ずに空)
         let marks = transcript.validMarks
+        // 行の話者 (話者が無ければ、区間を見ずに空)
+        let speakers = Self.speakerTags(transcript)
         var items: [TranscriptListItem]
         if condition.bilingual {
             items = transcript.bilingualUnits(target: condition.target).map {
-                Self.item($0, changes: changes, notes: notes, lineEdits: lineEdits, marks: marks, tags: tags, done: done,
-                          covered: covered, transcriptLanguage: transcript.language)
+                Self.item($0, changes: changes, notes: notes, lineEdits: lineEdits, marks: marks, speakers: speakers,
+                          tags: tags, done: done, covered: covered, transcriptLanguage: transcript.language)
             }
         } else {
             items = transcript.segments.map {
-                Self.item($0, in: transcript, changes: changes, lineEdits: lineEdits, marks: marks, tags: tags, done: done,
-                          covered: covered, target: condition.target)
+                Self.item($0, in: transcript, changes: changes, lineEdits: lineEdits, marks: marks, speakers: speakers,
+                          tags: tags, done: done, covered: covered, target: condition.target)
             }
         }
         if condition.hideFillers { items = items.map(Self.withoutFillers) }
@@ -256,6 +280,7 @@ public final class TranscriptRowCache {
         itemsNotes = notes
         itemsLineEdits = lineEdits
         itemsMarks = marks
+        itemsSpeakers = speakers
         itemsTags = tags
     }
 
@@ -281,13 +306,13 @@ public final class TranscriptRowCache {
         if condition.bilingual {
             items = added.map {
                 Self.item(transcript.bilingualUnit([$0], target: condition.target), changes: itemsChanges, notes: itemsNotes,
-                          lineEdits: itemsLineEdits, marks: itemsMarks, tags: itemsTags, done: false, covered: covered,
-                          transcriptLanguage: transcript.language)
+                          lineEdits: itemsLineEdits, marks: itemsMarks, speakers: itemsSpeakers, tags: itemsTags, done: false,
+                          covered: covered, transcriptLanguage: transcript.language)
             }
         } else {
             items = added.map {
                 Self.item($0, in: transcript, changes: itemsChanges, lineEdits: itemsLineEdits, marks: itemsMarks,
-                          tags: itemsTags, done: false, covered: covered, target: condition.target)
+                          speakers: itemsSpeakers, tags: itemsTags, done: false, covered: covered, target: condition.target)
             }
         }
         if condition.hideFillers { items = items.map(Self.withoutFillers) }
@@ -314,7 +339,7 @@ public final class TranscriptRowCache {
               new.duration == base.duration, new.elapsed == base.elapsed, new.audit == base.audit,
               new.translationModel == base.translationModel, new.translationLanguage == base.translationLanguage,
               new.translationReview == base.translationReview, new.lineEdits == base.lineEdits,
-              new.marks == base.marks,
+              new.marks == base.marks, new.speakers == base.speakers, new.speakerNames == base.speakerNames,
               new.segments[..<count].elementsEqual(base.segments) else { return nil }
         return new.segments[count...]
     }
@@ -322,8 +347,8 @@ public final class TranscriptRowCache {
     // MARK: 行を作る (作り直すときも、足すときも、ここで作る)
 
     private static func item(_ seg: TranscriptSegment, in transcript: Transcript, changes: [UUID: AuditChange],
-                             lineEdits: [UUID: LineEdit], marks: [UUID: LineMark.Color], tags: Bool, done: Bool,
-                             covered: Set<UUID>, target: String) -> TranscriptListItem {
+                             lineEdits: [UUID: LineEdit], marks: [UUID: LineMark.Color], speakers: RowSpeakers,
+                             tags: Bool, done: Bool, covered: Set<UUID>, target: String) -> TranscriptListItem {
         let translated = seg.translation != nil || covered.contains(seg.id)
         let edit = lineEdits.isEmpty ? nil : lineEdits[seg.id]
         return TranscriptListItem(id: seg.id, start: seg.start, end: seg.end, text: seg.text,
@@ -331,12 +356,14 @@ public final class TranscriptRowCache {
                                   languageTag: tags ? LanguageTag.code(seg.language) : nil,
                                   canTranslate: done && !translated && transcript.needsTranslation(seg, target: target),
                                   isTranslated: done && translated, language: transcript.language(of: seg),
-                                  heard: edit?.heard, mark: marks.isEmpty ? nil : marks[seg.id])
+                                  heard: edit?.heard, mark: marks.isEmpty ? nil : marks[seg.id],
+                                  speaker: speakers.tags.isEmpty ? nil : speakers.tags[seg.id],
+                                  speakerColumn: speakers.column)
     }
 
     private static func item(_ unit: Transcript.BilingualUnit, changes: [UUID: AuditChange],
                              notes: [UUID: TranslationNote], lineEdits: [UUID: LineEdit], marks: [UUID: LineMark.Color],
-                             tags: Bool, done: Bool, covered: Set<UUID>, transcriptLanguage: String?) -> TranscriptListItem {
+                             speakers: RowSpeakers, tags: Bool, done: Bool, covered: Set<UUID>, transcriptLanguage: String?) -> TranscriptListItem {
         let translated = unit.segments[0].translation != nil
         // 手で直した区間が在れば、聞き取った文 (直していない区間は今の文) をつなぐ
         var heard: String?
@@ -352,7 +379,32 @@ public final class TranscriptRowCache {
                                   isTranslated: done && translated, language: unit.language ?? transcriptLanguage,
                                   review: notes[unit.id], heard: heard,
                                   segmentIDs: unit.segments.count > 1 ? unit.segments.map(\.id) : nil,
-                                  mark: marks.isEmpty ? nil : unit.segments.lazy.compactMap { marks[$0.id] }.first)
+                                  mark: marks.isEmpty ? nil : unit.segments.lazy.compactMap { marks[$0.id] }.first,
+                                  speaker: speakers.tags.isEmpty ? nil
+                                      : unit.segments.lazy.compactMap { speakers.tags[$0.id] }.first,
+                                  speakerColumn: speakers.column)
+    }
+
+    /// 行に出す話者 (区間の id ごと) と、話者の列に出しうる名前
+    struct RowSpeakers: Equatable {
+        var tags: [UUID: SpeakerTag]
+        /// 有効な話者の、行に出す短い名前 (重ねず、番号の順)。有効な話者が居なければ nil (列を作らない)
+        var column: [String]?
+    }
+
+    /// 結果の行の話者 (話者の無い結果は、区間を見ずに空)
+    static func speakerTags(_ transcript: Transcript) -> RowSpeakers {
+        guard transcript.hasSpeakers else { return RowSpeakers(tags: [:], column: nil) }
+        let valid = transcript.validSpeakers
+        var names: [Int: String] = [:]
+        for number in Set(valid.values) { names[number] = transcript.speakerName(number) }
+        var column: [String] = []
+        for number in names.keys.sorted() {
+            let short = SpeakerMark.shortName(names[number] ?? SpeakerMark.defaultName(number))
+            if !column.contains(short) { column.append(short) }
+        }
+        return RowSpeakers(tags: valid.mapValues { SpeakerTag(number: $0, name: names[$0] ?? SpeakerMark.defaultName($0)) },
+                           column: column.isEmpty ? nil : column)
     }
 
     /// 行の文と訳から言いよどみを除いた行 (ほかは同じ)
@@ -362,7 +414,7 @@ public final class TranscriptRowCache {
                            isOriginalInTarget: item.isOriginalInTarget, changes: item.changes,
                            languageTag: item.languageTag, canTranslate: item.canTranslate, isTranslated: item.isTranslated,
                            language: item.language, review: item.review, heard: item.heard, segmentIDs: item.segmentIDs,
-                           mark: item.mark)
+                           mark: item.mark, speaker: item.speaker, speakerColumn: item.speakerColumn)
     }
 
     /// 検索語 (前後の空白を除いたもの) を含む行か

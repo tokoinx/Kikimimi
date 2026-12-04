@@ -53,11 +53,17 @@ public struct Transcript: Codable, Hashable, Sendable {
     /// 行の色の印 (区間ごとに 1 つまで)。区間が無くなった印は、無い物と扱う。空の時は nil (書かない)。
     /// 中身と読み書きは `LineMark.swift`。この項目の無い古い document.json も読める
     public var marks: [LineMark]?
+    /// 行の話者 (区間ごとに 1 人まで)。区間が無くなった印・範囲の外の番号は、無い物と扱う。空の時は nil (書かない)。
+    /// 中身と読み書きは `Speakers/SpeakerMark.swift`。この項目の無い古い document.json も読める
+    public var speakers: [SpeakerMark]?
+    /// 話者の名前 (番号の場所。空の文字は既定の名前「話者 1」…)。空の時は nil (書かない)
+    public var speakerNames: [String]?
 
     public init(sourceName: String, segments: [TranscriptSegment] = [], language: String? = nil,
                 model: String? = nil, duration: TimeInterval = 0, elapsed: TimeInterval = 0,
                 audit: AuditReport? = nil, translationModel: String? = nil, translationLanguage: String? = nil,
-                translationReview: [TranslationNote]? = nil, lineEdits: [LineEdit]? = nil, marks: [LineMark]? = nil) {
+                translationReview: [TranslationNote]? = nil, lineEdits: [LineEdit]? = nil, marks: [LineMark]? = nil,
+                speakers: [SpeakerMark]? = nil, speakerNames: [String]? = nil) {
         self.sourceName = sourceName
         self.segments = segments
         self.language = language
@@ -70,6 +76,31 @@ public struct Transcript: Codable, Hashable, Sendable {
         self.translationReview = translationReview
         self.lineEdits = lineEdits
         self.marks = marks
+        self.speakers = speakers
+        self.speakerNames = speakerNames
+    }
+
+    /// 読む時の決まり: 前から在る項目は、自動で作られる読み方と同じ。話者の 2 つの項目だけは、壊れていても
+    /// 結果を読めなくせず、読めない時は無い物とし、読めた時は整える (`pruneSpeakers`)。書き方は自動のまま
+    /// (話者の無い結果は、前と同じバイト)
+    /// 項目を足したら、ここにも足す (`SpeakerMarkTests.testTranscriptFieldCountMatchesDecoder` が項目の数で見張る)
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sourceName = try c.decode(String.self, forKey: .sourceName)
+        segments = try c.decode([TranscriptSegment].self, forKey: .segments)
+        language = try c.decodeIfPresent(String.self, forKey: .language)
+        model = try c.decodeIfPresent(String.self, forKey: .model)
+        duration = try c.decode(TimeInterval.self, forKey: .duration)
+        elapsed = try c.decode(TimeInterval.self, forKey: .elapsed)
+        audit = try c.decodeIfPresent(AuditReport.self, forKey: .audit)
+        translationModel = try c.decodeIfPresent(String.self, forKey: .translationModel)
+        translationLanguage = try c.decodeIfPresent(String.self, forKey: .translationLanguage)
+        translationReview = try c.decodeIfPresent([TranslationNote].self, forKey: .translationReview)
+        lineEdits = try c.decodeIfPresent([LineEdit].self, forKey: .lineEdits)
+        marks = try c.decodeIfPresent([LineMark].self, forKey: .marks)
+        speakers = (try? c.decodeIfPresent([SpeakerMark].self, forKey: .speakers)) ?? nil
+        speakerNames = (try? c.decodeIfPresent([String].self, forKey: .speakerNames)) ?? nil
+        if speakers != nil || speakerNames != nil { pruneSpeakers() }
     }
 
     /// 本文 (1 区間 1 行)

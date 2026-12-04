@@ -55,6 +55,19 @@ struct ContentView: View {
                                 .id(model.uiLanguage)
                         }
                     }
+                    // 話者分離の画面 (道具のメニューの「話者を分ける…」)。ほかのシートと同じく、一覧の外に置く
+                    .sheet(isPresented: Binding(
+                        get: { model.speakersSheetJobID != nil },
+                        set: { if !$0 { model.speakersSheetJobID = nil } }
+                    )) {
+                        if let id = model.speakersSheetJobID,
+                           let edited = model.jobs.first(where: { $0.id == id }) {
+                            SpeakersSheet(job: edited)
+                                .environment(model)
+                                // 画面の言語を変えたら作り直す
+                                .id(model.uiLanguage)
+                        }
+                    }
             } else {
                 EmptyStateView()
             }
