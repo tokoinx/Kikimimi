@@ -289,6 +289,19 @@ final class SpeakerMarkTests: XCTestCase {
         XCTAssertEqual(check, check.cleaned())
     }
 
+    /// README のライセンスの行は、モデルの取得元の版 (`DiarizerModelSpec.revision`) への URL を持つ。
+    /// リンク切れの検査 (`make check-links`) は、文書の URL としてそれを見るので、版を変えた時に README を
+    /// 直し忘れると、検査が古い版を見続ける。ここで、2 つの README が今の版を書いている事を見る
+    func testReadmesNameTheDiarizerModelRevision() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let link = "https://huggingface.co/\(DiarizerModelSpec.repository)/tree/\(DiarizerModelSpec.revision)"
+        for name in ["README.md", "README.en.md"] {
+            let text = try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertTrue(text.contains(link), "\(name) should link to the pinned model revision: \(link)")
+        }
+    }
+
     func testDiarizerModelFilesArePickedOnlyFromTheTwoFolders() {
         func entry(_ path: String, _ type: String = "file", size: Int64? = 10) -> HFFileEntry {
             HFFileEntry(type: type, path: path, size: size, lfs: nil)
