@@ -148,6 +148,24 @@ extension LoadRun {
                                                          onlyLength, onlyStart880, onlyMiddle880, onlyMiddle440)
                 + ", microphones made \(microphones.count)")
 
+        // (c2) Mac の音の時刻が、別の時計の物 (約 11 日先) でも、録音は何日ぶんにもならず、流した長さに近い
+        //      (時刻を信じず、届いた時から出した時刻を使う。RecordingStamp)
+        let skewed = FakeSystemAudioSource(samples: Self.tone(880, seconds: 1.5), startsAt: 0.3, stampOffset: 1_000_000)
+        useFakes(microphone: mic440, system: skewed)
+        await model.toggleRecording(.systemOnly)
+        let skewedStarted = model.isRecording && model.recordingKind == .systemOnly
+        await UILoadSelfTest.sleep(2.0)
+        await model.toggleRecording()
+        await settle()
+        let skewedSamples = made.count == 3 ? (made.last?.samples ?? []) : []
+        let skewedLength = Double(skewedSamples.count) / rate
+        let skewed880 = Self.strength(skewedSamples, 880, from: 0.6, to: 1.4)
+        step("this Mac’s sound with time stamps on another clock (11 days ahead) still records about the time played",
+             skewedStarted && abs(skewedLength - 1.8) < 0.5 && skewed880 > 0.2 && microphones.isEmpty,
+             "started \(skewedStarted), length " + String(format: "%.2f s (expected 1.80 ± 0.50), 880 Hz at 0.6–1.4 s %.2f",
+                                                           skewedLength, skewed880)
+                + ", microphones made \(microphones.count)")
+
         // (d) 許可が無い: 始まらず (マイクだけでも始めない)、知らせと「システム設定を開く」が出る
         microphones = []
         let denied = FakeSystemAudioSource(samples: system880, denies: true)
@@ -220,7 +238,7 @@ extension LoadRun {
         try? fm.removeItem(at: scratch)
         let leftJobs = model.jobs.filter { !jobIDsBefore.contains($0.id) }.count
         step("everything the check made is removed",
-             leftJobs == 0 && !fm.fileExists(atPath: scratch.path) && made.count == 4,
+             leftJobs == 0 && !fm.fileExists(atPath: scratch.path) && made.count == 5,
              "results left \(leftJobs), folder left \(fm.fileExists(atPath: scratch.path)), recordings made \(made.count)")
         return (lines + [failure.map { "MEETING CHECK FAILED: \($0)" } ?? "MEETING CHECK OK"], failure != nil)
     }

@@ -137,3 +137,19 @@ public struct RecordingMixer: Sendable {
         mixed.append(contentsOf: chunk)
     }
 }
+
+/// 届いたバッファの時刻を信じるかを決める。時刻が、届いた時の時計から大きく離れていたら
+/// (別の時計で数えた時刻かもしれない)、届いた時から出した時刻を使う。
+/// 信じたまま混ぜる係に渡すと、先の時刻なら、その間を 0 で埋めて (何時間・何日ぶん)、メモリを使い切る
+public enum RecordingStamp {
+    /// これより離れていたら、時刻を信じない (秒)
+    public static let trust = 10.0
+
+    /// stamp = バッファの頭の時刻、now = 届いた時のホストの時計の秒、duration = バッファの長さ (秒)。
+    /// 届いた時から出した頭の時刻は now - duration (バッファは、録り終えてから届く)
+    public static func resolve(stamp: Double, now: Double, duration: Double) -> Double {
+        let arrival = now - duration
+        if stamp.isFinite, abs(stamp - arrival) <= trust { return stamp }
+        return arrival
+    }
+}

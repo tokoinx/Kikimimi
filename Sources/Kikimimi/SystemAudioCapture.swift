@@ -212,15 +212,18 @@ final class FakeSystemAudioSource: SystemAudioSource {
     let stopsAt: Double?
     /// 許可が無い事にする
     let denies: Bool
+    /// 渡す時刻に足す秒 (別の時計で数えた時刻のまね。0 = ホストの時計)
+    let stampOffset: Double
     private(set) var starts = 0
     private(set) var stops = 0
     private var task: Task<Void, Never>?
 
-    init(samples: [Float], startsAt: Double = 0, stopsAt: Double? = nil, denies: Bool = false) {
+    init(samples: [Float], startsAt: Double = 0, stopsAt: Double? = nil, denies: Bool = false, stampOffset: Double = 0) {
         self.samples = samples
         self.startsAt = startsAt
         self.stopsAt = stopsAt
         self.denies = denies
+        self.stampOffset = stampOffset
     }
 
     func start() async throws {
@@ -245,7 +248,7 @@ final class FakeSystemAudioSource: SystemAudioSource {
                 return
             }
             let end = min(samples.count, offset + chunk)
-            onSamples?(Array(samples[offset..<end]), origin + at)
+            onSamples?(Array(samples[offset..<end]), origin + at + stampOffset)
             offset = end
         }
     }

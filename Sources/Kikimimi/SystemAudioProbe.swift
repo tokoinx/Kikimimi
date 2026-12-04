@@ -1,5 +1,5 @@
 // 道具 `--system-audio-probe`: 本物の ScreenCaptureKit で、この Mac の音を n 秒取り、形式・バッファの数・時刻のすき間の最大・
-// いちばん大きい音を出して、WAV を書く (会議の録音の、本物の取り込みを確かめる)。画面は出さない。設定は読まず・書かない。
+// いちばん大きい音・時計のずれ (届いた時のホストの時計 − バッファの長さ − バッファの時刻) を出して、WAV を書く (会議の録音の、本物の取り込みを確かめる)。画面は出さない。設定は読まず・書かない。
 
 import Foundation
 import KikimimiCore
@@ -36,20 +36,33 @@ enum SystemAudioProbe {
         private(set) var samples: [Float] = []
         private(set) var largestGap = 0.0
         private var lastEnd: Double?
+        /// 時計のずれ (秒): 届いた時のホストの時計 − バッファの長さ − バッファの時刻。
+        /// 小さければ、バッファの時刻はホストの時計で数えた物 (会議の録音は、その時刻をそのまま使う)
+        private(set) var firstDifference: Double?
+        private(set) var smallestDifference = Double.infinity
+        private(set) var largestDifference = -Double.infinity
+        /// ずれが RecordingStamp.trust を超えたバッファの数 (会議の録音なら、届いた時の時刻を使う)
+        private(set) var untrusted = 0
 
-        func add(_ values: [Float], at seconds: Double) {
+        func add(_ values: [Float], at seconds: Double, now: Double) {
             lock.lock()
             defer { lock.unlock() }
             buffers += 1
+            let difference = now - Double(values.count) / RecordingMixer.sampleRate - seconds
+            if firstDifference == nil { firstDifference = difference }
+            smallestDifference = min(smallestDifference, difference)
+            largestDifference = max(largestDifference, difference)
+            if !(abs(difference) <= RecordingStamp.trust) { untrusted += 1 }
             if let lastEnd { largestGap = max(largestGap, seconds - lastEnd) }
             lastEnd = seconds + Double(values.count) / RecordingMixer.sampleRate
             samples.append(contentsOf: values)
         }
 
-        func snapshot() -> (buffers: Int, samples: [Float], gap: Double) {
+        func snapshot() -> (buffers: Int, samples: [Float], gap: Double, first: Double?, smallest: Double, largest: Double,
+                            untrusted: Int) {
             lock.lock()
             defer { lock.unlock() }
-            return (buffers, samples, largestGap)
+            return (buffers, samples, largestGap, firstDifference, smallestDifference, largestDifference, untrusted)
         }
     }
 
@@ -58,7 +71,7 @@ enum SystemAudioProbe {
         let capture = ScreenAudioCapture()
         capture.requestsPermission = request
         let collected = Collected()
-        capture.onSamples = { @Sendable values, at in collected.add(values, at: at) }
+        capture.onSamples = { @Sendable values, at in collected.add(values, at: at, now: HostClock.now()) }
         var interrupted: Error?
         capture.onInterrupted = { interrupted = $0 }
         do {
@@ -75,10 +88,20 @@ enum SystemAudioProbe {
         try? await Task.sleep(for: .seconds(0.3))
         let result = collected.snapshot()
         let loudest = result.samples.map { abs($0) }.max() ?? 0
+        let clock = result.first.map {
+            String(format: ", clock difference first %.1f ms, min %.1f ms, max %.1f ms",
+                   $0 * 1000, result.smallest * 1000, result.largest * 1000)
+        } ?? ""
         print("SYSTEM AUDIO PROBE: format \(capture.firstFormat ?? "none"), buffers \(result.buffers), "
               + String(format: "%.2f s of sound, largest gap between buffers %.1f ms, loudest %.3f",
                        Double(result.samples.count) / LiveRecorder.sampleRate, result.gap * 1000, loudest)
+              + clock
               + (interrupted.map { ", stopped partway: \($0.localizedDescription)" } ?? ""))
+        if result.untrusted > 0 {
+            print("SYSTEM AUDIO PROBE: time stamps are on another clock (the recorder would use arrival times)"
+                  + " (\(result.untrusted) of \(result.buffers) buffers more than "
+                  + String(format: "%.0f s", RecordingStamp.trust) + " away)")
+        }
         guard result.buffers > 0 else {
             print("SYSTEM AUDIO PROBE FAILED: no sound buffer arrived")
             return 5

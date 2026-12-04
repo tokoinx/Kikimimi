@@ -50,7 +50,7 @@ final class LockedMixer: @unchecked Sendable {
 }
 
 /// 会議の録音の係: Mac の音を先に始め (許可が無ければ、マイクも始めない)、次にマイクを始める。
-/// 時刻は、録音を始めた時のホストの時計を 0 にして、混ぜる係に渡す
+/// 時刻は、録音を始めた時のホストの時計を 0 にして、混ぜる係に渡す (届いた時から大きく離れた時刻は信じない)
 @MainActor
 final class MeetingRecorder: RecordingSession {
     let kind: RecordingKind
@@ -83,7 +83,10 @@ final class MeetingRecorder: RecordingSession {
             Task { @MainActor in self?.setLevel(system: value) }
         }
         system.onSamples = { @Sendable samples, seconds in
-            mixer.append(samples, track: .system, at: seconds - origin)
+            // 時刻が別の時計の物なら、届いた時から出した時刻を使う (RecordingStamp)
+            let stamp = RecordingStamp.resolve(stamp: seconds, now: HostClock.now(),
+                                               duration: Double(samples.count) / RecordingMixer.sampleRate)
+            mixer.append(samples, track: .system, at: stamp - origin)
             var sum: Float = 0
             for value in samples { sum += value * value }
             systemLevel((sum / Float(max(1, samples.count))).squareRoot())
@@ -95,7 +98,9 @@ final class MeetingRecorder: RecordingSession {
         guard let microphone else { return }
         microphone.keepsSamples = false
         microphone.onTimedSamples = { @Sendable samples, seconds in
-            mixer.append(samples, track: .microphone, at: seconds - origin)
+            let stamp = RecordingStamp.resolve(stamp: seconds, now: HostClock.now(),
+                                               duration: Double(samples.count) / RecordingMixer.sampleRate)
+            mixer.append(samples, track: .microphone, at: stamp - origin)
         }
         microphone.onLevel = { [weak self] value in
             self?.setLevel(microphone: value)

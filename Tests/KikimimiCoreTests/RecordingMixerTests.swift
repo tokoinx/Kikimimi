@@ -199,4 +199,49 @@ final class RecordingMixerTests: XCTestCase {
         XCTAssertEqual(out[out.count / 2], 0.02, accuracy: 1e-6)
         XCTAssertLessThan(elapsed, 60, "5 時間ぶんに \(elapsed) 秒")
     }
+
+    /// バッファの時刻を信じるかの決まり: 届いた時 (now - duration) から trust 秒以内なら、そのまま。離れていたら届いた時
+    func testStampResolveRules() {
+        let now = 1_000.0
+        let duration = 0.1
+        let arrival = now - duration
+        // 近い時刻は、そのまま
+        XCTAssertEqual(RecordingStamp.resolve(stamp: arrival - 0.02, now: now, duration: duration), arrival - 0.02)
+        XCTAssertEqual(RecordingStamp.resolve(stamp: arrival + 0.3, now: now, duration: duration), arrival + 0.3)
+        // ちょうど境は、信じる
+        XCTAssertEqual(RecordingStamp.resolve(stamp: arrival + RecordingStamp.trust, now: now, duration: duration),
+                       arrival + RecordingStamp.trust)
+        XCTAssertEqual(RecordingStamp.resolve(stamp: arrival - RecordingStamp.trust, now: now, duration: duration),
+                       arrival - RecordingStamp.trust)
+        // 境を超えた先と前は、届いた時
+        XCTAssertEqual(RecordingStamp.resolve(stamp: arrival + RecordingStamp.trust + 0.5, now: now, duration: duration), arrival)
+        XCTAssertEqual(RecordingStamp.resolve(stamp: arrival + 1_000_000, now: now, duration: duration), arrival)
+        XCTAssertEqual(RecordingStamp.resolve(stamp: arrival - RecordingStamp.trust - 0.5, now: now, duration: duration), arrival)
+        XCTAssertEqual(RecordingStamp.resolve(stamp: 0, now: now, duration: duration), arrival)
+        // 数でない時刻・無限大は、届いた時
+        XCTAssertEqual(RecordingStamp.resolve(stamp: .nan, now: now, duration: duration), arrival)
+        XCTAssertEqual(RecordingStamp.resolve(stamp: .infinity, now: now, duration: duration), arrival)
+        XCTAssertEqual(RecordingStamp.resolve(stamp: -.infinity, now: now, duration: duration), arrival)
+    }
+
+    /// 先の時刻 (別の時計) をそのまま渡すと、間を 0 で埋めるが、resolve を通すと埋まらない
+    func testFarStampFillsWithSilenceUnlessResolved() {
+        let origin = 500.0
+        let chunk = [Float](repeating: 0.5, count: 1_600)
+        let duration = Double(chunk.count) / RecordingMixer.sampleRate
+        // 録音の始めに録り終えたバッファが、すぐ届いた (届いた時から出した頭の時刻 = 録音の始め)
+        let now = origin + duration
+        // 別の時計で 100 秒先 (1_000_000 秒先では、そのまま渡すと 16 G 個の 0 を作るので、試しでは小さくする)
+        let farStamp = origin + 100
+
+        var raw = RecordingMixer(tracks: [.system])
+        raw.append(chunk, track: .system, at: farStamp - origin)
+        XCTAssertGreaterThan(raw.end(of: .system), 100 * 16_000)
+
+        var resolved = RecordingMixer(tracks: [.system])
+        let stamp = RecordingStamp.resolve(stamp: farStamp, now: now, duration: duration)
+        resolved.append(chunk, track: .system, at: stamp - origin)
+        XCTAssertEqual(stamp, now - duration, accuracy: 1e-9)
+        XCTAssertEqual(resolved.end(of: .system), 1_600)
+    }
 }
