@@ -111,6 +111,13 @@ KIKIMIMI_MONKEY_STEPS=1000 tools/monkey/run_monkey.sh "$TMPDIR/kikimimi-monkey" 
 
 読み方: `seed N: exit 0 | MONKEY OK (seed N, steps 300, <操作ごとの回数>)` が、ふつう。`exit 3 | MONKEY FAILED: stuck at step N: …` は、メインスレッドが 20 秒止まった (か、1 つの操作が 60 秒終わらない)。`exit 10 | MONKEY FAILED: <訳> at step N: …` は、いつも成り立つ事 (か、上の 2 つの操作だけで見る事) が破れた。`exit 133` などで最後の行が `MONKEY: step …` なら、その操作で落ちた (`~/Library/Logs/DiagnosticReports/` を見る)。`exit 2` は、一時のライブラリが無い・本物の置き場を指す・引数が数でない (始めない)。道具は、どれかの種が `exit 0` でなければ、最後に 1 で終わる (全部 0 なら 0)。
 
+各歩の時間と、止まった時の記録:
+- `MONKEY OK (…)` の行の終わりの `slowest: step N <操作> 3.4 s` は、いちばん遅かった歩 (操作を行ってから、描き直しが済むまで)。1 秒を超えた歩は、その時に `MONKEY: slow step N (seed S): <操作> took 3.4 s` の行が出る。
+- 乱数の歩の前に、決まった測りの場面を 1 回行う (乱数を使わないので、歩の並びは変わらない): `MONKEY: probe language switch on 50000 rows (ja → ru → back): without speakers 0.4 s / 0.3 s, with speakers 1.2 s / 0.9 s; select …, put speakers …, take off …; default speaker name in ru "Говорящий 1" (expected …)`。いちばん大きい結果を選び、画面の言語を変えて戻す時間を、話者なし・話者あり (確認用にじかに付け、終わりに戻す) で測る。続けて `MONKEY: probe notes pane (light editor above 100000 characters; ja → ru → back): "odd notes" 5000014 characters: light (expected light), switch …, select …; "<結果>" 100000 characters: TextEditor (expected TextEditor), switch …, select …` の行。メモの欄は、メモが 10 万字を超える結果だけ軽い入力欄 (light)、それ以下は TextEditor (どちらを選んだかを、選んだ直後と言語を戻した後に見る。違えば `exit 10 | MONKEY FAILED: the notes of … in the probe`)。境ちょうどのメモは、行の少ない結果に一時に入れ、終わりに戻す。道具は、種ごとの行の次に、この 2 行も出す。
+- `exit 3` (止まった) の時は、終わる前に、メインの糸に合図を送って、その場の呼び出しの並びを記録に出し (`  bt: …` の行。報告の隣の `<報告>.backtrace.txt` にも全部)、続けて `/usr/bin/sample` で 1 秒採ったメインの糸の所を出す (`  sample: …` の行。全部の糸は `<報告>.sample.txt`)。sample が採れない Mac では、その旨の 1 行だけになる。
+- 道具は、`exit 0` でない種について、種の行の次に、(1) 終わりの 25 歩 (遅い歩の行も)、(2) 採った物を除いた報告の終わりの 5 行 (落ちた理由の `MONKEY FAILED` の行)、(3) `  bt:` の行、(4) `  sample:` の初めの 30 行、を `--- seed N: last 25 steps, … ---` と `--- end of seed N ---` で囲んで出す。CI の記録だけで、何をしていて止まったかが分かる。全部は、報告と、その隣の `.backtrace.txt`・`.sample.txt` に在る。
+- 止まった時の記録が出るかを確かめる口: 環境変数 `KIKIMIMI_MONKEY_STALL_STEP=<歩>` を付けると、その歩の後で、メインの糸を 25 秒止める (確認用の起動の時だけ効く。ふだんは使わない)。
+
 止まると分かっている場面を外して先を試す時は、`KIKIMIMI_MONKEY_SKIP="many odd-notes"` のように、外す場面の名前を空白で区切って渡します (出力の頭に `SCENES LEFT OUT: …` が出る。外した事は、必ず報告に書く)。
 
 操作を足す時は、`MonkeyRun.actions` に 1 つ足します (「何をするかを決める」`prepare` では状態を変えず、乱数はそこでだけ使う。足あとに書く文と、行う中身を返す)。変な値は `KikimimiCore` の `HostileValues` から取ります (試験の `MonkeyPool` と同じ値)。

@@ -77,9 +77,10 @@ final class TranscriptRowCacheTests: XCTestCase {
         XCTAssertEqual(after.last?.languageTag, "ja")
         XCTAssertEqual(LanguageTag.short(after.first?.languageTag), "EN")
         L10n.language = .ja
-        defer { L10n.language = .en }
         XCTAssertEqual(LanguageTag.short(after.first?.languageTag), "英")
         XCTAssertEqual(LanguageTag.short(after.last?.languageTag), "日")
+        // 画面の言語が変わると、行の表は作り直す (話者の既定の名前が言語で変わるため)。下の「足すだけ」は、元の言語で見る
+        L10n.language = .en
         XCTAssertEqual(cache.summary(of: t, job: job, done: false).spokenLanguages, ["en", "ja"])
         // そのあとは、また足すだけ (印はそのまま)
         t.segments.append(segment(11, language: "ja"))

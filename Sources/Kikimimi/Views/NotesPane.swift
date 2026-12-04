@@ -24,11 +24,10 @@ struct NotesPane: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Divider()
-            TextEditor(text: $job.notes)
-                .font(.body)
+            NotesEditor(job: job)
                 .padding(6)
                 .overlay(alignment: .topLeading) {
-                    if job.notes.isEmpty {
+                    if !job.hasNotes {
                         // 押せない飾り (押すと、下の入力欄に届く)
                         Text(L("Write what you understood, phrases to remember, and so on. Right-click a line and choose “Quote in notes” to paste that sentence."))
                             .font(.body)
@@ -40,6 +39,135 @@ struct NotesPane: View {
                 }
         }
         .background(Color(nsColor: .textBackgroundColor))
+    }
+}
+
+/// メモを書く欄の選び方。ふつうのメモは SwiftUI の TextEditor (変換・取り消し・自動の置き換えを、今までどおりにする)。
+/// メモが大きい時だけ、軽い入力欄 (NotesTextView) にする。利用者への知らせは出さない (要らない知らせなので)
+enum NotesEditorChoice {
+    /// これより長いメモ (UTF-16 の数) は、軽い入力欄で出す。
+    /// TextEditor は、作る時に全文を並べ (見えない所まで)、更新のたびに全文どうしを比べるので、大きいメモで遅い:
+    /// 5 MB (改行なし) のメモで、結果を選ぶのに 4.2 秒、画面の言語を変えるのに 11〜18 秒 (CI では 20 秒を超えて止まった)。
+    /// 軽い入力欄では、選ぶのに 2.3 秒、言語の変更に 2.6 秒。
+    /// 境のすぐ下 (10 万字、改行なし) の TextEditor の値は、モンキーの測りの場面の行に出る (2026-12 に、この Mac で測った)
+    static let lightEditorAbove = 100_000
+
+    static func usesLightEditor(_ notes: String) -> Bool {
+        notes.utf16.count > lightEditorAbove
+    }
+
+    /// 最後に出したメモの欄の、結果と選んだ道 (確認用に読む。true が軽い入力欄)
+    @MainActor static var lastShown: (job: UUID, light: Bool)?
+}
+
+/// メモを書く欄。どちらの部品を使うかは、その結果のメモの欄を作った時に 1 度だけ決める
+/// (書いている途中で境を超えても、部品を取り替えない = 入力の途中で欄が作り直されない)。
+/// 別の結果を選んだ時と、言語を変えて窓が作り直された時に、決め直す
+private struct NotesEditor: View {
+    @Bindable var job: Job
+    /// 決めた結果と道 (この部品は、別の結果を選んでも使い回されるので、結果の id と組で持つ)
+    @State private var chosen: (job: UUID, light: Bool)?
+
+    var body: some View {
+        // まだ決めていない結果 (作った直後・別の結果に替わった直後) は、ここで決める。決めたら、onChange 等で覚える
+        let light = chosen?.job == job.id ? chosen?.light ?? false : NotesEditorChoice.usesLightEditor(job.notes)
+        Group {
+            if light {
+                NotesTextView(job: job)
+            } else {
+                TextEditor(text: $job.notes)
+                    .font(.body)
+            }
+        }
+        .onAppear { remember(light) }
+        .onChange(of: job.id) { _, _ in remember(NotesEditorChoice.usesLightEditor(job.notes)) }
+    }
+
+    private func remember(_ light: Bool) {
+        chosen = (job.id, light)
+        NotesEditorChoice.lastShown = (job.id, light)
+    }
+}
+
+/// 大きいメモのための、軽い入力欄 (NSTextView)。
+/// 見えている所の近くだけを並べ (TextKit 1 の、続いていない並べ方)、
+/// 外からメモが変わった時 (引用・版を戻す・読み込み) だけ、全文を入れ直す (変わったかは、メモを変えた回数で見る)
+private struct NotesTextView: NSViewRepresentable {
+    let job: Job
+
+    func makeCoordinator() -> Coordinator { Coordinator(job: job) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        // TextKit 1 で作る (TextKit 2 は、段落ごとに全部を並べるので、改行のない長い文で遅い)
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        layout.allowsNonContiguousLayout = true
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(containerSize: NSSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 300), textContainer: container)
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.drawsBackground = false
+        textView.font = NSFont.preferredFont(forTextStyle: .body)
+        textView.textColor = .textColor
+        textView.textContainerInset = NSSize(width: 0, height: 0)
+        textView.string = job.notes
+        // 文字を打つ位置を初めに置く (終わりのままだと、改行のない長い文を、終わりまで並べてしまう)
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.delegate = context.coordinator
+        context.coordinator.shownRevision = job.notesRevision
+
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        scroll.documentView = textView
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let coordinator = context.coordinator
+        // 別の結果に替わった時は、回数が同じでも入れ直す
+        if coordinator.job !== job {
+            coordinator.job = job
+            coordinator.shownRevision = -1
+        }
+        // メモを見ておく (外からメモが変わった時に、ここがまた呼ばれるように。文字列は写さない)
+        let notes = job.notes
+        guard job.notesRevision != coordinator.shownRevision,
+              let textView = scroll.documentView as? NSTextView,
+              !textView.hasMarkedText() else { return }
+        let switched = coordinator.shownRevision == -1
+        coordinator.shownRevision = job.notesRevision
+        // 文字を打つ位置は、入れ直す前の所 (メモの長さに収める)。別の結果に替わった時は初め
+        let keep = switched ? 0 : min(textView.selectedRange().location, (notes as NSString).length)
+        textView.string = notes
+        textView.setSelectedRange(NSRange(location: keep, length: 0))
+        // 別の結果の「取り消し」を持ち越さない
+        if switched { textView.undoManager?.removeAllActions() }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var job: Job
+        /// 欄に入っているメモの、変えた回数 (job.notesRevision と同じなら、入れ直さない)
+        var shownRevision = -1
+
+        init(job: Job) { self.job = job }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            job.notes = textView.string
+            shownRevision = job.notesRevision
+        }
     }
 }
 

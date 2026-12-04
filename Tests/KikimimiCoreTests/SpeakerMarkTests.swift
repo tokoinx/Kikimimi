@@ -193,6 +193,19 @@ final class SpeakerMarkTests: XCTestCase {
         XCTAssertEqual(units.first { $0.id == ids[2] }?.speaker?.number, 1)
     }
 
+    /// 画面の言語を変えると、同じ表でも行を作り直し、行の話者の既定の名前が新しい言語になる
+    func testDefaultSpeakerNameFollowsTheLanguage() {
+        var t = transcript()
+        t.setSpeakers([t.segments[0].id: 0])
+        let cache = TranscriptRowCache()
+        let job = UUID()
+        L10n.language = .en
+        XCTAssertEqual(cache.items(of: t, job: job, done: true, bilingual: false, query: "").first?.speaker?.name, "Speaker 1")
+        L10n.language = .ja
+        XCTAssertEqual(cache.items(of: t, job: job, done: true, bilingual: false, query: "").first?.speaker?.name, "話者 1")
+        XCTAssertEqual(cache.items(of: t, job: job, done: true, bilingual: false, query: "").first?.speakerColumn, ["話者 1"])
+    }
+
     /// 話者の列: 話者の在る結果では、どの行 (話者の無い行も) が同じ名前の全部を持ち、名前を変える・まとめる・
     /// 足すと、どの行の物も変わる。話者の無い結果は nil (列を作らない)
     func testEveryRowCarriesTheSameSpeakerColumn() {

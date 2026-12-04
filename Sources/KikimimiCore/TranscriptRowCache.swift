@@ -149,6 +149,8 @@ public final class TranscriptRowCache {
         var hideFillers = false
         /// 色の印の在る行だけを出す (変われば、全部の行を作り直す)
         var markedOnly = false
+        /// 画面の言語 (変われば、全部の行を作り直す。行の話者の既定の名前「話者 1」が、言語で変わるため)
+        var language = L10n.language
     }
 
     private var summaryCondition: Condition?

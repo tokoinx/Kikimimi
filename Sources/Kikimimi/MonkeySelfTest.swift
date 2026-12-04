@@ -678,8 +678,10 @@ enum MonkeyRun {
             steps = parsed
         }
         let log = MonkeyLog(reportPath: value(after: "--report"))
+        // 止まった時に、メインの糸が何をしていたかを残す用意 (合図の受け手。ここはメインの糸)
+        MonkeyStuckCapture.prepare()
         let watch = MonkeyWatch()
-        watch.start(log: log)
+        watch.start(log: log, reportPath: value(after: "--report"))
         Task { @MainActor in
             await run(seed: seed, steps: steps, log: log, watch: watch)
         }
@@ -708,6 +710,18 @@ enum MonkeyRun {
         noteNotice(model, log: log, step: 0)
         let count = model.jobs.count
         log.line("MONKEY: library loaded: \(count) result(s)")
+        // 決まった測りの場面 (乱数を使わないので、乱数の歩の並びは変わらない)
+        if let wrong = await MonkeyProbe.run(model, log: log, watch: watch) {
+            finish(log, "MONKEY FAILED: \(wrong) in the probe", code: 10)
+        }
+        noteNotice(model, log: log, step: 0)
+        if let broken = invariantProblem(model, count: count) {
+            finish(log, "MONKEY FAILED: \(broken) after the probe", code: 10)
+        }
+        // 確認の確認用: 環境変数で決めた歩で、メインの糸を 25 秒止める (止まった時の記録が出るかを見る)
+        let stallStep = ProcessInfo.processInfo.environment["KIKIMIMI_MONKEY_STALL_STEP"].flatMap(Int.init)
+        // いちばん遅かった歩
+        var slowest: (step: Int, trail: String, seconds: Double)?
 
         // 2. 操作を 1 つずつ。行う前に足あとを書き、行ったら描き終わるのを待って、いつも成り立つ事を見る
         var rng = SeededRandom(seed: seed)
@@ -733,8 +747,11 @@ enum MonkeyRun {
             log.line("MONKEY: " + trail)
             watch.beginStep(step, item.trail)
             await item.perform()
+            if step == stallStep { stallMainThread() }
             await MainRunLoopTurn.afterRedraw()
-            watch.endStep()
+            let seconds = watch.endStep()
+            if seconds > 1 { log.line("MONKEY: slow step \(step) (seed \(seed)): \(item.trail) took \(String(format: "%.1f", seconds)) s") }
+            if seconds > (slowest?.seconds ?? -1) { slowest = (step, item.trail, seconds) }
             done[item.action.name, default: 0] += 1
             noteNotice(model, log: log, step: step)
             let problem = actionProblem
@@ -745,7 +762,8 @@ enum MonkeyRun {
         }
         let counts = actions.compactMap { action in done[action.name].map { "\(action.name) \($0)" } }.joined(separator: ", ")
         model.flushLibrary()
-        finish(log, "MONKEY OK (seed \(seed), steps \(steps), \(counts))", code: 0)
+        let slow = slowest.map { "; slowest: step \($0.step) \($0.trail) \(String(format: "%.1f", $0.seconds)) s" } ?? ""
+        finish(log, "MONKEY OK (seed \(seed), steps \(steps), \(counts)\(slow))", code: 0)
     }
 
     /// にせ物の音で録音を始め、seconds 秒で止める。出来た結果を一覧から外し、録音のファイルを消し、選んでいた結果に戻す
@@ -881,6 +899,11 @@ enum MonkeyRun {
         return nil
     }
 
+    /// 確認の確認用: メインの糸を 25 秒止める (KIKIMIMI_MONKEY_STALL_STEP の歩でだけ呼ぶ)
+    private static func stallMainThread() {
+        Thread.sleep(forTimeInterval: 25)
+    }
+
     /// 結果を書いて終わる (メインスレッドでも、見張りのスレッドからも呼ぶ)
     nonisolated static func finish(_ log: MonkeyLog, _ last: String, code: Int32) -> Never {
         // macOS が確認のあいだに本物の設定へ書いた物を元に戻す (合否・終了コードは変えない)。
@@ -935,7 +958,11 @@ final class MonkeyWatch: @unchecked Sendable {
     static let mainLimit: UInt64 = 20_000_000_000
     static let stepLimit: UInt64 = 60_000_000_000
 
-    func start(log: MonkeyLog) {
+    /// `--report` の場所 (止まった時の採った物を、その隣に書く)
+    private var reportPath: String?
+
+    func start(log: MonkeyLog, reportPath: String?) {
+        self.reportPath = reportPath
         let beat = DispatchSource.makeTimerSource(queue: .main)
         beat.schedule(deadline: .now(), repeating: 0.25)
         beat.setEventHandler { [weak self] in self?.touch() }
@@ -960,9 +987,13 @@ final class MonkeyWatch: @unchecked Sendable {
         stepStarted = DispatchTime.now().uptimeNanoseconds
     }
 
-    func endStep() {
+    /// 歩を終える。歩にかかった秒 (始めから、描き直しが済むまで) を返す
+    @discardableResult
+    func endStep() -> Double {
         lock.lock(); defer { lock.unlock() }
+        let seconds = stepStarted.map { Double(DispatchTime.now().uptimeNanoseconds - $0) / 1e9 } ?? 0
         stepStarted = nil
+        return seconds
     }
 
     private func look(log: MonkeyLog) {
@@ -973,9 +1004,12 @@ final class MonkeyWatch: @unchecked Sendable {
         let where_ = "step \(step): \(trail)"
         lock.unlock()
         if mainQuiet > Self.mainLimit {
+            // 終わる前に、メインの糸が何をしていたかを残す (見張りの糸は 1 本なので、ここに 2 度は来ない)
+            MonkeyStuckCapture.capture(log: log, reportPath: reportPath)
             MonkeyRun.finish(log, "MONKEY FAILED: stuck at \(where_) (the main thread did not move for \(mainQuiet / 1_000_000_000) s)", code: 3)
         }
         if stepTime > Self.stepLimit {
+            MonkeyStuckCapture.capture(log: log, reportPath: reportPath)
             MonkeyRun.finish(log, "MONKEY FAILED: stuck at \(where_) (the step did not finish in \(stepTime / 1_000_000_000) s)", code: 3)
         }
     }

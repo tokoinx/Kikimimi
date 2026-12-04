@@ -43,7 +43,20 @@ for seed in "$@"; do
   last="$(grep -a '^MONKEY' "$REPORT" 2>/dev/null | grep -av 'notice:' | tail -n 1 | cut -c1-200)"
   crash="$(grep -a -m1 -E "Fatal error|EXC_" "$WORK/monkey/$RUN/seed-$seed.log" | cut -c1-140)"
   echo "seed $seed: exit $code | $last | $crash"
-  [ "$code" -eq 0 ] || FAILED=$((FAILED + 1))
+  # 測りの場面の 1 行 (CI の記録で、列どうしの数を比べる)
+  grep -a '^MONKEY: probe ' "$REPORT" 2>/dev/null | cut -c1-700
+  if [ "$code" -ne 0 ]; then
+    FAILED=$((FAILED + 1))
+    # 0 でない種は、(1) 終わりの 25 歩 (遅い歩も)、(2) 採った物を除いた記録の終わりの 5 行 (落ちた理由)、
+    # (3) 止まった時のメインの糸の呼び出しの並び (bt:)、(4) sample の初めの 30 行、を出す
+    echo "--- seed $seed: last 25 steps, why it ended, the main thread backtrace and the start of the sample ---"
+    echo "(everything is in $REPORT, and the .backtrace.txt / .sample.txt files next to it)"
+    grep -a -E '^MONKEY: (step [0-9]+ \(|slow step)' "$REPORT" 2>/dev/null | tail -n 25 | cut -c1-300
+    grep -a -v -E '^  (bt|sample): ' "$REPORT" 2>/dev/null | tail -n 5 | cut -c1-300
+    grep -a '^  bt: ' "$REPORT" 2>/dev/null | cut -c1-300
+    grep -a '^  sample: ' "$REPORT" 2>/dev/null | head -n 30 | cut -c1-300
+    echo "--- end of seed $seed ---"
+  fi
 done
 
 defaults read local.kikimimi.app > "$WORK/defaults-after.txt" 2>&1
