@@ -17,7 +17,7 @@ struct TranscriptDetailView: View {
         // 訳す先の言語 (その結果の言語。訳が無ければ設定の言語。めったに変わらない)。文字起こしの最中は訳せないので、
         // 結果を見ずに設定の言語にする (区間が増えるたびに、全部の区間から訳の有無を探さないように)
         let target = job.status == .done
-            ? job.transcript.map { model.translationTarget(for: $0) } ?? model.translationLanguage
+            ? job.transcript.map { model.translationTarget(for: $0, in: job) } ?? model.translationLanguage
             : model.translationLanguage
         let summary = job.transcript.map { cache.summary(of: $0, job: job.id, done: job.status == .done, target: target) }
         VStack(alignment: .leading, spacing: 0) {
@@ -93,9 +93,10 @@ struct TranscriptDetailView: View {
                 }
                 // 設定の訳す先と違う言語に訳してある結果: 訳し直せることを知らせる (訳が在り、LLM が在る時だけ)。
                 // 訳がまだ無くても、訳す先の記録が残っている結果 (訳し直しの途中で終了した、など) にも出す (ほかに直す道が無い)
+                // 結果の画面の「訳す先」で、この結果だけに選んだ言語で訳した時は出さない (利用者が自分で選んだので)
                 if job.status == .done, stats.hasTranslation || transcript.translationLanguage != nil,
                    target != model.translationLanguage, model.isLLMInstalled,
-                   !job.translationLanguageNoticeDismissed {
+                   !job.translationLanguageNoticeDismissed, job.chosenTranslationTarget != target {
                     TranslationLanguageNotice(job: job, current: target, setting: model.translationLanguage)
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
@@ -125,10 +126,14 @@ struct TranscriptDetailView: View {
                                  flaggedIDs: flaggedIDs)
                         .frame(minWidth: CGFloat(NotesSidebar.listMinWidth), maxWidth: .infinity, maxHeight: .infinity)
                         // 確認の最中だけ、一覧の欄の幅を覚える (右の欄を出しても、一覧に 360 pt が残るかを見るため。状態にはしない)
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.size.width
-                        } action: { width in
-                            if UILoadHooks.isActive { UILoadHooks.listColumnWidth = Double(width) }
+                        .onGeometryChange(for: CGSize.self) { proxy in
+                            proxy.size
+                        } action: { size in
+                            if UILoadHooks.isActive {
+                                UILoadHooks.listColumnWidth = Double(size.width)
+                                UILoadHooks.listColumnHeight = Double(size.height)
+                                UILoadHooks.listColumnResizes += 1
+                            }
                         }
                     if model.showNotes || model.showOutline {
                         NotesSidebar(job: job, space: space)
@@ -240,13 +245,82 @@ struct TranscriptControls: View {
     let job: Job
     let transcript: Transcript
     let stats: Transcript.TranslationStats
-    /// その結果の訳す先の言語 (説明の文と書き出しの名前に使う。ボタンの字には入れないので、並べ方の見積もりは変わらない)
+    /// その結果の訳す先の言語 (「訳す先」のメニュー・「〇〇に翻訳」のボタンの字・説明の文・書き出しの名前に使う。
+    /// ボタンの字に入るので、訳す先が変わると並べ方の見積もりも変わる。訳す先はめったに変わらない)
     let target: String
     /// 操作の列に使える幅 (幅が変わったときだけ入れる。文字起こし中に行が増えても変わらない)
     @State private var width: CGFloat?
     @State private var textWidths = ControlsTextWidths()
 
     var body: some View {
+        // 確認の最中だけ、「〇〇に翻訳」のボタンの字・押せるか・理由の 1 行を覚える (状態にはしない)
+        if UILoadHooks.isActive {
+            UILoadHooks.translateControls = job.status == .done && !transcript.segments.isEmpty
+                ? TranslateControlsSeen(jobID: job.id, title: translateTitle,
+                                        enabled: canTranslate, reason: nothingToTranslateReason)
+                : nil
+        }
+        return VStack(alignment: .trailing, spacing: 4) {
+            controls
+            // 訳す所が無い時の理由は、ボタンの列の下に 1 行で出す (横に並べると、狭い窓で検索の欄やボタンを押し出すため)
+            if let reason = nothingToTranslateReason {
+                Text(reason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        // 縦は中身の高さのまま (右の欄の中身が変わった時に、この列が縮んだり伸びたりして、一覧の高さを動かさないように)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { height in
+            if UILoadHooks.isActive {
+                UILoadHooks.controlsHeight = Double(height)
+                UILoadHooks.controlsResizes += 1
+            }
+        }
+        .alert(retranslateTitle, isPresented: retranslateShown) {
+            Button(L("Translate again")) {
+                if let request = model.retranslateRequest, request.jobID == job.id {
+                    model.retranslate(job, into: request.target)
+                }
+                model.retranslateRequest = nil
+            }
+            Button(L("Cancel"), role: .cancel) {
+                model.retranslateRequest = nil
+            }
+        } message: {
+            Text(L("The current %1$@ translation will be removed, and the result will be translated again into %2$@. The current state is kept as a version in the history.",
+                   TranslationTarget.displayName(for: target), retranslateTargetName))
+        }
+    }
+
+    /// 訳の在る結果で「訳す先」から別の言語を選んだ時の、確かめの窓を出すか (この結果への頼みの時だけ)
+    private var retranslateShown: Binding<Bool> {
+        Binding(get: { model.retranslateRequest?.jobID == job.id },
+                set: { shown in if !shown, model.retranslateRequest?.jobID == job.id { model.retranslateRequest = nil } })
+    }
+
+    /// 確かめの窓の、訳し直す先の言語の名前
+    private var retranslateTargetName: String {
+        TranslationTarget.displayName(for: model.retranslateRequest?.target ?? target)
+    }
+
+    private var retranslateTitle: String {
+        L("Translate again into %@?", retranslateTargetName)
+    }
+
+    /// 訳す所が無く、訳も無い時の理由 (終わった結果で、区間が在る時だけ)
+    private var nothingToTranslateReason: String? {
+        guard job.status == .done, !transcript.segments.isEmpty, stats.nothingToTranslate else { return nil }
+        return L("This result is already in %@. Choose another language to translate it.", TranslationTarget.displayName(for: target))
+    }
+
+    /// 操作の列 (並べ方を選んで描く)
+    private var controls: some View {
         Group {
             switch arrangement(for: width) {
             case .oneLine:
@@ -346,7 +420,11 @@ struct TranscriptControls: View {
             .lineLimit(1)
             .fixedSize()
             .disabled(!canPost)
-        if stats.translatable > 0 {
+        if canPost {
+            // 訳す先 (この結果だけ。設定の言語は変えない)。訳す物が無くても隠さない
+            TranslationTargetMenu(job: job, target: target, iconOnly: iconOnly)
+                .lineLimit(1)
+                .fixedSize()
             let title = translateTitle
             Button {
                 model.translate(job)
@@ -357,9 +435,8 @@ struct TranscriptControls: View {
             }
             .lineLimit(1)
             .fixedSize()
-            .help(L("Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac",
-                    TranslationTarget.displayName(for: target), TranslationTarget.displayName(for: target)))
-            .disabled(!canPost || job.isPostActive || stats.untranslated == 0)
+            .help(translateHelp)
+            .disabled(!canTranslate)
         }
         Button {
             model.copySelectedText()
@@ -375,9 +452,24 @@ struct TranscriptControls: View {
             .disabled(job.status != .done)
     }
 
-    /// 翻訳のボタンの字 (並べ方の見積もりと、ボタンの両方で使う)
+    /// 翻訳のボタンの字 (並べ方の見積もりと、ボタンの両方で使う)。訳す先の言語の名前を入れる (メニューの「〇〇に翻訳」と同じ言い方)
     private var translateTitle: String {
-        stats.untranslated > 0 && stats.hasTranslation ? L("Translate the rest") : L("Translate")
+        let name = TranslationTarget.displayName(for: target)
+        return stats.untranslated > 0 && stats.hasTranslation ? L("Translate the rest to %@", name) : L("Translate to %@", name)
+    }
+
+    /// 翻訳のボタンを押せるか (監査・翻訳の最中でなく、まだ訳していない区間が在る)
+    private var canTranslate: Bool {
+        !job.isPostActive && stats.untranslated > 0
+    }
+
+    /// 翻訳のボタンの説明。押せない時は、その理由
+    private var translateHelp: String {
+        let name = TranslationTarget.displayName(for: target)
+        if job.isPostActive { return L("Wait until the audit or translation finishes.") }
+        if stats.nothingToTranslate { return L("This result is already in %@. Choose another language to translate it.", name) }
+        if stats.untranslated == 0 { return L("Everything is already translated into %@.", name) }
+        return L("Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac", name, name)
     }
 
     /// 「対訳」のチェックを出す
@@ -400,7 +492,11 @@ struct TranscriptControls: View {
         if job.url != nil { buttons.append(textWidths.width(of: L("Transcribe again")) + m.button + m.menuIndicator) }
         buttons.append(textWidths.width(of: L("History")) + m.button)
         buttons.append(textWidths.width(of: transcript.audit.map { AuditButton.title(of: $0) } ?? L("Audit")) + m.button)
-        if stats.translatable > 0 { buttons.append(textWidths.width(of: translateTitle) + m.button) }
+        if job.status == .done && !transcript.segments.isEmpty {
+            // 「訳す先」のメニューと「〇〇に翻訳」のボタン (終わった結果では、いつも出す)
+            buttons.append(textWidths.width(of: TranslationTargetMenu.title(target: target)) + m.button + m.menuIndicator)
+            buttons.append(textWidths.width(of: translateTitle) + m.button)
+        }
         buttons.append(textWidths.width(of: L("Copy")) + m.button)
         buttons.append(textWidths.width(of: L("Export")) + m.button + m.menuIndicator)
 
@@ -1536,6 +1632,65 @@ struct TranslationLanguageNotice: View {
             Button(L("Cancel"), role: .cancel) {}
         } message: {
             Text(L("The current %1$@ translation will be removed, and the result will be translated again into %2$@. The current state is kept as a version in the history.", currentName, settingName))
+        }
+    }
+}
+
+/// 結果の画面の「訳す先」のメニュー (操作の列。「〇〇に翻訳」のボタンの左)。この結果だけの訳す先を選ぶ (設定は変えない)。
+/// 訳の在る結果で別の言語を選ぶと、訳し直しの確かめを出す (TranscriptControls の確かめの窓)
+struct TranslationTargetMenu: View {
+    @Environment(AppModel.self) private var model
+    let job: Job
+    /// その結果の今の訳す先の言語のコード
+    let target: String
+    /// 印だけにする (操作の列が狭いとき)。字は読み上げと .help に出す
+    var iconOnly = false
+
+    /// メニューの字 (並べ方の見積もりと、メニューの両方で使う)
+    static func title(target: String) -> String {
+        L("Translate into: %@", TranslationTarget.displayName(for: target))
+    }
+
+    var body: some View {
+        let title = Self.title(target: target)
+        let blocked = model.translationTargetBlockedReason(job)
+        Menu {
+            TranslationTargetMenuItems(job: job)
+        } label: {
+            Label(title, systemImage: "globe")
+                .actionLabelStyle(iconOnly: iconOnly)
+                .accessibilityLabel(Text(title))
+        }
+        .menuStyle(.button)
+        .help(blocked ?? (iconOnly ? title : L("Choose the language to translate this result into. The usual language is set in Settings.")))
+        .disabled(blocked != nil)
+    }
+}
+
+/// 「訳す先」のメニューの中身 (結果の画面のメニューと、「ファイル」のメニューの「訳す先」で同じ物)。
+/// 13 の言語 (今の訳す先に印) と、区切りと「いつもの訳す先を変える…」(設定の「監査・翻訳」のタブを開く)
+struct TranslationTargetMenuItems: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+    let job: Job
+
+    var body: some View {
+        let current = job.transcript.map { model.translationTarget(for: $0, in: job) } ?? model.translationLanguage
+        Picker(L("Translate into"), selection: Binding(
+            get: { current },
+            set: { model.requestTranslationTarget($0, for: job) }
+        )) {
+            ForEach(TranslationTarget.all, id: \.self) { code in
+                Text(TranslationTarget.displayName(for: code)).tag(code)
+            }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+        .disabled(model.translationTargetBlockedReason(job) != nil)
+        Divider()
+        Button(L("Change the usual language to translate into…")) {
+            model.settingsTab = .llm
+            openSettings()
         }
     }
 }

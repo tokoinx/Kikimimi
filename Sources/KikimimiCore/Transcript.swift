@@ -160,6 +160,18 @@ public struct Transcript: Codable, Hashable, Sendable {
         hasTranslation ? (translationLanguage ?? "ja") : fallback
     }
 
+    /// この結果の訳す先の言語を、決まった順で見る (どれも言語のコード。返す前にそろえる):
+    /// 1. 訳が在れば、訳した言語 (1 つの結果の訳は 1 つの言語)
+    /// 2. 訳が無く、訳す先の記録が在れば、その言語 (「〇〇語で訳し直す」の途中)
+    /// 3. 結果の画面の「訳す先」で、この結果だけに選んだ言語 (chosen。保存しない)
+    /// 4. 設定の「訳す先の言語」(setting)
+    public func translationTarget(chosen: String?, setting: String) -> String {
+        if hasTranslation { return TranslationTarget.normalized(translationLanguage ?? "ja") }
+        if let pending = translationLanguage { return TranslationTarget.normalized(pending) }
+        if let chosen { return TranslationTarget.normalized(chosen) }
+        return TranslationTarget.normalized(setting)
+    }
+
     /// 行の「訳」で待っている文を訳す言語。queued は、文を頼んだ時に決めた言語 (待ちに文が在る間だけ。無ければ nil)。
     /// 訳が在る結果は、その訳の言語 (1 つの結果の訳は 1 つの言語にそろえる。今までと同じ)。
     /// 訳が無い結果は、頼んだ時の言語 (頼んでから訳し始めるまでに設定の言語が変わっても、文を選んだ時と同じ言語で訳す)。
@@ -212,6 +224,10 @@ public struct Transcript: Codable, Hashable, Sendable {
 
         /// まだ数えていない状態 (すべて 0)
         public init() {}
+
+        /// 訳す所が 1 つも無く、訳も無い (結果の全部が訳す先の言語の時など)。
+        /// 結果の画面は「翻訳」のボタンを隠さず、押せなくして、訳す先を変えると訳せる事を知らせる
+        public var nothingToTranslate: Bool { translatable == 0 && !hasTranslation }
     }
 
     /// 日本語へ訳す時の翻訳の状況 (`translationStats(target: "ja")`)

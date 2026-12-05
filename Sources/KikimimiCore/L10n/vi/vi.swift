@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ベトナム語
-    static let vi: [String: String] = merged([viPart1, viPart2, viPart3, viPart4, viPart5, viChat, viSafeLaunch, viOutline, viEditTools, viOrganize, viAsk, viMinutes, viSpeakers, viMeeting])
+    static let vi: [String: String] = merged([viPart1, viPart2, viPart3, viPart4, viPart5, viChat, viSafeLaunch, viOutline, viEditTools, viOrganize, viAsk, viMinutes, viSpeakers, viMeeting, viVoice, viTarget])
 
     private static let viPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -241,7 +241,6 @@ extension L10nTables {
         "Notes": "Ghi chú",
         "Show a notes pane on the right (for what you understood, phrases to remember, and so on. What you write is saved automatically)": "Hiện khung ghi chú ở bên phải (để ghi những gì bạn hiểu, cụm từ cần nhớ, v.v. Những gì bạn viết được lưu tự động)",
         "Translate the rest": "Dịch phần còn lại",
-        "Translate": "Dịch",
         "Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac": "Dịch các đoạn không phải %1$@ sang %2$@ bằng LLM trên máy Mac của bạn",
         "Copy": "Sao chép",
         "No matching segments": "Không có đoạn nào khớp",

@@ -414,4 +414,51 @@ final class TranslationTargetTests: XCTestCase {
         XCTAssertTrue(HiddenText.isInTarget(language: "ja"))
         XCTAssertFalse(HiddenText.isInTarget(language: "ja", target: "ko"))
     }
+
+    /// 結果の画面の「訳す先」: 訳す先を見る順は、訳した言語 → 訳し直しの途中の言語 → 結果ごとの選び → 設定
+    func testTargetOrderWithAChosenLanguage() {
+        var t = Transcript(sourceName: "a", segments: [seg(0, "こんにちは。"), seg(2, "今日はいい天気です。")], language: "ja")
+        XCTAssertEqual(t.translationTarget(chosen: nil, setting: "ja"), "ja", "nothing chosen: the setting")
+        XCTAssertEqual(t.translationTarget(chosen: "en", setting: "ja"), "en", "the choice comes before the setting")
+        XCTAssertEqual(t.translationTarget(chosen: "zh-Hans", setting: "ja"), TranslationTarget.normalized("zh-Hans"),
+                       "the choice is normalized like the setting")
+        // 訳し直しの途中 (訳は無いが、訳す先の記録が在る) は、選びより先
+        t.translationLanguage = "fr"
+        XCTAssertEqual(t.translationTarget(chosen: "en", setting: "ja"), "fr")
+        // 訳が在れば、訳した言語 (選びも設定も見ない)
+        t.segments[0].translation = "Bonjour."
+        XCTAssertEqual(t.translationTarget(chosen: "en", setting: "de"), "fr")
+        // 記録の無い古い結果の訳は日本語
+        t.translationLanguage = nil
+        XCTAssertEqual(t.translationTarget(chosen: "en", setting: "de"), "ja")
+        // 今までの見方 (選び無し) と同じ答え
+        XCTAssertEqual(t.translationTarget(chosen: nil, setting: "de"), t.translationTarget(default: "de"))
+    }
+
+    /// 日本語だけの結果: 訳す先が日本語の時は訳す所が無く (ボタンは押せず、理由を出す)、英語を選ぶと訳せる
+    func testNothingToTranslateUntilAnotherLanguageIsChosen() {
+        let t = Transcript(sourceName: "a", segments: [seg(0, "こんにちは。"), seg(2, "今日はいい天気です。")], language: "ja")
+        let ja = t.translationStats(target: t.translationTarget(chosen: nil, setting: "ja"))
+        XCTAssertTrue(ja.nothingToTranslate)
+        XCTAssertEqual(ja.untranslated, 0)
+        let en = t.translationStats(target: t.translationTarget(chosen: "en", setting: "ja"))
+        XCTAssertFalse(en.nothingToTranslate)
+        XCTAssertEqual(en.translatable, 2)
+        XCTAssertEqual(en.untranslated, 2)
+        // 行の「訳」も、選んだ言語で出る
+        let cache = TranscriptRowCache()
+        let job = UUID()
+        XCTAssertEqual(cache.items(of: t, job: job, done: true, bilingual: false, query: "", target: "ja").map(\.canTranslate),
+                       [false, false])
+        XCTAssertEqual(cache.items(of: t, job: job, done: true, bilingual: false, query: "", target: "en").map(\.canTranslate),
+                       [true, true])
+        // 訳が在れば (全部訳してあっても)、「訳す所が無い」とは言わない
+        var translated = t
+        translated.segments[0].translation = "Hello."
+        translated.segments[1].translation = "Nice weather today."
+        translated.translationLanguage = "en"
+        let done = translated.translationStats(target: translated.translationTarget(chosen: nil, setting: "ja"))
+        XCTAssertFalse(done.nothingToTranslate)
+        XCTAssertEqual(done.untranslated, 0)
+    }
 }

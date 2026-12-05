@@ -14,7 +14,7 @@ extension AppModel {
         if automatic {
             if autoAudit { wanted.append(.audit) }
             // 翻訳は LLM が手元にあり、訳す先の言語以外が主な文字起こしのときだけ (LLM が無ければ画面で取得を案内する)
-            if autoTranslate, isLLMInstalled, transcript.isMainlyForeign(target: translationTarget(for: transcript)) {
+            if autoTranslate, isLLMInstalled, transcript.isMainlyForeign(target: translationTarget(for: transcript, in: job)) {
                 wanted.append(.translate)
             }
         }
@@ -34,22 +34,58 @@ extension AppModel {
     /// その結果の訳す先の言語。翻訳に関わる所 (訳す・訳していない数・対訳・行・練習の「隠す」・書き出し) は、すべてこれを使う。
     /// 訳が在れば、その結果が訳した言語 (1 つの結果の訳は 1 つの言語にそろえる。設定の言語が変わっても変えない)。
     /// 訳が無ければ設定の言語。ただし「〇〇語で訳し直す」で訳を外した結果は、訳が無い間も、選んだ言語
-    /// (`retranslate` が translationLanguage を先に入れてある)
-    func translationTarget(for transcript: Transcript) -> String {
-        if let pending = transcript.translationLanguage, !transcript.hasTranslation {
-            return TranslationTarget.normalized(pending)
-        }
-        return TranslationTarget.normalized(transcript.translationTarget(default: translationLanguage))
+    /// (`retranslate` が translationLanguage を先に入れてある)。
+    /// job を渡すと、結果の画面の「訳す先」で、その結果だけに選んだ言語 (`Job.chosenTranslationTarget`) も見る
+    /// (訳が無い間だけ効く。見る順は `Transcript.translationTarget(chosen:setting:)`)
+    func translationTarget(for transcript: Transcript, in job: Job? = nil) -> String {
+        transcript.translationTarget(chosen: job?.chosenTranslationTarget, setting: translationLanguage)
     }
 
     /// その結果の訳す先の言語の名前 (画面に出す。今の画面の言語での名前)
-    func translationTargetName(for transcript: Transcript) -> String {
-        TranslationTarget.displayName(for: translationTarget(for: transcript))
+    func translationTargetName(for transcript: Transcript, in job: Job? = nil) -> String {
+        TranslationTarget.displayName(for: translationTarget(for: transcript, in: job))
     }
 
     /// その結果の、訳す先の言語へ訳す時の翻訳の状況 (区間を 1 回だけ見て数える)
-    func translationStats(of transcript: Transcript) -> Transcript.TranslationStats {
-        transcript.translationStats(target: translationTarget(for: transcript))
+    func translationStats(of transcript: Transcript, in job: Job? = nil) -> Transcript.TranslationStats {
+        transcript.translationStats(target: translationTarget(for: transcript, in: job))
+    }
+
+    /// 結果の画面の「訳す先」(とメニューの「訳す先」) で、言語を選んだ時。
+    /// 訳の無い結果: その結果の訳す先だけを変える (設定は変えない。翻訳も始めない)。true を返す。
+    /// 訳の在る結果: ここでは変えず false を返す (呼ぶ側が「〇〇語で訳し直す」の確認を出し、進めたら `retranslate` を呼ぶ)
+    @discardableResult
+    func chooseTranslationTarget(_ code: String, for job: Job) -> Bool {
+        let code = TranslationTarget.normalized(code)
+        guard job.status == .done, !job.isPostActive, let transcript = job.transcript else { return false }
+        if transcript.hasTranslation {
+            return translationTarget(for: transcript, in: job) == code
+        }
+        // 訳し直しの途中の記録 (訳が無いのに訳す先の記録が在る) は、選んだ言語に替える (見る順で、選びより先に見るため)
+        if transcript.translationLanguage != nil {
+            var t = transcript
+            t.translationLanguage = nil
+            job.transcript = t
+        }
+        job.chosenTranslationTarget = code
+        return true
+    }
+
+    /// 「訳す先」から言語を選んだ時 (結果の画面とメニューの両方から呼ぶ)。訳の無い結果は、その場で訳す先を変える。
+    /// 訳の在る結果で、今と違う言語を選んだ時は、訳し直しの確かめを頼む (`retranslateRequest`)。選べない時は何もしない
+    func requestTranslationTarget(_ code: String, for job: Job) {
+        guard translationTargetBlockedReason(job) == nil, job.status == .done, let transcript = job.transcript else { return }
+        let code = TranslationTarget.normalized(code)
+        if chooseTranslationTarget(code, for: job) { return }
+        guard transcript.hasTranslation, translationTarget(for: transcript, in: job) != code else { return }
+        retranslateRequest = RetranslateRequest(jobID: job.id, target: code)
+    }
+
+    /// 「訳す先」を選べない理由 (選べる時は nil)。監査・翻訳の最中と、訳の在る結果で版を残せない時
+    func translationTargetBlockedReason(_ job: Job) -> String? {
+        if job.isPostActive { return L("You cannot change the language to translate into during audit or translation. Wait until it finishes.") }
+        if job.transcript?.hasTranslation == true { return versionBlockedReason(job) }
+        return nil
     }
 
     /// LLM が無いので訳せない時の知らせ (target は訳す先の言語のコード)
@@ -68,7 +104,7 @@ extension AppModel {
     /// まだ訳していない区間を、その結果の訳す先の言語に訳す
     func translate(_ job: Job) {
         guard isLLMInstalled else {
-            errorMessage = llmNeededForTranslation(job.transcript.map { translationTarget(for: $0) } ?? translationLanguage)
+            errorMessage = llmNeededForTranslation(job.transcript.map { translationTarget(for: $0, in: job) } ?? translationLanguage)
             return
         }
         schedulePostTasks(for: job, automatic: false, tasks: Self.manualTranslationTasks(for: job.transcript))
@@ -101,14 +137,14 @@ extension AppModel {
     /// 文のまとめ方とプロンプトは「翻訳」と同じなので、あとの「翻訳」「残りを翻訳」はこの文を飛ばす
     func translateLine(_ id: UUID, in job: Job, redo: Bool = false) {
         guard isLLMInstalled else {
-            errorMessage = llmNeededForTranslation(job.transcript.map { translationTarget(for: $0) } ?? translationLanguage)
+            errorMessage = llmNeededForTranslation(job.transcript.map { translationTarget(for: $0, in: job) } ?? translationLanguage)
             return
         }
         guard job.status == .done, let transcript = job.transcript, !job.lineQueue.contains(id) else { return }
         // 訳す言語は、押した時に決めて、待ちといっしょに覚える (訳し始めるまでに設定の言語が変わっても、文の選び方と同じ言語で訳す)。
         // もう待っている文が在れば、その言語にそろえる (1 回にまとめて訳すのは 1 つの言語。訳の在る結果は、その結果の言語)
         let target = transcript.lineTranslationTarget(queued: job.lineQueue.isEmpty ? nil : job.lineTarget,
-                                                      default: translationTarget(for: transcript))
+                                                      default: translationTarget(for: transcript, in: job))
         // 訳し直しは、前の訳でまとめていた区間をすべて訳し直す (監査で文の区切りが変わっていても、訳の無い区間を残さない)
         let unit = redo
             ? Translator.redoUnitIDs(containing: id, in: transcript.segments, language: transcript.language, target: target)
@@ -186,7 +222,7 @@ extension AppModel {
         let adapter = task.adapterKind.flatMap { activeAdapterPath(for: $0) }
         let language = transcript.language
         // 訳す先は、仕事を始めた時に決める (訳している途中に設定の言語が変わっても、この言語で終える)
-        let target = translationTarget(for: transcript)
+        let target = translationTarget(for: transcript, in: job)
         defer { job.postState = .idle }
         defer {
             if job.pausedForRecording {
@@ -608,4 +644,10 @@ extension AppModel {
         let text = LPlural(used, one: "Used a remembered translation for %d line.", other: "Used remembered translations for %d lines.")
         return note.map { $0 + " " + text } ?? text
     }
+}
+
+/// 訳の在る結果で「訳す先」から別の言語を選んだ時の、訳し直しの確かめ (どの結果を、どの言語へ)
+struct RetranslateRequest: Equatable {
+    let jobID: UUID
+    let target: String
 }

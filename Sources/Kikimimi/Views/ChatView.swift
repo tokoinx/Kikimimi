@@ -28,6 +28,7 @@ struct ChatView: View {
                 ChatNoLLMNotice()
             }
             Divider()
+            ChatVoiceBand()
             ChatInputBar()
         }
         .frame(minWidth: 380, minHeight: 360)
@@ -51,8 +52,11 @@ struct ChatView: View {
                 .environment(model)
                 .id(model.uiLanguage)
         }
-        // 窓を閉じた時、監査・翻訳の仕事が無ければ、LLM を手放す
-        .onDisappear { model.releaseLLMAfterChat() }
+        // 窓を閉じた時、声でのやりとりを切にし、監査・翻訳の仕事が無ければ、LLM を手放す
+        .onDisappear {
+            chat.voice.turnOff()
+            model.releaseLLMAfterChat()
+        }
     }
 }
 
@@ -395,6 +399,7 @@ struct ChatInputBar: View {
                     .focused($focused)
                     .onSubmit { chat.send() }
                     .disabled(!ready)
+                ChatVoiceButton()
                 if chat.isAnswering {
                     Button(L("Stop")) { chat.stop() }
                 } else {
@@ -410,6 +415,81 @@ struct ChatInputBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .onAppear { focused = ready }
+    }
+}
+
+/// 入力の欄の、声でのやりとりのボタン (押して入・押して切)。入れられない時は、訳を help に出す
+struct ChatVoiceButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let voice = model.chat.voice
+        let reason = voice.isOn ? nil : voice.unavailableReason
+        Button {
+            Task { await voice.toggle() }
+        } label: {
+            Label(L("Talk by voice"), systemImage: voice.isOn ? "mic.fill" : "mic")
+                .foregroundStyle(voice.isOn ? Color.accentColor : Color.primary)
+        }
+        .labelStyle(.iconOnly)
+        .help(reason ?? L("Talk by voice"))
+        .disabled(reason != nil)
+        .accessibilityValue(voice.isOn ? L("On") : L("Off"))
+    }
+}
+
+/// 入力の欄の上の、声でのやりとりの帯 (入の時と、知らせが在る時だけ出す)
+struct ChatVoiceBand: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let voice = model.chat.voice
+        if voice.isOn || voice.notice != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                switch voice.state {
+                case .listening:
+                    HStack(spacing: 8) {
+                        Image(systemName: "waveform")
+                            .foregroundStyle(Color.accentColor)
+                        ProgressView(value: Double(min(1, voice.level * 8)))
+                            .progressViewStyle(.linear)
+                            .frame(width: 80)
+                        Text(L("Listening…"))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button(L("Send")) { voice.sendNow() }
+                        Button(L("Stop talking")) { voice.cancel() }
+                    }
+                case .transcribing:
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(L("Turning your voice into text…"))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button(L("Stop talking")) { voice.cancel() }
+                    }
+                case .answering, .speaking:
+                    HStack(spacing: 8) {
+                        Image(systemName: "speaker.wave.2")
+                            .foregroundStyle(Color.accentColor)
+                        Text(L("Reading the answer aloud…"))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button(L("Stop reading")) { voice.stopSpeaking() }
+                        Button(L("Stop talking")) { voice.cancel() }
+                    }
+                case .off:
+                    EmptyView()
+                }
+                if let notice = voice.notice {
+                    Text(notice)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.accentColor.opacity(0.08))
+        }
     }
 }
 

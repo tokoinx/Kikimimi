@@ -13,6 +13,7 @@ import SwiftUI
 /// `--minutes-llm` は、決まった場面で議事録を作って印刷する (出来ばえを見る道具)。
 /// `--diarize-worker` は、話者分離の作業役 (アプリが別のプロセスとして起こす。DiarizeWorker.swift)。
 /// `--system-audio-probe` は、この Mac の音を本物の ScreenCaptureKit で取って確かめる道具 (SystemAudioProbe.swift)。
+/// `--voice-probe` は、チャットの声でのやりとりの本物の部品 (読み上げ・区切り・Whisper) を確かめる道具 (VoiceProbe.swift)。
 /// `--export-translation-eval` は、訳の記憶の取り分けた直しを、評価の問題に書き出す。
 /// `--export-translation-training` は、訳の記憶の取り分けでない直しを、翻訳の追加学習のデータに書き出す
 @main
@@ -61,6 +62,10 @@ enum KikimimiMain {
         // この Mac の音を、本物の ScreenCaptureKit で取って確かめる (画面は出さない。許可が無ければ確認を出さずに終わる)
         if args.contains("--system-audio-probe") {
             SystemAudioProbe.run(arguments: args)
+        }
+        // 声でのやりとりの本物の部品 (読み上げ・区切り・Whisper) を確かめる (音は鳴らさない。マイクは使わない。画面は出さない)
+        if args.contains("--voice-probe") {
+            VoiceProbe.run(arguments: args)
         }
         // 議事録を、本物の LLM で作って印刷する (出来ばえを人が見る道具。画面は出さない)
         if args.contains("--minutes-llm") {
@@ -206,6 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // 答えている途中の質問を止める (答えは捨てる。前の答えは保存済み)
         model?.cancelAsk()
+        // チャットの声でのやりとりの、聞くのも読むのも止める
+        model?.chat.voice.turnOff()
         // 話者分離の作業役が動いていれば止める (アプリが閉じた後に残さない)
         DiarizeRunner.terminateAll()
         endLaunchGuard()
@@ -468,7 +475,7 @@ struct KikimimiApp: App {
         guard let job = model.selectedJob, job.status == .done, let transcript = job.transcript else {
             return model.translationLanguage
         }
-        return model.translationTarget(for: transcript)
+        return model.translationTarget(for: transcript, in: job)
     }
 
     var body: some Scene {
@@ -574,8 +581,19 @@ struct KikimimiApp: App {
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(model.selectedJob?.status != .done || model.selectedJob?.isPostActive == true
                           || (model.selectedJob.flatMap { job in
-                              job.status == .done ? job.transcript.map { model.translationStats(of: $0).untranslated } : nil
+                              job.status == .done ? job.transcript.map { model.translationStats(of: $0, in: job).untranslated } : nil
                           } ?? 0) == 0)
+                // 選んでいる結果だけの訳す先 (結果の画面の「訳す先」と同じ中身。設定の言語は変えない)
+                Menu(L("Translate into")) {
+                    if let job = model.selectedJob {
+                        TranslationTargetMenuItems(job: job)
+                            .environment(model)
+                    }
+                }
+                .disabled(!(model.selectedJob.map { job in
+                    job.status == .done && !(job.transcript?.segments.isEmpty ?? true)
+                        && model.translationTargetBlockedReason(job) == nil
+                } ?? false))
             }
             CommandMenu(L("Playback")) {
                 // ショートカットはスペースキーと矢印 (PlaybackKeys。メニューに付けると、検索欄で空白や矢印を使えなくなる)

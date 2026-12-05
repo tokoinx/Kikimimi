@@ -193,6 +193,11 @@ extension LoadRun {
         let outlineBefore = big.outline
         let listBeforeTab = UILoadHooks.listBodies
         let rowsBeforeTab = UILoadHooks.rowBodies
+        // 落ちた時の訳を見るため: 一覧の欄の大きさが変わった回数と、行にマウスが載った・出た回数
+        let resizesBeforeTab = UILoadHooks.listColumnResizes
+        let sizeBeforeTab = (UILoadHooks.listColumnWidth, UILoadHooks.listColumnHeight)
+        let hoversBeforeTab = UILoadHooks.rowHoverChanges
+        let controlsBeforeTab = (UILoadHooks.controlsResizes, UILoadHooks.controlsHeight)
         model.sidePaneTab = .summary
         await settle()
         model.sidePaneTab = .questions
@@ -203,7 +208,11 @@ extension LoadRun {
              big.outline == outlineBefore && model.showOutline && model.sidePaneTab == .summary
                 && UILoadHooks.listBodies == listBeforeTab && UILoadHooks.rowBodies == rowsBeforeTab,
              "summary kept \(big.outline == outlineBefore), list bodies \(UILoadHooks.listBodies - listBeforeTab), "
-                + "row bodies \(UILoadHooks.rowBodies - rowsBeforeTab) (expected 0, 0)")
+                + "row bodies \(UILoadHooks.rowBodies - rowsBeforeTab) (expected 0, 0); list column resized "
+                + "\(UILoadHooks.listColumnResizes - resizesBeforeTab) times (\(Int(sizeBeforeTab.0))x\(Int(sizeBeforeTab.1)) -> "
+                + "\(Int(UILoadHooks.listColumnWidth))x\(Int(UILoadHooks.listColumnHeight))), "
+                + "row hover changes \(UILoadHooks.rowHoverChanges - hoversBeforeTab), controls resized "
+                + "\(UILoadHooks.controlsResizes - controlsBeforeTab.0) times (height \(Int(controlsBeforeTab.1)) -> \(Int(UILoadHooks.controlsHeight)))")
         model.sidePaneTab = .questions
 
         // 10. 書き出し (.md): 題と、質問ごとの見出し・要点・時刻。コピーは確認用の口に残す (クリップボードは変わらない)

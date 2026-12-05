@@ -96,6 +96,14 @@ final class ChatController {
     @ObservationIgnored private var turnTask: Task<Void, Never>?
     /// 何回目のやり取りか (「新しいチャット」の後に、前の答えが入らないように)
     @ObservationIgnored private var serial = 0
+    /// 声でのやりとり (マイクで聞いて送り、答えを読み上げる。入・切は覚えない)
+    let voice = ChatVoiceController()
+    /// 声で送ったやり取りの番号 (この回の答えだけを読み上げる。手で打って送った回は読まない)
+    @ObservationIgnored private var voiceTurn: Int?
+
+    init() {
+        voice.chat = self
+    }
 
     /// 答えを出している途中の、書き換えの間引き (1 秒に 20 回まで)
     static let streamInterval: TimeInterval = 0.05
@@ -129,6 +137,7 @@ final class ChatController {
 
     /// 「新しいチャット」: 会話を空にする (答えの途中なら止める)
     func newChat() {
+        voice.turnOff()
         stop()
         turnTask = nil
         serial += 1
@@ -151,6 +160,25 @@ final class ChatController {
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         draft = ""
+        startTurn(text)
+    }
+
+    /// 声で聞き取った文を送る (打ちかけの下書きは消さない)。この回の答えは読み上げる。送れなければ false
+    func send(voice text: String) -> Bool {
+        guard let model, !isAnswering, selfTestReply != nil || model.isLLMInstalled else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        startTurn(trimmed)
+        voiceTurn = serial
+        return true
+    }
+
+    /// 声でのやりとりを切にした (送った回の答えは、もう読まない)
+    func voiceTurnEnded() {
+        voiceTurn = nil
+    }
+
+    private func startTurn(_ text: String) {
         // 前のやり取りまでの、変えられないまま残っている札を閉じる (会話が先へ進んだので)
         closeUnavailableCards()
         let history = messages
@@ -245,6 +273,7 @@ final class ChatController {
         guard turn == serial, isAnswering else { return }
         phase = .answering
         streamingText = ChatActionParser.visiblePrefix(full)
+        if voiceTurn == turn { voice.answer(streamingText, final: false) }
     }
 
     /// 発言の URL のページを読む。リサーチが切なら、読まずに知らせだけを返す
@@ -342,6 +371,15 @@ final class ChatController {
         cancelFlag = nil
         turnTask = nil
         receive(reply: reply, pagesRead: pagesRead, notices: notices, stopped: stopped)
+        // 声で送った回: 答えの残りを読む。止めた・失敗した時は、読むのも聞くのもやめる
+        if voiceTurn == serial {
+            voiceTurn = nil
+            if stopped || notices.contains(where: { $0.kind == .error }) {
+                voice.answerFailed()
+            } else {
+                voice.answer(ChatActionParser.visiblePrefix(reply), final: true)
+            }
+        }
     }
 
     // MARK: 札

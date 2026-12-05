@@ -352,7 +352,7 @@ extension AppModel {
                 if currentLLM.spec?.id == spec.id, let job = selectedJob, job.status == .done, let t = job.transcript {
                     var tasks: [PostTask] = []
                     if autoAudit, t.audit?.model == nil { tasks.append(.audit) }
-                    let stats = translationStats(of: t)
+                    let stats = translationStats(of: t, in: job)
                     if autoTranslate, stats.isMainlyForeign, stats.untranslated > 0 { tasks.append(.translate) }
                     if !tasks.isEmpty { schedulePostTasks(for: job, automatic: false, tasks: tasks) }
                 }
@@ -415,6 +415,11 @@ extension AppModel {
     }
 
     /// LLM の置き場所 (画面に出す用。ホームは ~ で表す)
+    /// 文字起こしのモデル (と話者分離のモデル) の置き場 (設定に出す。家のフォルダは ~ で)
+    var modelsFolderPath: String {
+        (store.directory.path as NSString).abbreviatingWithTildeInPath
+    }
+
     var llmFolderPath: String {
         (llmStore.directory.path as NSString).abbreviatingWithTildeInPath
     }

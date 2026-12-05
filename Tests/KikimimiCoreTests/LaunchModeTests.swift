@@ -24,6 +24,7 @@ final class LaunchModeTests: XCTestCase {
         XCTAssertEqual(LaunchMode(arguments: [bin, "--diarize-worker", "--selfcheck", "o.json"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--system-audio-probe", "--seconds", "3", "--output", "o.wav"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--system-audio-probe", "--seconds", "3", "--output", "o.wav", "--request"]), .tool)
+        XCTAssertEqual(LaunchMode(arguments: [bin, "--voice-probe", "--text", "Hello.", "--language", "en"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-training"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-translation-eval"]), .tool)
         XCTAssertEqual(LaunchMode(arguments: [bin, "--export-translation-training"]), .tool)

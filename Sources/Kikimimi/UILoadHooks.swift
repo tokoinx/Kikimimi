@@ -103,6 +103,15 @@ enum UILoadHooks {
 
     /// 結果の画面の、一覧の欄の幅と、右の欄 (メモ・要約) の幅 (pt。確認の最中だけ入れる。右の欄が無い時は 0)
     static var listColumnWidth = 0.0
+    /// 一覧の欄の高さ (pt) と、一覧の欄の大きさ (幅か高さ) が変わった回数 (確認の最中だけ。行の body が動いた訳を見る)
+    static var listColumnHeight = 0.0
+    static var listColumnResizes = 0
+    /// 結果の画面の操作の列 (検索・チェック・ボタン・理由の 1 行) の高さ (pt) と、高さが変わった回数 (確認の最中だけ)
+    static var controlsHeight = 0.0
+    static var controlsResizes = 0
+    /// 結果の画面の「〇〇に翻訳」のボタンと、その下の理由の 1 行を、最後に描いた時の様子 (確認の最中だけ入れる)。
+    /// SwiftUI のボタンは、NSButton の題が空なので、字と押せるかは、ここで見る
+    static var translateControls: TranslateControlsSeen?
     static var sidePaneWidth = 0.0
 
     /// 結果 (Job.transcript) に代入した回数 (どの結果でも。確認の最中だけ数える。すべて置き換えるが 1 回で済むかを見る)
@@ -185,4 +194,16 @@ enum UILoadHooks {
         isFollowing = nil
         isCatchingUp = nil
     }
+}
+
+/// 結果の画面の「〇〇に翻訳」のボタンの、描いた時の様子 (確認用)
+struct TranslateControlsSeen: Equatable {
+    /// どの結果か
+    let jobID: UUID
+    /// ボタンの字
+    let title: String
+    /// 押せるか
+    let enabled: Bool
+    /// ボタンの列の下の、訳す所が無い理由の 1 行 (出していなければ nil)
+    let reason: String?
 }

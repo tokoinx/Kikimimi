@@ -441,7 +441,7 @@ extension LoadRun {
     /// 確認用の、訳の付いた終わった結果を作って、モデルに入れる (確認用のライブラリに保存される)
     /// audited: LLM の監査を済ませた事にする (監査の記録を置く)。手で「翻訳」「訳し直す」を押した時、LLM の監査が無い結果は
     /// 先に監査する (`AppModel.manualTranslationTasks`) ので、翻訳だけを見る段は、監査を済ませた結果で行う
-    private func makeTranslatedJob(_ name: String, sources: [String], translations: [String?], language: String,
+    func makeTranslatedJob(_ name: String, sources: [String], translations: [String?], language: String,
                                    translationLanguage: String?, audited: Bool = true) -> Job {
         let job = Job(name: name, url: nil)
         let segments = sources.enumerated().map {

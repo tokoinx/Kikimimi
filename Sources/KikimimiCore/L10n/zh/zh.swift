@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// 中国語 (簡体字)
-    static let zh: [String: String] = merged([zhPart1, zhPart2, zhPart3, zhPart4, zhPart5, zhChat, zhSafeLaunch, zhOutline, zhEditTools, zhOrganize, zhAsk, zhMinutes, zhSpeakers, zhMeeting])
+    static let zh: [String: String] = merged([zhPart1, zhPart2, zhPart3, zhPart4, zhPart5, zhChat, zhSafeLaunch, zhOutline, zhEditTools, zhOrganize, zhAsk, zhMinutes, zhSpeakers, zhMeeting, zhVoice, zhTarget])
 
     private static let zhPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -241,7 +241,6 @@ extension L10nTables {
         "Notes": "笔记",
         "Show a notes pane on the right (for what you understood, phrases to remember, and so on. What you write is saved automatically)": "在右侧显示笔记栏（可记下你理解的内容、要记住的短语等。写下的内容会自动保存）",
         "Translate the rest": "翻译剩余部分",
-        "Translate": "翻译",
         "Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac": "用 Mac 上的 LLM 把非%1$@的片段翻译成%2$@",
         "Copy": "拷贝",
         "No matching segments": "没有匹配的片段",

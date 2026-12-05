@@ -24,7 +24,6 @@ extension JA {
         "Notes": "メモ",
         "Show a notes pane on the right (for what you understood, phrases to remember, and so on. What you write is saved automatically)": "右にメモの欄を出す (理解したこと・覚えたい表現などを書ける。書いたものは自動で保存される)",
         "Translate the rest": "残りを翻訳",
-        "Translate": "翻訳",
         "Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac": "%1$@以外の区間を、Mac の中の LLM で%2$@に訳す",
         "Copy": "コピー",
         // 一覧が空のとき

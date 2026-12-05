@@ -209,6 +209,15 @@ final class TranscriptionService: @unchecked Sendable {
         }
     }
 
+    /// 短い音 (声でのやりとりの 1 回の発言) を文字にする。ほかの推論が走っていれば、終わるまで待つ (プレビューと違い、nil にしない)。
+    /// 本文だけを返す (時刻・進み具合は使わない)
+    func transcribeShort(samples: [Float], modelPath: String, options: WhisperOptions) async throws -> String {
+        let result = try await transcribe(samples: samples, modelPath: modelPath, options: options,
+                                          onProgress: { _ in }, onSegment: { _ in }, shouldCancel: { false })
+        return result.output.segments.map(\.text).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// 録音中のプレビュー。モデルが読み込み済みで、ほかの推論が走っていないときだけ動く (本文だけを使う)。
     func preview(samples: [Float], modelPath: String, options: WhisperOptions) async -> String? {
         await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in

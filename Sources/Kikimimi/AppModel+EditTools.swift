@@ -118,7 +118,7 @@ extension AppModel {
     /// 結果のハイライトの書き出しの文 (Markdown)。一覧と同じく、対訳で出している時は訳も書き、フィラーを隠す設定に従う
     func highlightsMarkdown(of job: Job) -> String? {
         guard let transcript = job.transcript else { return nil }
-        let target = translationTarget(for: transcript)
+        let target = translationTarget(for: transcript, in: job)
         let stats = transcript.translationStats(target: target)
         let bilingual = isBilingual(stats, in: job) && stats.hasTranslation
         return Exporter.highlightsMarkdown(transcript, title: job.name, bilingual: bilingual, target: target,

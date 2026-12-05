@@ -173,6 +173,11 @@ struct TranscriptionSettingsForm: View {
                     Button(L("Add a local file…")) { model.importModelFile() }
                     Button(L("Open the models folder")) { model.revealModelsFolder() }
                 }
+                // モデルの置き場 (LLM の所と同じ形。取ったモデルの在りかが分かるように)
+                Text(L("Location: %@", model.modelsFolderPath))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
 
             Section {
@@ -205,7 +210,8 @@ struct LLMSettingsForm: View {
                         Text(TranslationTarget.displayName(for: code)).tag(code)
                     }
                 }
-                Text(L("Results that are already translated keep their language. To use another language, translate again on the result screen."))
+                Text(L("Results that are already translated keep their language. To use another language, translate again on the result screen.")
+                     + " " + L("You can choose the language for each result with “Translate into” on the result screen."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -290,6 +296,12 @@ struct LLMModelRow: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
+                if case .downloading = model.llmAvailability(of: spec) {
+                    // 取っている途中の物は、macOS の一時の場所に在るので、フォルダには見えない
+                    Text(L("When the download finishes, the file goes into this folder."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             switch model.llmAvailability(of: spec) {
@@ -328,6 +340,12 @@ struct ModelRow: View {
                 Text(L("%1$@ About %2$@", spec.summary, TimeFormat.bytes(Int64(spec.approxMB) * 1_000_000)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if case .downloading = model.availability(of: spec) {
+                    // 取っている途中の物は、macOS の一時の場所に在るので、フォルダには見えない
+                    Text(L("When the download finishes, the file goes into this folder."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             switch model.availability(of: spec) {
@@ -364,6 +382,12 @@ struct DiarizerModelRow: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if model.diarizerDownload != nil {
+                    // 取っている途中の物は、macOS の一時の場所に在るので、フォルダには見えない
+                    Text(L("When the download finishes, the file goes into this folder."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             if let fraction = model.diarizerDownload {

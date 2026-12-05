@@ -12,7 +12,7 @@ extension AppModel {
         let panel = NSSavePanel()
         let base = (job.name as NSString).deletingPathExtension
         // 訳・対訳は、その結果の訳す先の言語で書き出す (ファイルの名前の印も、その言語のコード)
-        let target = translationTarget(for: transcript)
+        let target = translationTarget(for: transcript, in: job)
         panel.nameFieldStringValue = "\(base.isEmpty ? "transcript" : base)\(content.fileSuffix(target: target)).\(format.fileExtension)"
         panel.allowedContentTypes = [Self.contentType(of: format)]
         panel.canCreateDirectories = true
@@ -76,7 +76,7 @@ extension AppModel {
     func copySelectedText() {
         guard let job = selectedJob, let transcript = job.transcript else { return }
         let text: String
-        let target = translationTarget(for: transcript)
+        let target = translationTarget(for: transcript, in: job)
         let stats = transcript.translationStats(target: target)
         if isBilingual(stats, in: job) && stats.hasTranslation {
             text = Exporter.txt(transcript, content: .bilingual, target: target)

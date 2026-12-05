@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ロシア語
-    static let ru: [String: String] = merged([ruPart1, ruPart2, ruPart3, ruPart4, ruPart5, ruChat, ruSafeLaunch, ruOutline, ruEditTools, ruOrganize, ruAsk, ruMinutes, ruSpeakers, ruMeeting])
+    static let ru: [String: String] = merged([ruPart1, ruPart2, ruPart3, ruPart4, ruPart5, ruChat, ruSafeLaunch, ruOutline, ruEditTools, ruOrganize, ruAsk, ruMinutes, ruSpeakers, ruMeeting, ruVoice, ruTarget])
 
     private static let ruPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -241,7 +241,6 @@ extension L10nTables {
         "Notes": "Заметки",
         "Show a notes pane on the right (for what you understood, phrases to remember, and so on. What you write is saved automatically)": "Показать справа панель заметок (для того, что вы поняли, фраз для запоминания и так далее. Написанное сохраняется автоматически)",
         "Translate the rest": "Перевести остальное",
-        "Translate": "Перевести",
         "Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac": "Переводить с помощью LLM на вашем Mac фрагменты не на языке «%1$@» (язык перевода: %2$@)",
         "Copy": "Скопировать",
         "No matching segments": "Подходящих фрагментов нет",

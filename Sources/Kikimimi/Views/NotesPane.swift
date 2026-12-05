@@ -249,7 +249,12 @@ struct NotesSidebar: View {
             }
             .frame(width: CGFloat(width))
         }
-        .frame(maxHeight: .infinity)
+        // minHeight: 0 = 中身 (要約・質問の答え) の高さを、外 (一覧と並べている列) へ求めない。求めると、要約と質問を
+        // 切り替えるたびに、並べている列の高さが変わり、一覧の欄の高さも変わって、見えている行を全部描き直す
+        // (2026-12-05、結果の画面の操作の列が 2 行になった窓で、「要約 | 質問」の切り替えで行の body が 20〜28 動いた)。
+        // 入りきらない所は、欄の下で切る (欄の中の要約・答えは、それぞれの ScrollView で読める)
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .clipped()
         // 確認の最中だけ、右の欄の幅を覚える (状態にはしない)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width

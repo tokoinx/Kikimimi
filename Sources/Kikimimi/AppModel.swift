@@ -57,6 +57,9 @@ final class AppModel {
     var nameRequest: NameRequest?
     /// 設定で開いているタブ (保存しない。LLM の案内の「設定で選ぶ…」で「監査・翻訳」に切り替える)
     var settingsTab: SettingsTab = .general
+    /// 訳の在る結果で、「訳す先」から別の言語を選んだ時の、訳し直しの確かめ (保存しない)。
+    /// 結果の画面の操作の列が、確かめの窓を出す (「訳し直す」で `retranslate`、「キャンセル」で何も変えない)
+    var retranslateRequest: RetranslateRequest?
     let player: PlayerController
     /// 聞き取りの練習 (続けて流す・速さ・隠す・書き取り)。行の再生は、どこからでもこれを通す
     let practice: PracticeController

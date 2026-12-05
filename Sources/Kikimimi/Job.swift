@@ -141,6 +141,10 @@ final class Job: Identifiable {
     var lineQueue: [UUID] = []
     /// 行の「訳」で頼まれた区間のうち、訳のある文を訳し直すもの (右クリックの「この文を訳し直す」)
     var lineRedo: Set<UUID> = []
+    /// 結果の画面の「訳す先」で、この結果だけに選んだ訳す先の言語 (保存しない。nil なら設定の言語)。
+    /// 訳が無い間だけ効く (訳が出来ると、訳した言語が Transcript.translationLanguage に残り、そちらを見る)。
+    /// 見る順は `AppModel.translationTarget(for:in:)`。画面が、選び直した時に描き直すよう、見張る項目にしてある
+    var chosenTranslationTarget: String?
     /// 行の「訳」で待っている文を訳す言語 (最初の文を頼んだ時に決める。待ちに文が在る間は 1 つ。待ちが空になると nil)
     @ObservationIgnored var lineTarget: String?
     /// 「この文を訳し直す」を押した時に写した、その文の直した訳の覚え (訳し直した訳が届いた時だけ捨てる)

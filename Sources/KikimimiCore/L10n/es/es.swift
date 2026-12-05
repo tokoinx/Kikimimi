@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// スペイン語
-    static let es: [String: String] = merged([esPart1, esPart2, esPart3, esPart4, esPart5, esChat, esSafeLaunch, esOutline, esEditTools, esOrganize, esAsk, esMinutes, esSpeakers, esMeeting])
+    static let es: [String: String] = merged([esPart1, esPart2, esPart3, esPart4, esPart5, esChat, esSafeLaunch, esOutline, esEditTools, esOrganize, esAsk, esMinutes, esSpeakers, esMeeting, esVoice, esTarget])
 
     private static let esPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -241,7 +241,6 @@ extension L10nTables {
         "Notes": "Notas",
         "Show a notes pane on the right (for what you understood, phrases to remember, and so on. What you write is saved automatically)": "Mostrar un panel de notas a la derecha (para lo que has entendido, frases para recordar, etc. Lo que escribas se guarda automáticamente)",
         "Translate the rest": "Traducir el resto",
-        "Translate": "Traducir",
         "Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac": "Traducir los segmentos que no están en “%1$@” con el LLM de tu Mac. Idioma de destino: %2$@",
         "Copy": "Copiar",
         "No matching segments": "No hay segmentos que coincidan",

@@ -51,6 +51,8 @@ import KikimimiCore
 /// AppModel の監査 (規則だけの段 → LLM の段) を 2 つの確認用の結果で通し、学習した直しの提案・反映・自動の直しを見る。
 /// そのあと、訳し直しの確認 (RETRANSLATE CHECK。UILoadRetranslateCheck.swift) も行う: 訳の付いた確認用の結果を、
 /// LLM の代わりで別の言語へ訳し直し、訳し直す前の版 (自動) が 1 つだけ残る事と、訳が新しい言語になる事を見る。
+/// そのあと、訳す先の確認 (TARGET CHECK。UILoadTranslateTargetCheck.swift) も行う: 日本語だけの結果で、結果の画面の
+/// 「訳す先」で英語を選んで訳せる事 (設定は変えない)・訳の在る結果で別の言語を選ぶと確かめる事・最中は選べない事を見る。
 ///
 /// 終了コードの数と、複数が失敗した時にどれを返すかは、KikimimiCore の `UILoadExit` (UILoadExit.swift) の表に在る。
 ///
@@ -115,12 +117,16 @@ enum UILoadSelfTest {
         let speakers = 30.0
         // オンライン会議の音の確認の段 (MEETING CHECK。にせ物の音で録音を 5 回、どれも数秒。絵 44・45) のぶんも足す (meeting)
         let meeting = 40.0
+        // 声でのやりとりの確認の段 (VOICE CHECK。にせ物のマイク・聞き取り・読み上げで、聞く・送る・読むを 6 回ほど。絵 46・47。30 秒ほど) のぶんも足す (voice)
+        let voice = 60.0
+        // 訳す先の確認の段 (TARGET CHECK。LLM の代わりで、翻訳を 3 回・訳し直しを 1 回、確かめの窓を 2 回。絵 48・49。十数秒) のぶんも足す (target)
+        let target = 40.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)
         let experiment = LoadRun.experimentEnabled ? 100.0 : 0.0
         // 一覧が終わりへ小刻みに追いつく (macOS 15 以降。burst ごとに 1 秒ほど) のを待つぶんと、止まるかの確かめのぶんも足す (catchUp)
         let catchUp = 20.0
-        let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers + meeting
+        let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers + meeting + voice + target
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
@@ -200,6 +206,10 @@ enum UILoadSelfTest {
         // 失敗した時の終了コードは、監査の流れの確認と同じ (UILoadExit.library)
         let retranslate = await load.retranslateCheck(root: libraryRoot, screenshots: screenshots)
         lines += retranslate.lines
+        // 訳す先の確認 (TARGET CHECK。UILoadTranslateTargetCheck.swift。絵 48・49): 結果の画面の「訳す先」と「〇〇に翻訳」を、
+        // LLM の代わりで最後まで通す。失敗した時の終了コードは、訳し直しの確認と同じ (UILoadExit.library。終了コードの表は変えていない)
+        let targetCheck = await load.translateTargetCheck(root: libraryRoot, screenshots: screenshots)
+        lines += targetCheck.lines
         // 横断検索の確認 (LIBRARY SEARCH CHECK。絵 30) と、フィラーを隠す確認 (FILLER CHECK)。
         // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library。終了コードの表は変えていない)
         let librarySearch = await load.librarySearchCheck(screenshots: screenshots)
@@ -257,6 +267,10 @@ enum UILoadSelfTest {
         }
         // 6. チャットの確認 (LLM もネットワークも使わない)。設定の画面の「追加学習」の、GGUF でない差分のお知らせも見る
         let chatFailed = await ChatCheck.run(model: model, screenshots: screenshots, lines: &lines)
+        // 声でのやりとりの確認 (VOICE CHECK。UILoadVoiceCheck.swift。絵 46・47)。
+        // 失敗した時の終了コードは、チャットの確認と同じ (UILoadExit.chat。終了コードの表は変えていない)
+        let voiceCheck = await load.voiceCheck(screenshots: screenshots)
+        lines += voiceCheck.lines
         let adapterMessageFailed = ChatCheck.adapterMessageCheck(lines: &lines)
         // 参考の段: 一覧の終わりを追いかけていない時に 300 行を足す (目安と比べず、終了コードにも入れない)。
         // 文字起こし中の結果の行が増えるので、ほかの測り・絵・確認がすべて終わったあとに置く
@@ -272,13 +286,13 @@ enum UILoadSelfTest {
         var failed: Set<UILoadExit> = []
         if slow { failed.insert(.slow) }
         if lineFailed { failed.insert(.line) }
-        if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || librarySearch.failed || filler.failed
+        if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || targetCheck.failed || librarySearch.failed || filler.failed
             || outline.failed || editTools.failed || organize.failed || ask.failed
             || minutesCheck.failed || speakersCheck.failed || meetingCheck.failed {
             failed.insert(.library)
         }
         if practiceFailed { failed.insert(.practice) }
-        if chatFailed { failed.insert(.chat) }
+        if chatFailed || voiceCheck.failed { failed.insert(.chat) }
         let code = UILoadExit.decide(failed: failed)
         // 確認の間に、人の本物の入力がアプリに届いていたら、その数を 1 行出す (合否・終了コードは変えない)
         if let note = SelfTestInput.shared.summaryLine { lines.append(note) }

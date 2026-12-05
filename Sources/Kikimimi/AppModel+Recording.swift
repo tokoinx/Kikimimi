@@ -29,6 +29,8 @@ extension AppModel {
     }
 
     private func startRecording(_ kind: RecordingKind = .microphone) async {
+        // チャットの声でのやりとりは、切にする (マイクを同時に 2 つ動かさない)
+        chat.voice.turnOff()
         let session: any RecordingSession
         if kind == .microphone {
             let recorder = makeMicrophone()

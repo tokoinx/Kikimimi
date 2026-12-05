@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// 韓国語
-    static let ko: [String: String] = merged([koPart1, koPart2, koPart3, koPart4, koPart5, koChat, koSafeLaunch, koOutline, koEditTools, koOrganize, koAsk, koMinutes, koSpeakers, koMeeting])
+    static let ko: [String: String] = merged([koPart1, koPart2, koPart3, koPart4, koPart5, koChat, koSafeLaunch, koOutline, koEditTools, koOrganize, koAsk, koMinutes, koSpeakers, koMeeting, koVoice, koTarget])
 
     private static let koPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -241,7 +241,6 @@ extension L10nTables {
         "Notes": "메모",
         "Show a notes pane on the right (for what you understood, phrases to remember, and so on. What you write is saved automatically)": "오른쪽에 메모 창을 표시합니다 (이해한 내용이나 기억할 표현 등을 적어 두세요. 적은 내용은 자동으로 저장됩니다)",
         "Translate the rest": "나머지 번역",
-        "Translate": "번역",
         "Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac": "%1$@ 외의 구간을 Mac의 LLM으로 번역합니다 (번역 언어: %2$@)",
         "Copy": "복사",
         "No matching segments": "일치하는 구간이 없습니다",

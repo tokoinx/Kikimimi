@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// タイ語
-    static let th: [String: String] = merged([thPart1, thPart2, thPart3, thPart4, thPart5, thChat, thSafeLaunch, thOutline, thEditTools, thOrganize, thAsk, thMinutes, thSpeakers, thMeeting])
+    static let th: [String: String] = merged([thPart1, thPart2, thPart3, thPart4, thPart5, thChat, thSafeLaunch, thOutline, thEditTools, thOrganize, thAsk, thMinutes, thSpeakers, thMeeting, thVoice, thTarget])
 
     private static let thPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -241,7 +241,6 @@ extension L10nTables {
         "Notes": "บันทึก",
         "Show a notes pane on the right (for what you understood, phrases to remember, and so on. What you write is saved automatically)": "แสดงช่องบันทึกทางขวา (สำหรับสิ่งที่เข้าใจ วลีที่อยากจำ ฯลฯ สิ่งที่เขียนจะบันทึกอัตโนมัติ)",
         "Translate the rest": "แปลส่วนที่เหลือ",
-        "Translate": "แปล",
         "Translate segments that are not in %1$@ into %2$@ with the LLM on your Mac": "แปลช่วงที่ไม่ใช่ภาษา%1$@เป็นภาษา%2$@ด้วย LLM บน Mac ของคุณ",
         "Copy": "คัดลอก",
         "No matching segments": "ไม่มีช่วงที่ตรงกัน",
