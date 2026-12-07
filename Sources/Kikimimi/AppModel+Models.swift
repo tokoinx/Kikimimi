@@ -177,7 +177,14 @@ extension AppModel {
 
     /// チャットの LLM。設定が空 (「監査・翻訳と同じ」) なら、監査・翻訳の LLM
     var chatLLM: LLMSelection {
-        chatLLMModelID.isEmpty ? currentLLM : llmSelection(id: chatLLMModelID)
+        // 本物の LLM で通す確認 (UILoadRealChatCheck) の間だけ、渡された gguf を使う (設定には書かない)
+        if UILoadHooks.isActive, let url = UILoadHooks.realChatModel {
+            let stem = url.deletingPathExtension().lastPathComponent
+            let spec = LLMCatalog.spec(id: stem)
+            return LLMSelection(id: spec?.id ?? "file:" + url.lastPathComponent, name: spec?.displayName ?? stem,
+                                url: url, spec: spec)
+        }
+        return chatLLMModelID.isEmpty ? currentLLM : llmSelection(id: chatLLMModelID)
     }
 
     /// チャットの LLM が、監査・翻訳の LLM と違うファイルか (違うと、監査・翻訳の最中は待ち、切り替えるたびに読み直す)
@@ -203,7 +210,13 @@ extension AppModel {
     var isLLMInstalled: Bool { isInstalled(currentLLM) }
 
     /// チャットの LLM が手元に在るか (チャットの窓は、こちらを見る)
-    var isChatLLMInstalled: Bool { isInstalled(chatLLM) }
+    var isChatLLMInstalled: Bool {
+        // 本物の LLM で通す確認の間は、渡された gguf が在るか
+        if UILoadHooks.isActive, let url = UILoadHooks.realChatModel {
+            return FileManager.default.fileExists(atPath: url.path)
+        }
+        return isInstalled(chatLLM)
+    }
 
     func refreshLLMInstalled() {
         installedLLMIDs = Set(LLMCatalog.all.filter { llmStore.isInstalled($0) }.map(\.id))

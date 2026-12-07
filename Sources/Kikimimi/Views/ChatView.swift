@@ -11,11 +11,22 @@ enum ChatWindow {
     static func all() -> [NSWindow] {
         NSApplication.shared.windows.filter { $0.identifier?.rawValue.hasPrefix(id) == true }
     }
+
+    /// チャットの窓が、今、画面に出ているか
+    @MainActor
+    static var isOnScreen: Bool {
+        NSApp.windows.contains { $0.identifier?.rawValue.hasPrefix(id) == true && $0.isVisible }
+    }
 }
 
 /// LLM とのチャットの窓。上から: リサーチの帯・やり取り・入力・小さな説明
 struct ChatView: View {
     @Environment(AppModel.self) private var model
+
+    /// 知らせの窓が、チャットの窓か
+    private static func isChatWindow(_ object: Any?) -> Bool {
+        (object as? NSWindow)?.identifier?.rawValue.hasPrefix(ChatWindow.id) == true
+    }
 
     var body: some View {
         let chat = model.chat
@@ -52,10 +63,38 @@ struct ChatView: View {
                 .environment(model)
                 .id(model.uiLanguage)
         }
-        // 窓を閉じた時、声でのやりとりを切にし、監査・翻訳の仕事が無ければ、LLM を手放す
+        // 窓が出た時: 指示の文を先に LLM に読ませる (先読み。走らせてよい時だけ)
+        .onAppear { chat.windowAppeared() }
+        // 指示の文が変わる設定が変わった時・LLM のほかの仕事や録音・文字起こしが終わった時も、先読みし直す
+        .onChange(of: model.chatLLM.url) { _, _ in chat.prewarm() }
+        .onChange(of: model.isChatLLMInstalled) { _, _ in chat.prewarm() }
+        .onChange(of: chat.researchOn) { _, _ in chat.prewarm() }
+        .onChange(of: model.chatAutoApply) { _, _ in chat.prewarm() }
+        .onChange(of: model.chatPrewarmOtherLLMWork || model.chatPrewarmRecordingOrTranscribing) { _, busy in
+            if !busy { chat.prewarm() }
+        }
+        // 窓を閉じた時、先読みを止め、声でのやりとりを切にし、監査・翻訳の仕事が無ければ、LLM を手放す。
+        // SwiftUI の Window は、閉じても中身を残すので、閉じた時に onDisappear は来ない (また開いた時の onAppear も来ない)。
+        // 窓そのものの知らせで、閉じた・また見えた、を受け取る
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            // 先読み・声・探し物を止め、答えの途中なら止めて (止めた答えは札を作らない)、LLM を外す。
+            // 閉じた事は、必ずここで片付ける (見えているかの覚えが食い違っていても、飛ばさない)
+            if Self.isChatWindow(note.object) {
+                chat.windowClosed()
+                // また画面に出たのを、窓の isVisible で見張る (画面が消えている・隠れている時は、下の知らせが来ない)
+                if let window = note.object as? NSWindow { chat.watchForReopen(of: window) }
+            }
+        }
+        // 予備: 見えた・隠れたの知らせ (見えた時だけ来る)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            guard Self.isChatWindow(note.object), let window = note.object as? NSWindow,
+                  window.isVisible, window.occlusionState.contains(.visible) else { return }
+            chat.windowShownAgain()
+        }
+        // 中身が消えた時: 画面の言語を変えると、窓は開いたまま中身だけが作り直される (呼ぶ側の .id)。
+        // 窓がまだ出ている間は、閉じた扱いにしない (声も LLM もそのまま)。窓がもう出ていない時だけ、予備として片付ける
         .onDisappear {
-            chat.voice.turnOff()
-            model.releaseLLMAfterChat()
+            if !ChatWindow.isOnScreen { chat.windowClosing() }
         }
     }
 }
@@ -200,19 +239,28 @@ struct ChatEmptyGuide: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        // 始めの例は、LLM を呼ばずに「出来る事」の札を出す。ほかは、押すと入力の欄に入る
+        let abilities = L("What can I do from here?")
         let examples = [
-            L("What can I change from here?"),
-            L("Turn off silence skipping"),
-            L("Translate into Korean from now on"),
+            L("Which models are downloaded?"),
+            L("Summarize the open recording"),
+            L("Turn off silence skipping")
         ]
         VStack(alignment: .leading, spacing: 10) {
-            // 頼んだ設定をすぐ変える時は、そう書く (切の時は、今までの文)
+            // 頼んだ事をすぐ始める時は、そう書く (切の時は、押すまで始めないと書く)
             Text(model.chatAutoApply
-                 ? L("Ask about Kikimimi, or ask it to change a setting. When you ask, settings change right away. You can undo with “Undo”.")
-                 : L("Ask about Kikimimi, or ask it to change a setting. Nothing changes until you press “Change”."))
+                 ? L("Ask about Kikimimi, change settings, download models, or translate and summarize recordings. When you ask, it starts right away. You can undo settings with “Undo”.")
+                 : L("Ask about Kikimimi, change settings, download models, or translate and summarize recordings. Nothing starts until you press a button."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Button {
+                model.chat.showAbilities(asked: abilities)
+            } label: {
+                Label(abilities, systemImage: "sparkles")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
             ForEach(examples, id: \.self) { example in
                 Button {
                     model.chat.draft = example
@@ -269,6 +317,9 @@ struct ChatExtrasView: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(extras.cards) { card in
                 ChatProposalCardView(card: card, messageID: messageID)
+            }
+            ForEach(extras.actionCards) { card in
+                ChatActionCardView(card: card, messageID: messageID)
             }
             ForEach(Array(extras.opens.enumerated()), id: \.offset) { _, open in
                 Button(open.page.map { L("Open “%@” in Settings…", $0.label) } ?? L("Open settings…")) {
@@ -430,21 +481,38 @@ struct ChatInputBar: View {
                         .disabled(!chat.canSend)
                 }
             }
-            // チャットの LLM と、頼んだ設定をすぐ変えるかのスイッチ (どちらも設定の画面と同じ値)
+            // チャットの LLM と、頼んだ事をすぐ行うかのスイッチ (どちらも設定の画面と同じ値)
             HStack(spacing: 8) {
                 ChatLLMMenu()
+                // LLM を呼ばずに「出来る事」の札を出す
+                Button {
+                    chat.showAbilities()
+                } label: {
+                    Label(L("What I can do"), systemImage: "sparkles")
+                }
+                .controlSize(.small)
+                .font(.caption)
+                .help(L("What I can do"))
+                .disabled(!ready || chat.isAnswering)
                 Spacer(minLength: 4)
-                Toggle(L("Apply requested settings right away"), isOn: $model.chatAutoApply)
+                Toggle(L("Do what I ask right away"), isOn: $model.chatAutoApply)
                     .toggleStyle(.checkbox)
                     .controlSize(.small)
                     .font(.caption)
             }
-            Text(model.chatAutoApply
-                 ? L("The LLM runs on this Mac. When you ask, settings change right away. You can undo with “Undo”.")
-                 : L("The LLM runs on this Mac. Settings change only after you press “Change”."))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            // 先読みの間は、同じ所に「準備しています」を重ねて出す (いつもの説明は透明にして残し、窓の高さを変えない)
+            ZStack(alignment: .topLeading) {
+                Text(model.chatAutoApply
+                     ? L("The LLM runs on this Mac. When you ask, it starts right away. You can undo settings with “Undo”.")
+                     : L("The LLM runs on this Mac. Nothing starts until you press a button."))
+                    .opacity(chat.isPriming ? 0 : 1)
+                if chat.isPriming {
+                    Text(L("Getting the LLM ready…"))
+                }
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// 韓国語
-    static let ko: [String: String] = merged([koPart1, koPart2, koPart3, koPart4, koPart5, koChat, koSafeLaunch, koOutline, koEditTools, koOrganize, koAsk, koMinutes, koSpeakers, koMeeting, koVoice, koTarget, koModels, koAgent])
+    static let ko: [String: String] = merged([koPart1, koPart2, koPart3, koPart4, koPart5, koChat, koSafeLaunch, koOutline, koEditTools, koOrganize, koAsk, koMinutes, koSpeakers, koMeeting, koVoice, koTarget, koModels, koAgent, koActions])
 
     private static let koPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -210,6 +210,7 @@ extension L10nTables {
         "The text for the LLM is too long (%1$d / %2$d tokens).": "LLM에 보낼 텍스트가 너무 깁니다 (%1$d / %2$d 토큰).",
         "The LLM failed to compute (llama.cpp error %d).": "LLM 계산에 실패했습니다 (llama.cpp 오류 %d).",
         "Could not prepare the LLM’s output format (grammar).": "LLM의 출력 형식(문법)을 준비할 수 없습니다.",
+        "The LLM’s small extra memory could not be used for this short check.": "이 짧은 확인에 LLM의 작은 추가 메모리를 사용할 수 없었습니다.",
         "Canceled.": "취소되었습니다.",
         "Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.": "추가 학습 어댑터(LoRA)를 불러올 수 없습니다: %@. 선택한 LLM과 같은 모델로 만든 것인지 확인해 주세요. 설정에서 어댑터를 제거하면 원래 모델을 사용합니다.",
         "Could not load the model: %@. The file may be damaged. Delete it in Settings and download it again.": "모델을 불러올 수 없습니다: %@. 파일이 손상되었을 수 있습니다. 설정에서 삭제한 뒤 다시 다운로드해 주세요.",

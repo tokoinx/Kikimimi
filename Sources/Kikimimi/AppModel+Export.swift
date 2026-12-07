@@ -7,8 +7,14 @@ import UniformTypeIdentifiers
 
 extension AppModel {
     // MARK: 書き出し
-    func export(as format: ExportFormat, content: ExportContent = .original) {
-        guard let job = selectedJob, let transcript = job.transcript else { return }
+    /// 選んでいる結果を書き出す (保存の窓で、利用者が場所を決める)。書いたら true、やめた・書けなかった時は false。
+    /// 確認用の起動で `UILoadHooks.chatExport` が在る時は、保存の窓を出さずに、その口に結果と形を渡す
+    @discardableResult
+    func export(as format: ExportFormat, content: ExportContent = .original) -> Bool {
+        guard let job = selectedJob, let transcript = job.transcript else { return false }
+        if let hook = UILoadHooks.chatExport, UILoadHooks.isActive || LaunchMode.current.isSelfTest {
+            return hook(job.id, format, content)
+        }
         let panel = NSSavePanel()
         let base = (job.name as NSString).deletingPathExtension
         // 訳・対訳は、その結果の訳す先の言語で書き出す (ファイルの名前の印も、その言語のコード)
@@ -16,13 +22,15 @@ extension AppModel {
         panel.nameFieldStringValue = "\(base.isEmpty ? "transcript" : base)\(content.fileSuffix(target: target)).\(format.fileExtension)"
         panel.allowedContentTypes = [Self.contentType(of: format)]
         panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
         do {
             // 設定「フィラーを隠す」が入なら、書き出す文からも隠す (保存した文は変えない)
             try Exporter.renderData(transcript, as: format, content: content, target: target, hideFillers: hideFillers)
                 .write(to: url, options: .atomic)
+            return true
         } catch {
             errorMessage = L("Could not save: %@", error.localizedDescription)
+            return false
         }
     }
 

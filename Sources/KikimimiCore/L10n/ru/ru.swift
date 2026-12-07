@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ロシア語
-    static let ru: [String: String] = merged([ruPart1, ruPart2, ruPart3, ruPart4, ruPart5, ruChat, ruSafeLaunch, ruOutline, ruEditTools, ruOrganize, ruAsk, ruMinutes, ruSpeakers, ruMeeting, ruVoice, ruTarget, ruModels, ruAgent])
+    static let ru: [String: String] = merged([ruPart1, ruPart2, ruPart3, ruPart4, ruPart5, ruChat, ruSafeLaunch, ruOutline, ruEditTools, ruOrganize, ruAsk, ruMinutes, ruSpeakers, ruMeeting, ruVoice, ruTarget, ruModels, ruAgent, ruActions])
 
     private static let ruPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -210,6 +210,7 @@ extension L10nTables {
         "The text for the LLM is too long (%1$d / %2$d tokens).": "Текст для LLM слишком длинный (токенов: %1$d / %2$d).",
         "The LLM failed to compute (llama.cpp error %d).": "Сбой вычислений LLM (ошибка llama.cpp %d).",
         "Could not prepare the LLM’s output format (grammar).": "Не удалось подготовить формат вывода LLM (грамматику).",
+        "The LLM’s small extra memory could not be used for this short check.": "Не удалось использовать небольшую дополнительную память LLM для этой короткой проверки.",
         "Canceled.": "Отменено.",
         "Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.": "Не удалось загрузить адаптер дообучения (LoRA): %@. Проверьте, что он создан из той же модели, что и выбранная LLM. Если удалить адаптер в настройках, будет использоваться исходная модель.",
         "Could not load the model: %@. The file may be damaged. Delete it in Settings and download it again.": "Не удалось загрузить модель: %@. Файл может быть повреждён. Удалите его в настройках и загрузите снова.",

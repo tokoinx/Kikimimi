@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// インドネシア語
-    static let id: [String: String] = merged([idPart1, idPart2, idPart3, idPart4, idPart5, idChat, idSafeLaunch, idOutline, idEditTools, idOrganize, idAsk, idMinutes, idSpeakers, idMeeting, idVoice, idTarget, idModels, idAgent])
+    static let id: [String: String] = merged([idPart1, idPart2, idPart3, idPart4, idPart5, idChat, idSafeLaunch, idOutline, idEditTools, idOrganize, idAsk, idMinutes, idSpeakers, idMeeting, idVoice, idTarget, idModels, idAgent, idActions])
 
     private static let idPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -210,6 +210,7 @@ extension L10nTables {
         "The text for the LLM is too long (%1$d / %2$d tokens).": "Teks untuk LLM terlalu panjang (%1$d / %2$d token).",
         "The LLM failed to compute (llama.cpp error %d).": "LLM gagal menghitung (galat llama.cpp %d).",
         "Could not prepare the LLM’s output format (grammar).": "Tidak dapat menyiapkan format keluaran LLM (tata bahasa).",
+        "The LLM’s small extra memory could not be used for this short check.": "Memori tambahan kecil LLM tidak dapat dipakai untuk pemeriksaan singkat ini.",
         "Canceled.": "Dibatalkan.",
         "Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.": "Tidak dapat memuat adaptor penyetelan lanjutan (LoRA): %@. Pastikan adaptor dibuat dari model yang sama dengan LLM yang dipilih. Jika Anda menghapus adaptor di Pengaturan, model aslinya yang digunakan.",
         "Could not load the model: %@. The file may be damaged. Delete it in Settings and download it again.": "Tidak dapat memuat model: %@. Berkas mungkin rusak. Hapus di Pengaturan lalu unduh lagi.",

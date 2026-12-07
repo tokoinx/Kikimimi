@@ -55,7 +55,12 @@ import KikimimiCore
 /// 「訳す先」で英語を選んで訳せる事 (設定は変えない)・訳の在る結果で別の言語を選ぶと確かめる事・最中は選べない事を見る。
 /// そのあと、モデルの名前と役目の確認 (MODELS CHECK。UILoadModelsCheck.swift) も行う: ツールバーの 2 つのピッカー・
 /// チャットの窓のピッカー・設定の画面のピッカーが同じ名前を出し、それぞれの設定だけを変える事を見る。
-/// チャットの確認のあとに、頼んだ設定をすぐ変える確認 (AGENT CHECK。UILoadAgentCheck.swift) も行う。
+/// チャットの確認のあとに、頼んだ事をすぐ行う確認 (AGENT CHECK。UILoadAgentCheck.swift) も行う。
+/// 終わりに、チャットの答えの動作の確認 (ACTIONS CHECK。UILoadActionsCheck.swift) も行う: 要約・訳・質問・ダウンロード・
+/// 開く・探す・書き出す・名前を変える札が、頼み方と危うさのとおりに走るか待つかを、LLM・ネットワーク・保存の窓を使わずに見る。
+/// 失敗はチャットの組 (終了コード 9) に入れる。
+///
+/// `--load-only` を付けると、重さの測りと絵だけを行い、機能の確認 (保存〜ACTIONS) を飛ばす (重さだけを早く見る時)。
 ///
 /// 終了コードの数と、複数が失敗した時にどれを返すかは、KikimimiCore の `UILoadExit` (UILoadExit.swift) の表に在る。
 ///
@@ -86,11 +91,15 @@ enum UILoadSelfTest {
         let screenshots = value(after: "--screenshots", in: arguments).map {
             URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)
         }
+        // `--load-only`: 重さを測るだけ (保存の確認から ACTIONS までの、機能の確認を飛ばす)
+        let loadOnly = arguments.contains("--load-only")
+        // `--chat-model <gguf>`: 最後に、本物の LLM でチャットの本当の道を通す (UILoadRealChatCheck.swift。無ければ飛ばす)
+        let chatModel = value(after: "--chat-model", in: arguments)
         let header = [
             LaunchLog.versionLine + " UI load self-test",
             LaunchLog.environmentLine,
-            "rows: \(rows), audio: \(audio?.path ?? "(none)")",
-        ]
+            "rows: \(rows), audio: \(audio?.path ?? "(none)")"
+        ] + (loadOnly ? ["UI LOAD: load only (feature checks are skipped)"] : [])
         // メインスレッドが止まったまま終わらないなら、別のスレッドから知らせて終わる
         // (8000 行では、段階と、行を作る手間を測るのとで 2 分近くかかることがある)
         // ウインドウの絵も残すときは、場面を出して落ち着くのを待つぶん、長くかかる
@@ -126,21 +135,26 @@ enum UILoadSelfTest {
         let target = 40.0
         // モデルの名前と役目の確認の段 (MODELS CHECK。ツールバー・チャットの窓・設定の窓を開いて、ピッカーを 4 回ほど選ぶ。絵 50・52。十数秒) のぶんも足す (models)
         let models = 40.0
-        // 頼んだ設定をすぐ変える確認の段 (AGENT CHECK。LLM の代わりの答えで 9 回ほど送る。絵 51。十数秒) のぶんも足す (agent)
+        // 頼んだ事をすぐ行う確認の段 (AGENT CHECK。LLM の代わりの答えで 9 回ほど送る。絵 51。十数秒) のぶんも足す (agent)
         let agent = 40.0
+        // チャットの動作の確認の段 (ACTIONS CHECK。LLM の代わりの答えで 20 回ほど送り、要約・翻訳・質問を LLM の代わりで。絵 53〜55。十数秒) のぶんも足す (actions)
+        let actions = 60.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)
         let experiment = LoadRun.experimentEnabled ? 100.0 : 0.0
         // 一覧が終わりへ小刻みに追いつく (macOS 15 以降。burst ごとに 1 秒ほど) のを待つぶんと、止まるかの確かめのぶんも足す (catchUp)
         let catchUp = 20.0
+        // 本物の LLM の確認の段 (REAL CHAT CHECK。先読み 300 秒 + 問 10 回ほど、それぞれ 240〜360 秒まで) のぶんも足す (realChat)
+        let realChat = chatModel != nil && !loadOnly ? 3600.0 : 0.0
         let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers + meeting + voice + target + models + agent
+            + actions + realChat
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
         }
         Task { @MainActor in
             await run(rows: rows, audio: audio, screenshots: screenshots, header: header,
-                      reportPath: reportPath)
+                      reportPath: reportPath, loadOnly: loadOnly, chatModel: chatModel)
         }
     }
 
@@ -151,7 +165,7 @@ enum UILoadSelfTest {
 
     @MainActor
     private static func run(rows: Int, audio: URL?, screenshots: URL?, header: [String],
-                            reportPath: String?) async {
+                            reportPath: String?, loadOnly: Bool, chatModel: String?) async {
         // 実行機の 1 行 (CI と手元を比べるため)
         var lines = header + [environmentDetailLine]
         // 一覧が、絵を残すときに動かす口を入れる (一覧が出る前に)
@@ -199,6 +213,47 @@ enum UILoadSelfTest {
             lines += await load.takeScreenshots(into: screenshots)
         }
 
+        // 機能の確認 (LIBRARY から ACTIONS まで)。`--load-only` の時は飛ばす
+        var failed: Set<UILoadExit> = []
+        if !loadOnly {
+            failed = await featureChecks(load: load, model: model, libraryRoot: libraryRoot, audio: audio,
+                                         screenshots: screenshots, lines: &lines)
+        }
+        // 参考の段: 一覧の終わりを追いかけていない時に 300 行を足す (目安と比べず、終了コードにも入れない)。
+        // 文字起こし中の結果の行が増えるので、ほかの測り・絵・確認がすべて終わったあとに置く
+        lines += await load.notFollowingRound()
+        // 一覧が終わりへ小刻みに追いつくのが、追いかけるのをやめると止まるか (UILoadTailCatchUp.swift。使っている時だけ)
+        lines += await load.tailCatchUpStopCheck()
+        // 実験の段 (UILoadExperiment.swift): 重くなる行の数で、足し方を変えて比べる (目安と比べず、終了コードにも入れない)
+        lines += await load.experimentRound()
+        // 参考の段 (UILoadTailJump.swift): 小刻みに追いつかない道 (「末尾へ」で頭から跳ぶ、600 行より多くいっぺんに増える)
+        // の重さ。目安と比べず、終了コードにも入れない。文字起こし中の結果の行が増えるので、いちばん後ろに置く
+        lines += await load.tailJumpReference()
+        // 本物の LLM の確認 (REAL CHAT CHECK。UILoadRealChatCheck.swift。絵 56〜62): 今在る確認が全部終わった後に。
+        // `--chat-model` が無い時は SKIPPED の 1 行だけ。失敗した時の終了コードは、チャットの確認と同じ (UILoadExit.chat)
+        if loadOnly {
+            lines.append("REAL CHAT CHECK SKIPPED (load only)")
+        } else {
+            let realChat = await load.realChatCheck(modelPath: chatModel, screenshots: screenshots)
+            lines += realChat.lines
+            if realChat.failed { failed.insert(.chat) }
+        }
+        // 失敗した確認を集め、返す 1 つを UILoadExit の表 (順) で決める
+        if slow { failed.insert(.slow) }
+        let code = UILoadExit.decide(failed: failed)
+        // 確認の間に、人の本物の入力がアプリに届いていたら、その数を 1 行出す (合否・終了コードは変えない)
+        if let note = SelfTestInput.shared.summaryLine { lines.append(note) }
+        if code == .ok { lines.append("UI LOAD OK") }
+        // 書きかけを待ってから、確認用のライブラリの一時フォルダを消す
+        model.flushLibrary()
+        try? FileManager.default.removeItem(at: libraryRoot)
+        finish(lines, code: code, reportPath: reportPath)
+    }
+
+    /// 機能の確認 (保存の確認から、チャットの動作の確認 ACTIONS まで)。出力の行を足し、失敗した確認の組を返す
+    @MainActor
+    private static func featureChecks(load: LoadRun, model: AppModel, libraryRoot: URL, audio: URL?, screenshots: URL?,
+                                      lines: inout [String]) async -> Set<UILoadExit> {
         // 保存の確認 (ふだんと同じ AppModel の関数で)。絵を残すときは、そのあとメモの欄・履歴の画面・ゴミ箱に入れるかの確かめの画面も撮る
         let library = await load.libraryCheck(root: libraryRoot)
         lines += library.lines
@@ -283,24 +338,16 @@ enum UILoadSelfTest {
         // 失敗した時の終了コードは、チャットの確認と同じ (UILoadExit.chat。終了コードの表は変えていない)
         let voiceCheck = await load.voiceCheck(screenshots: screenshots)
         lines += voiceCheck.lines
-        // 頼んだ設定をすぐ変える確認 (AGENT CHECK。UILoadAgentCheck.swift。絵 51)。
+        // 頼んだ事をすぐ行う確認 (AGENT CHECK。UILoadAgentCheck.swift。絵 51)。
         // 失敗した時の終了コードは、チャットの確認と同じ (UILoadExit.chat。終了コードの表は変えていない)
         let agentCheck = await ChatCheck.agentRun(model: model, screenshots: screenshots)
         lines += agentCheck.lines
         let adapterMessageFailed = ChatCheck.adapterMessageCheck(lines: &lines)
-        // 参考の段: 一覧の終わりを追いかけていない時に 300 行を足す (目安と比べず、終了コードにも入れない)。
-        // 文字起こし中の結果の行が増えるので、ほかの測り・絵・確認がすべて終わったあとに置く
-        lines += await load.notFollowingRound()
-        // 一覧が終わりへ小刻みに追いつくのが、追いかけるのをやめると止まるか (UILoadTailCatchUp.swift。使っている時だけ)
-        lines += await load.tailCatchUpStopCheck()
-        // 実験の段 (UILoadExperiment.swift): 重くなる行の数で、足し方を変えて比べる (目安と比べず、終了コードにも入れない)
-        lines += await load.experimentRound()
-        // 参考の段 (UILoadTailJump.swift): 小刻みに追いつかない道 (「末尾へ」で頭から跳ぶ、600 行より多くいっぺんに増える)
-        // の重さ。目安と比べず、終了コードにも入れない。文字起こし中の結果の行が増えるので、いちばん後ろに置く
-        lines += await load.tailJumpReference()
-        // 失敗した確認を集め、返す 1 つを UILoadExit の表 (順) で決める
+        // チャットの動作の確認 (ACTIONS CHECK。UILoadActionsCheck.swift。絵 53〜55)。
+        // 失敗した時の終了コードは、チャットの確認と同じ (UILoadExit.chat。終了コードの表は変えていない)
+        let actionsCheck = await load.actionsCheck(screenshots: screenshots)
+        lines += actionsCheck.lines
         var failed: Set<UILoadExit> = []
-        if slow { failed.insert(.slow) }
         if lineFailed { failed.insert(.line) }
         if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || targetCheck.failed || modelsCheck.failed
             || librarySearch.failed || filler.failed
@@ -309,15 +356,8 @@ enum UILoadSelfTest {
             failed.insert(.library)
         }
         if practiceFailed { failed.insert(.practice) }
-        if chatFailed || voiceCheck.failed || agentCheck.failed { failed.insert(.chat) }
-        let code = UILoadExit.decide(failed: failed)
-        // 確認の間に、人の本物の入力がアプリに届いていたら、その数を 1 行出す (合否・終了コードは変えない)
-        if let note = SelfTestInput.shared.summaryLine { lines.append(note) }
-        if code == .ok { lines.append("UI LOAD OK") }
-        // 書きかけを待ってから、確認用のライブラリの一時フォルダを消す
-        model.flushLibrary()
-        try? FileManager.default.removeItem(at: libraryRoot)
-        finish(lines, code: code, reportPath: reportPath)
+        if chatFailed || voiceCheck.failed || agentCheck.failed || actionsCheck.failed { failed.insert(.chat) }
+        return failed
     }
 
     private static func finish(_ lines: [String], code: UILoadExit, reportPath: String?) -> Never {

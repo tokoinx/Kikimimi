@@ -18,15 +18,20 @@ public struct LlamaOptions: Sendable {
     public var adapterPath: String?
     /// 差分を効かせる強さ (1 = 学習したとおり)
     public var adapterScale: Float
+    /// `LLMCacheUse.side` の依頼に使う、小さい別の文脈の長さ (トークン数)。初めて要る時に作る。0 なら作らない
+    /// (その時の `.side` は `.none` と同じ道で動く)
+    public var sideContextLength: Int
 
     public init(contextLength: Int = 8192, batchSize: Int = 512, gpuLayers: Int = -1,
-                threads: Int = LlamaOptions.recommendedThreads, adapterPath: String? = nil, adapterScale: Float = 1) {
+                threads: Int = LlamaOptions.recommendedThreads, adapterPath: String? = nil, adapterScale: Float = 1,
+                sideContextLength: Int = 1024) {
         self.contextLength = contextLength
         self.batchSize = batchSize
         self.gpuLayers = gpuLayers
         self.threads = threads
         self.adapterPath = adapterPath
         self.adapterScale = adapterScale
+        self.sideContextLength = sideContextLength
     }
 
     public static var recommendedThreads: Int {
@@ -40,6 +45,9 @@ public struct LlamaOptions: Sendable {
 ///
 /// 生成はブロッキングで、同時に 1 本だけ (内部のロックで直列化する)。バックグラウンドのスレッドから呼ぶこと。
 /// 出力は貪欲法 (毎回いちばん確からしいトークン) で決めるので、同じ入力には同じ答えを返す。
+///
+/// 依頼の `cache` が `.none` (既定) なら、毎回まっさらな状態から全部読む。`.main`・`.side` なら、
+/// 前の回と同じ頭の部分 (KV キャッシュに残っている分) を読み直さずに使い回す。
 public final class LlamaEngine: TextGenerating, @unchecked Sendable {
     public let modelPath: String
     /// 重ねている追加学習の差分 (無ければ nil)
@@ -65,6 +73,70 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
     private let lock = NSLock()
     /// 最後の generate が、どうして出すのをやめたか (lock の中で読み書きする)
     private var finishReason: Finish = .complete
+
+    /// 主の文脈と、そこに今入っているトークンの並び (`.main` の使い回しに使う)
+    private let mainSlot: CacheSlot
+    /// `.side` の為の小さい別の文脈 (初めて要る時に作る。作れなかったら、二度は試さない)
+    private var sideSlot: CacheSlot?
+    private var sideFailed = false
+    private let sideContextLength: Int
+    /// 別の文脈を作る時の設定 (主の文脈と同じ物から、長さだけを変える)
+    private let contextParams: llama_context_params
+    /// 重ねている差分 (別の文脈にも同じ物を重ねる)
+    private let adapter: OpaquePointer?
+    private let adapterScale: Float
+    /// KV の後ろだけを消す事が出来ないモデルか (再帰の状態を持つ・ハイブリッド・窓つきの注意)。
+    /// その時は、決まった所で「部分の状態」を写しておき (`Checkpoint`)、そこへ戻してから続きを読む
+    private let needsCheckpoints: Bool
+    /// 直近の 1 回の数え (lock の中で読み書きする)
+    private var lastRun: LlamaRunStats?
+
+    /// 1 つの文脈に残しておく「部分の状態」の写しの数の上限
+    private static let maxCheckpoints = 4
+
+    /// 直近の generate の数え。まだ 1 回も走っていない時は nil。
+    /// 失敗・取り消しで終わった回も、そこまでの数を残す
+    public var lastStats: LlamaRunStats? {
+        lock.lock()
+        defer { lock.unlock() }
+        return lastRun
+    }
+
+    /// 使い回しの為に写しておいた「部分の状態」の、全部の大きさ (バイト。主と別の文脈の合計)
+    public var checkpointBytes: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return ([mainSlot] + (sideSlot.map { [$0] } ?? [])).reduce(0) { sum, slot in
+            sum + slot.checkpoints.reduce(0) { $0 + $1.data.count }
+        }
+    }
+
+    /// このモデルが、使い回しに「部分の状態」の写しを使うか (KV の後ろだけを消せないモデル)
+    public var usesCheckpoints: Bool { needsCheckpoints }
+
+    /// `.side` の為の別の文脈を、もう作ったか (作るのは、初めて `.side` を読む時。確かめ・試験用)
+    public var sideContextCreated: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return sideSlot != nil
+    }
+
+    /// `.side` の依頼を使えるか: 別の文脈の長さが 0 より大きく、作るのに失敗していない
+    /// (まだ作っていなくても true。読み込んだ直後の初めの回でも、答えの前の確かめを走らせる為)
+    public var canUseSideContext: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return sideContextLength > 0 && !sideFailed
+    }
+
+    /// この依頼が、別の文脈に入るか (依頼の全部 + 答えの上限 + 余り 8 が、別の文脈の長さ以下)。使えない時は false
+    public func fitsSideContext(_ prompt: LLMPrompt) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard sideContextLength > 0, !sideFailed, let built = try? promptTokens(prompt) else { return false }
+        let limit = sideSlot?.contextLength ?? sideContextLength
+        return built.tokens.count + max(0, prompt.maxTokens) + 8 <= min(limit, sideContextLength)
+    }
 
     /// generate が出すのをやめた訳
     public enum Finish: Sendable, Equatable {
@@ -146,6 +218,7 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
         }
 
         // 追加学習の差分 (LoRA) を重ねる。読み込んだ差分は、モデルを手放すときにいっしょに解放される
+        var loadedAdapter: OpaquePointer? = nil
         if let adapterPath = options.adapterPath {
             var adapters: [OpaquePointer?] = [llama_adapter_lora_init(model, adapterPath)]
             var scales: [Float] = [options.adapterScale]
@@ -154,8 +227,14 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
                 llama_model_free(model)
                 throw LLMError.adapterLoadFailed(adapterPath)
             }
+            loadedAdapter = adapters[0]
         }
         self.adapterPath = options.adapterPath
+        self.adapter = loadedAdapter
+        self.adapterScale = options.adapterScale
+        self.contextParams = cparams
+        self.sideContextLength = max(0, options.sideContextLength)
+        self.needsCheckpoints = llama_model_is_recurrent(model) || llama_model_is_hybrid(model) || llama_model_n_swa(model) > 0
 
         // 入れ物の大きさは、llama.cpp が context の n_batch から決める (今までと同じ n_batch 個まで入る)
         guard let batch = llama_batch_ext_init(context) else {
@@ -172,6 +251,8 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
         self.contextLength = Int(llama_n_ctx(context))
         self.batchSize = Int(cparams.n_batch)
         self.vocabSize = Int(llama_vocab_n_tokens(vocab))
+        self.mainSlot = CacheSlot(context: context, batch: batch, contextLength: Int(llama_n_ctx(context)),
+                                  batchSize: Int(cparams.n_batch))
 
         var desc = [CChar](repeating: 0, count: 256)
         let n = llama_model_desc(model, &desc, desc.count)
@@ -218,6 +299,10 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
     }
 
     deinit {
+        if let sideSlot {
+            llama_batch_ext_free(sideSlot.batch)
+            llama_free(sideSlot.context)
+        }
         llama_batch_ext_free(batch)
         llama_free(context)
         llama_model_free(model)
@@ -249,15 +334,19 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         finishReason = .limit
+        // 読む前に投げた回に、前の回の数を残さない
+        lastRun = nil
         if shouldCancel() { throw LLMError.cancelled }
 
         // 文をトークンに分けられない時は、黙って空の答えを返さずに -102 で止める
-        let tokens = try promptTokens(prompt)
+        let built = try promptTokens(prompt)
+        let tokens = built.tokens
         // 空の依頼は、出す物が無いので、書き終えた扱いで戻る (上限に届いた訳ではない)
         guard !tokens.isEmpty else {
             finishReason = .complete
             return ""
         }
+        // 文脈に入るかの検査は、使い回すかどうかに関わらず、依頼の全部の長さで行う
         let limit = contextLength - 8
         guard tokens.count < limit else { throw LLMError.promptTooLong(tokens: tokens.count, limit: limit) }
         let maxNew = max(0, min(prompt.maxTokens, contextLength - tokens.count - 1))
@@ -269,61 +358,282 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
         }
         defer { if let grammar { llama_sampler_free(grammar) } }
 
-        // 毎回まっさらな状態から読む (前の依頼の内容を引きずらない)
-        llama_memory_clear(llama_get_memory(context), true)
-
-        var position = 0
-        while position < tokens.count {
-            if shouldCancel() { throw LLMError.cancelled }
-            let n = min(batchSize, tokens.count - position)
-            let isLast = position + n == tokens.count
-            try fillBatch(tokens[position..<(position + n)], startingAt: position, wantLastLogits: isLast)
-            try LLMBatchCheck.processed(llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch))
-            position += n
+        // どの文脈で読むか。`.side` で、別の文脈が作れない・依頼が入らない時は、主の文脈に落とさず、誤りを返す
+        // (主の文脈の覚えを消さない。呼ぶ側が「確かめていない」として扱う)
+        let use = prompt.cache
+        var slot = mainSlot
+        if use == .side {
+            guard let side = sideSlotIfFits(promptTokens: tokens.count, maxTokens: prompt.maxTokens) else {
+                throw LLMError.sideContextUnavailable
+            }
+            slot = side
         }
 
-        let banned = prompt.japaneseOnly ? japaneseBanList() : nil
-        var output: [UInt8] = []
-        var lineStart = 0
-        var recent: [llama_token] = []
-        // onText に渡し終えたバイト数 (同じ文を二度渡さない)
-        var sent = 0
-        // やめた訳。ループを最後まで回った・上限で抜けた時は「上限」のまま
-        var finish: Finish = .limit
-        for step in 0..<maxNew {
-            if shouldCancel() { throw LLMError.cancelled }
-            guard let token = pick(grammar: grammar, recent: recent, banned: banned) else {
-                finish = .noCandidate
-                break
+        var stats = LlamaRunStats(cache: use, promptTokens: tokens.count, reusedTokens: 0, readTokens: 0,
+                                  promptSeconds: 0, generatedTokens: 0, generateSeconds: 0)
+        defer { lastRun = stats }
+
+        let keep: Int
+        if use == .none {
+            // 毎回まっさらな状態から読む (前の依頼の内容を引きずらない)。覚えている並びも空にする
+            llama_memory_clear(llama_get_memory(context), true)
+            mainSlot.forget()
+            keep = 0
+        } else {
+            keep = reuse(slot, for: tokens)
+        }
+        stats.reusedTokens = keep
+        // 「部分の状態」を写す所 (使い回しの時だけ。今回新しく読む所の中だけ)
+        let marks = use != .none && needsCheckpoints ? built.marks.filter { $0 > keep && $0 < tokens.count } : []
+
+        do {
+            var position = keep
+            let promptStart = DispatchTime.now().uptimeNanoseconds
+            while position < tokens.count {
+                if shouldCancel() { throw LLMError.cancelled }
+                var end = min(position + slot.batchSize, tokens.count)
+                if let mark = marks.first(where: { $0 > position }), mark < end { end = mark }
+                let isLast = end == tokens.count
+                try fillBatch(slot.batch, tokens[position..<end], startingAt: position, wantLastLogits: isLast)
+                try LLMBatchCheck.processed(llama_process(slot.context, LLAMA_PROCESS_TYPE_DECODE, slot.batch))
+                // 読めた分だけを、KV に入っている並びに足す
+                if use != .none { slot.tokens += tokens[position..<end] }
+                stats.readTokens += end - position
+                position = end
+                stats.promptSeconds = Double(DispatchTime.now().uptimeNanoseconds - promptStart) / 1e9
+                if marks.contains(position) { saveCheckpoint(slot) }
             }
-            if llama_vocab_is_eog(vocab, token) {
-                finish = .complete
-                break
-            }
-            if let grammar { llama_sampler_accept(grammar, token) }
-            output += piece(token)
-            if let onText {
-                let ready = UTF8Prefix.completeLength(output)
-                if ready > sent {
-                    sent = ready
-                    onText(String(decoding: output[..<ready], as: UTF8.self))
+
+            let generateStart = DispatchTime.now().uptimeNanoseconds
+            let banned = prompt.japaneseOnly ? japaneseBanList() : nil
+            var output: [UInt8] = []
+            var lineStart = 0
+            var recent: [llama_token] = []
+            // onText に渡し終えたバイト数 (同じ文を二度渡さない)
+            var sent = 0
+            // やめた訳。ループを最後まで回った・上限で抜けた時は「上限」のまま
+            var finish: Finish = .limit
+            for step in 0..<maxNew {
+                if shouldCancel() { throw LLMError.cancelled }
+                guard let token = pick(slot.context, grammar: grammar, recent: recent, banned: banned) else {
+                    finish = .noCandidate
+                    break
                 }
+                if llama_vocab_is_eog(vocab, token) {
+                    finish = .complete
+                    break
+                }
+                if let grammar { llama_sampler_accept(grammar, token) }
+                output += piece(token)
+                stats.generatedTokens += 1
+                stats.generateSeconds = Double(DispatchTime.now().uptimeNanoseconds - generateStart) / 1e9
+                if let onText {
+                    let ready = UTF8Prefix.completeLength(output)
+                    if ready > sent {
+                        sent = ready
+                        onText(String(decoding: output[..<ready], as: UTF8.self))
+                    }
+                }
+                if let newline = output.lastIndex(of: 0x0A), newline >= lineStart { lineStart = newline + 1 }
+                // 1 行が長すぎる: 同じ語の繰り返しなどの暴走。ここで打ち切る
+                if let limit = prompt.maxLineBytes, output.count - lineStart > limit { break }
+                recent.append(token)
+                if recent.count > Self.repeatWindow { recent.removeFirst() }
+                guard step + 1 < maxNew else { break }
+                try fillBatch(slot.batch, [token][...], startingAt: position, wantLastLogits: true)
+                try LLMBatchCheck.processed(llama_process(slot.context, LLAMA_PROCESS_TYPE_DECODE, slot.batch))
+                if use != .none { slot.tokens.append(token) }
+                position += 1
             }
-            if let newline = output.lastIndex(of: 0x0A), newline >= lineStart { lineStart = newline + 1 }
-            // 1 行が長すぎる: 同じ語の繰り返しなどの暴走。ここで打ち切る
-            if let limit = prompt.maxLineBytes, output.count - lineStart > limit { break }
-            recent.append(token)
-            if recent.count > Self.repeatWindow { recent.removeFirst() }
-            guard step + 1 < maxNew else { break }
-            try fillBatch([token][...], startingAt: position, wantLastLogits: true)
-            try LLMBatchCheck.processed(llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch))
-            position += 1
+            stats.generateSeconds = Double(DispatchTime.now().uptimeNanoseconds - generateStart) / 1e9
+            let text = String(decoding: output, as: UTF8.self)
+            // 終わりに読み切れないかけらが残った時も、最後に渡す文を返す文と同じにする
+            if let onText, sent < output.count { onText(text) }
+            finishReason = finish
+            return text
+        } catch LLMError.cancelled {
+            // 取り消し: 読めた分だけが並びに入っているので、使い回しはそのまま保てる
+            throw LLMError.cancelled
+        } catch {
+            // 読むのに失敗した: KV に何が残ったか確かでないので、全部消して並びも空にする (安全の側に倒す)
+            llama_memory_clear(llama_get_memory(slot.context), true)
+            slot.forget()
+            throw error
         }
-        let text = String(decoding: output, as: UTF8.self)
-        // 終わりに読み切れないかけらが残った時も、最後に渡す文を返す文と同じにする
-        if let onText, sent < output.count { onText(text) }
-        finishReason = finish
-        return text
+    }
+
+    /// 先読み: 依頼の頭 (system の文と例の終わりの印まで) だけを読んで、頭の覚えを作る。答えは作らない。
+    /// もう読んである時 (前の回と頭が同じ) は、すぐ返る。`prompt.cache` が `.main` の時だけ働く (ほかは何もしない)。
+    /// 束の合間に `shouldCancel` を見て、止めた時は `LLMError.cancelled` を投げ、主の文脈の覚えを「何も読んでいない」に戻す
+    /// (読みかけを、次の回が正しい頭として使わないように)。
+    /// 戻り値: 読んだトークンの数 (もう読んであれば 0)
+    @discardableResult
+    public func prime(_ prompt: LLMPrompt, shouldCancel: () -> Bool) throws -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        // .main でない時は、何もしない (数も変えない)
+        guard prompt.cache == .main else { return 0 }
+        // 読む前に投げた回に、前の回の数を残さない
+        lastRun = nil
+        if shouldCancel() { throw LLMError.cancelled }
+        let built = try promptTokens(prompt)
+        // 頭の終わり (指示の文と例の後ろ)。区切りが分からない形の依頼は、先読みしない
+        guard let end = built.marks.last, end > 0, end <= built.tokens.count else { return 0 }
+        let head = Array(built.tokens[..<end])
+        let limit = contextLength - 8
+        guard head.count < limit else { throw LLMError.promptTooLong(tokens: head.count, limit: limit) }
+        let slot = mainSlot
+
+        var stats = LlamaRunStats(cache: .main, promptTokens: head.count, reusedTokens: 0, readTokens: 0,
+                                  promptSeconds: 0, generatedTokens: 0, generateSeconds: 0)
+        defer { lastRun = stats }
+        // もう読んである: 覚えている並びの頭が、今の頭と同じ
+        if slot.tokens.count >= head.count, Array(slot.tokens[..<head.count]) == head {
+            stats.reusedTokens = head.count
+            return 0
+        }
+        let keep = reuse(slot, for: head)
+        stats.reusedTokens = keep
+        let marks = needsCheckpoints ? built.marks.filter { $0 > keep && $0 <= head.count } : []
+        // 旗の関数を、止める口 (llama.cpp の abort_callback) に渡す間だけ持つ
+        return try withoutActuallyEscaping(shouldCancel) { cancel in
+            // 先読みの間だけ、束の途中でも止められるようにする (llama.cpp が計算の合間に旗を見る)。
+            // 終わったら必ず外す (答えの生成・.none の仕事には効かせない)
+            let abortBox = AbortBox(shouldCancel: cancel)
+            llama_set_abort_callback(slot.context, { data in
+                guard let data else { return false }
+                return Unmanaged<AbortBox>.fromOpaque(data).takeUnretainedValue().check()
+            }, Unmanaged.passUnretained(abortBox).toOpaque())
+            defer {
+                llama_set_abort_callback(slot.context, nil, nil)
+                withExtendedLifetime(abortBox) {}
+            }
+            do {
+                var position = keep
+                let start = DispatchTime.now().uptimeNanoseconds
+                while position < head.count {
+                    if shouldCancel() { throw LLMError.cancelled }
+                    var stop = min(position + slot.batchSize, head.count)
+                    if let mark = marks.first(where: { $0 > position }), mark < stop { stop = mark }
+                    try fillBatch(slot.batch, head[position..<stop], startingAt: position, wantLastLogits: stop == head.count)
+                    let processed = llama_process(slot.context, LLAMA_PROCESS_TYPE_DECODE, slot.batch)
+                    // 束の途中で止めた (旗を見て、計算を打ち切った): 失敗でなく、止めた事にする
+                    if abortBox.fired { throw LLMError.cancelled }
+                    try LLMBatchCheck.processed(processed)
+                    slot.tokens += head[position..<stop]
+                    stats.readTokens += stop - position
+                    position = stop
+                    stats.promptSeconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
+                    if marks.contains(position) { saveCheckpoint(slot) }
+                }
+                return stats.readTokens
+            } catch {
+                // 止めた・失敗した: 読みかけの覚えを捨てる (次の回は、頭から全部読む)
+                llama_memory_clear(llama_get_memory(slot.context), true)
+                slot.forget()
+                throw error
+            }
+        }
+    }
+
+    // MARK: - 頭の使い回し
+
+    /// 別の文脈を (無ければ作って) 返す。作れない・依頼と答えの上限が入らない時は nil
+    private func sideSlotIfFits(promptTokens: Int, maxTokens: Int) -> CacheSlot? {
+        // 答えの上限が主の文脈と同じに取れる時だけ使う (出る文を .none と変えない為)
+        guard sideContextLength > 0, promptTokens + max(0, maxTokens) + 8 <= sideContextLength else { return nil }
+        if sideSlot == nil, !sideFailed {
+            sideSlot = makeSideSlot()
+            if sideSlot == nil { sideFailed = true }
+        }
+        guard let side = sideSlot, promptTokens + max(0, maxTokens) + 8 <= side.contextLength else { return nil }
+        return side
+    }
+
+    /// 同じモデルから、小さい別の文脈を作る (主の文脈と同じ設定で、長さだけを変える。差分も同じ物を重ねる)
+    private func makeSideSlot() -> CacheSlot? {
+        var cparams = contextParams
+        cparams.n_ctx = UInt32(sideContextLength)
+        cparams.n_batch = min(cparams.n_batch, UInt32(sideContextLength))
+        cparams.n_ubatch = min(cparams.n_ubatch, cparams.n_batch)
+        guard let ctx = llama_init_from_model(model, cparams) else { return nil }
+        if let adapter {
+            var adapters: [OpaquePointer?] = [adapter]
+            var scales: [Float] = [adapterScale]
+            guard llama_set_adapters_lora(ctx, &adapters, 1, &scales) == 0 else {
+                llama_free(ctx)
+                return nil
+            }
+        }
+        guard let sideBatch = llama_batch_ext_init(ctx) else {
+            llama_free(ctx)
+            return nil
+        }
+        return CacheSlot(context: ctx, batch: sideBatch, contextLength: Int(llama_n_ctx(ctx)), batchSize: Int(cparams.n_batch))
+    }
+
+    /// 前の回に KV に入れた並びのうち、今の依頼と頭から同じ所までを残し、残した数を返す (0 なら全部消してある)。
+    /// 最後の 1 トークンは必ず読ませる (次の字の確率を得る為)
+    private func reuse(_ slot: CacheSlot, for tokens: [llama_token]) -> Int {
+        let memory = llama_get_memory(slot.context)
+        func startOver() -> Int {
+            llama_memory_clear(memory, true)
+            slot.forget()
+            return 0
+        }
+        /// 決めた事の後に残す写しだけを残す (決め方は Core の checkpointsAfter)
+        func trimCheckpoints(_ plan: LLMCacheReuse.Plan) {
+            let keepCounts = LLMCacheReuse.checkpointsAfter(plan, checkpoints: slot.checkpoints.map(\.count))
+            slot.checkpoints.removeAll { !keepCounts.contains($0.count) }
+        }
+        // 決め方は Core (LLMCacheReuse) の 1 か所。ここは、その通りに KV を動かすだけ
+        let plan = LLMCacheReuse.plan(previous: slot.tokens, current: tokens, checkpoints: slot.checkpoints.map(\.count),
+                                      usesCheckpoints: needsCheckpoints)
+        let restoreTo: Int
+        switch plan {
+        case .startOver:
+            return startOver()
+        case .keep(let common):
+            if common == slot.tokens.count { return common }
+            // 後ろを消すだけ (位置は 0 から common - 1 が残り、続きは common から入れる)
+            guard llama_memory_seq_rm(memory, 0, llama_pos(common), -1) else { return startOver() }
+            slot.tokens.removeSubrange(common...)
+            trimCheckpoints(plan)
+            return common
+        case .restore(let count):
+            restoreTo = count
+        }
+        // 再帰の状態を持つモデルなど: 同じ所より手前で写しておいた「部分の状態」へ戻し、その後ろの KV を消す
+        trimCheckpoints(plan)
+        guard let checkpoint = slot.checkpoints.last, checkpoint.count == restoreTo else { return startOver() }
+        let flags = llama_state_seq_flags(LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)
+        let restored = checkpoint.data.withUnsafeBufferPointer { buffer in
+            llama_state_seq_set_data_ext(slot.context, buffer.baseAddress, buffer.count, 0, flags)
+        }
+        guard restored > 0, llama_memory_seq_rm(memory, 0, llama_pos(checkpoint.count), -1) else { return startOver() }
+        slot.tokens.removeSubrange(checkpoint.count...)
+        return checkpoint.count
+    }
+
+    /// 今の「部分の状態」(再帰の状態・窓つきの注意の KV) を写して、並びの今の長さと一緒に覚える。
+    /// 写せない時は、何もしない (次の回が、使い回せずに全部読むだけ)
+    private func saveCheckpoint(_ slot: CacheSlot) {
+        let flags = llama_state_seq_flags(LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)
+        let size = llama_state_seq_get_size_ext(slot.context, 0, flags)
+        guard size > 0 else { return }
+        var data = [UInt8](repeating: 0, count: size)
+        let written = data.withUnsafeMutableBufferPointer { buffer in
+            llama_state_seq_get_data_ext(slot.context, buffer.baseAddress, size, 0, flags)
+        }
+        guard written > 0, written <= size else { return }
+        if written < size { data.removeSubrange(written...) }
+        let count = slot.tokens.count
+        // 残す位置の決め方は Core (LLMCacheReuse)。多すぎたら、いちばん手前 (指示文の終わり) は残し、その次から捨てる
+        let keepCounts = LLMCacheReuse.checkpointsAfterSaving(slot.checkpoints.map(\.count), newCount: count,
+                                                              limit: Self.maxCheckpoints)
+        slot.checkpoints.removeAll { $0.count >= count }
+        slot.checkpoints.append(Checkpoint(count: count, data: data))
+        slot.checkpoints.removeAll { !keepCounts.contains($0.count) }
     }
 
     // MARK: - 実装
@@ -336,7 +646,8 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
     /// 位置か出力の印を入れられなかった時は、llama.cpp に無い番号 -100 (位置)・-101 (出力の印) を使う。
     /// 文をトークンに分けられなかった時 (`tokenize`) は -102 を使う。
     /// 番号の決まりは `LLMBatchCheck` (KikimimiCore) に在り、試験はそちらで確かめる
-    private func fillBatch(_ tokens: ArraySlice<llama_token>, startingAt start: Int, wantLastLogits: Bool) throws {
+    private func fillBatch(_ batch: OpaquePointer, _ tokens: ArraySlice<llama_token>, startingAt start: Int,
+                           wantLastLogits: Bool) throws {
         llama_batch_ext_clear(batch)
         for (k, token) in tokens.enumerated() {
             let idx = try LLMBatchCheck.added(llama_batch_ext_add_token(batch, 0, token))
@@ -364,7 +675,8 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
     /// 次のトークンを選ぶ。文法があれば、文法に合うものの中でいちばん確からしいもの。
     /// 上位の候補だけで文法を確かめ、どれも合わないときだけ全語彙を確かめる (毎回全語彙を確かめると遅い)。
     /// banned に当たるトークンは選ばない。
-    private func pick(grammar: UnsafeMutablePointer<llama_sampler>?, recent: [llama_token], banned: [Bool]?) -> llama_token? {
+    private func pick(_ context: OpaquePointer, grammar: UnsafeMutablePointer<llama_sampler>?, recent: [llama_token],
+                      banned: [Bool]?) -> llama_token? {
         guard let logits = llama_get_logits_ith(context, -1) else { return nil }
         let recentSet = Set(recent)
         func adjusted(_ id: llama_token, _ value: Float) -> Float {
@@ -489,11 +801,13 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
     }
 
     /// プロンプトのトークン。ChatML は「会話の枠」だけを特別なトークンとして読み、中身はふつうの文字として読む
-    /// (中身に <|im_end|> などが紛れても、会話の区切りにならない)
-    private func promptTokens(_ prompt: LLMPrompt) throws -> [llama_token] {
+    /// (中身に <|im_end|> などが紛れても、会話の区切りにならない)。
+    /// `marks` は、次の回と頭が同じになりやすい区切り (指示文の終わり・今の発言の始まり) のトークンの位置
+    private func promptTokens(_ prompt: LLMPrompt) throws -> (tokens: [llama_token], marks: [Int]) {
         switch format {
         case .chatML(let skipThinking):
             var tokens: [llama_token] = []
+            var marks: [Int] = []
             if llama_vocab_get_add_bos(vocab), llama_vocab_bos(vocab) >= 0 {
                 tokens.append(llama_vocab_bos(vocab))
             }
@@ -502,6 +816,7 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
             try frame("<|im_start|>system\n")
             try content(prompt.system)
             try frame("<|im_end|>\n")
+            marks.append(tokens.count)
             for example in prompt.examples {
                 try frame("<|im_start|>user\n")
                 try content(example.user)
@@ -509,11 +824,12 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
                 try content(example.assistant)
                 try frame("<|im_end|>\n")
             }
+            if marks.last != tokens.count { marks.append(tokens.count) }
             try frame("<|im_start|>user\n")
             try content(prompt.user)
             try frame("<|im_end|>\n<|im_start|>assistant\n")
             if skipThinking { try frame("<think>\n\n</think>\n\n") }
-            return tokens
+            return (tokens, marks)
         case .builtin(let template):
             var messages: [(role: String, content: String)] = [("system", sanitize(prompt.system))]
             for example in prompt.examples {
@@ -522,7 +838,8 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
             }
             messages.append(("user", sanitize(prompt.user)))
             let text = LlamaEngine.applyTemplate(template, messages) ?? messages.map(\.content).joined(separator: "\n\n") + "\n\n"
-            return try tokenize(text, addSpecial: shouldAddSpecial(text), parseSpecial: true)
+            // 区切りの位置は分からないので、写しは取らない (ふつうの注意だけのモデルなら、写し無しで使い回せる)
+            return (try tokenize(text, addSpecial: shouldAddSpecial(text), parseSpecial: true), [])
         }
     }
 
@@ -564,6 +881,80 @@ public final class LlamaEngine: TextGenerating, @unchecked Sendable {
 
     private static func setUp() {
         _ = setUpOnce
+    }
+}
+
+/// 直近の 1 回の generate の数え (チャットの速さの測りに使う)
+public struct LlamaRunStats: Sendable, Equatable {
+    /// 実際に使った文脈。`.side` を頼んでも別の文脈が使えなかった時は `.none`
+    public var cache: LLMCacheUse
+    /// 依頼の全部のトークン数
+    public var promptTokens: Int
+    /// 前の回から使い回した (読まずに済んだ) トークン数
+    public var reusedTokens: Int
+    /// 今回読ませたトークン数 (取り消し・失敗の時は、そこまでに読めた数)
+    public var readTokens: Int
+    /// 読ませるのに掛かった秒
+    public var promptSeconds: Double
+    /// 出したトークン数 (終わりの印は数えない)
+    public var generatedTokens: Int
+    /// 出すのに掛かった秒
+    public var generateSeconds: Double
+}
+
+/// 1 つの文脈と、その KV に今入っているトークンの並び (読ませた依頼と、出して読ませた答え。読めた分だけ)
+private final class CacheSlot {
+    let context: OpaquePointer
+    let batch: OpaquePointer
+    let contextLength: Int
+    let batchSize: Int
+    var tokens: [llama_token] = []
+    /// 写しておいた「部分の状態」(位置の小さい順)
+    var checkpoints: [Checkpoint] = []
+
+    init(context: OpaquePointer, batch: OpaquePointer, contextLength: Int, batchSize: Int) {
+        self.context = context
+        self.batch = batch
+        self.contextLength = contextLength
+        self.batchSize = batchSize
+    }
+
+    /// 覚えている並びと写しを捨てる (KV を消した時に呼ぶ)
+    func forget() {
+        tokens = []
+        checkpoints = []
+    }
+}
+
+/// 並びの頭 `count` 個を読み終えた時の「部分の状態」の写し (llama_state_seq_get_data_ext の PARTIAL_ONLY)
+private struct Checkpoint {
+    let count: Int
+    let data: [UInt8]
+}
+
+/// 先読みの abort_callback へ渡す入れ物 (旗を見て、止めると決めたかを覚える)
+private final class AbortBox: @unchecked Sendable {
+    private let shouldCancel: () -> Bool
+    private let lock = NSLock()
+    private var didFire = false
+
+    init(shouldCancel: @escaping () -> Bool) {
+        self.shouldCancel = shouldCancel
+    }
+
+    /// 計算の合間に llama.cpp が呼ぶ。true で打ち切る
+    func check() -> Bool {
+        guard shouldCancel() else { return false }
+        lock.lock()
+        didFire = true
+        lock.unlock()
+        return true
+    }
+
+    var fired: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return didFire
     }
 }
 

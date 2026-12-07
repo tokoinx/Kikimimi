@@ -212,11 +212,12 @@ jobs:
       # 8000 行は参考に測るだけ (失敗にしない)。2 時間の録音の本当の文字起こしは 2000〜4000 行ほどなので、
       # 目安は 3000 行で決めている。8000 行で目安を超えても、この段は止めずに先へ進む。
       # 上限は 8 分 (2026-12-07 に 4 分から上げた。機能の確認が増えて、4 分では、荷重を測る所の途中で打ち切られていた)
-      - name: UI load self-test (8000 lines, informational, does not fail the build)
+      # 重さだけを測る (`--load-only`。機能の確認は、上の 3000 行の段が全部行う。同じ確認を 2 度走らせない為に、2026-12-07 に足した)
+      - name: UI load self-test (8000 lines, load only, informational, does not fail the build)
         continue-on-error: true
         timeout-minutes: 8
         run: |
-          build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 8000 --report build/ui-load-8000.txt
+          build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 8000 --load-only --report build/ui-load-8000.txt
 
       # 上の段が時間で打ち切られると、アプリが少しの間残る事が在る。残っていると、下の道具は「動いているアプリが在る」
       # と見て、場面と種を飛ばす (2026-12-07 の run 47740096686 で、2 列とも起きた。結果は success のままだった)。

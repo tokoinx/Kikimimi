@@ -12,6 +12,11 @@ final class LLMService: @unchecked Sendable {
     /// 読み込みの設定 (差分のほか)。アプリはいつも既定の値。確認用の起動 (`--selftest-llm-queue --cpu`) だけが変える
     private let baseOptions: LlamaOptions
 
+    /// アプリの読み込みの設定。メモリの少ない Mac では、別の文脈 (頼んでいるかの確かめの使い回し) を持たない
+    static var appOptions: LlamaOptions {
+        MemoryBudget.isTight ? LlamaOptions(sideContextLength: 0) : LlamaOptions()
+    }
+
     init(baseOptions: LlamaOptions = LlamaOptions()) {
         var options = baseOptions
         options.adapterPath = nil

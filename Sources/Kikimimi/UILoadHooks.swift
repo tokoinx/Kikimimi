@@ -1,6 +1,7 @@
 // 画面の重さの確認から、結果の一覧を動かすための口。
 
 import Foundation
+import KikimimiCore
 
 /// 画面の重さの確認から、結果の一覧を動かすための口。確認のあいだだけ、一覧 (TranscriptListView) が現れたときに入れる
 /// (ScrollViewProxy と ListFollow は一覧の中にしか無い)。ふだんの起動では、どれも nil のまま。
@@ -16,6 +17,9 @@ enum UILoadHooks {
 
     /// 確認の最中か (一覧は、このときだけ下の口を入れる)
     static var isActive = false
+    /// 本物の LLM で通す確認 (UILoadRealChatCheck) の間だけ、チャットの LLM にする gguf (読むだけ。設定には書かない)。
+    /// 入っている間は、チャットの先読みも、ふだんと同じに走る
+    static var realChatModel: URL?
     /// 一覧を、その行 (行の id) が上の端か下の端に来るように動かす
     static var scrollList: (@MainActor (UUID, Edge) -> Void)?
     /// 一覧の終わりを追いかけるか (ListFollow.isOn) を変える
@@ -139,6 +143,15 @@ enum UILoadHooks {
 
     /// 質問の答えの書き出しで、確認用の起動の時に保存の窓を出さずに書く先 (nil なら、ふつうに保存の窓を出す)
     static var answersExportURL: URL?
+
+    /// チャットの動作の書き出しで、確認用の起動の時に保存の窓を出さずに呼ぶ口 (結果の id・形・中身。書いた事にするなら true)
+    static var chatExport: ((UUID, ExportFormat, ExportContent) -> Bool)?
+
+    /// モデルを取る共通の入口 (`downloadModel(id:)`) で、確認用の起動の時に本物の通信の代わりに呼ぶ口 (モデルの id)
+    static var chatFakeDownload: ((String) -> Void)?
+
+    /// モデルの置き場の空き (バイト) を、確認用の起動の時に決めた数にする口
+    static var chatFreeDiskBytes: (() -> Int64)?
 
     /// 質問の確認の絵 38 の出力の行 (撮った所から、確認の出力へ渡す)
     static var askShotLine: String?

@@ -181,6 +181,9 @@ final class Job: Identifiable {
     var inLibrary = false
     /// 版の保存・戻す・消すの最中
     var versionBusy = false
+    /// 訳し直しを頼んで、まだ翻訳の仕事を並べていない (版を残している) 間。保存しない。
+    /// チャットの札の「中止」は、これを下ろすだけ (訳し直しは、版を残した後にこれを見て、下りていれば何も変えずに終わる)
+    var pendingRetranslate = false
     /// 保存できなかったことを、もう知らせた (書き直すたびには知らせない)
     @ObservationIgnored var saveErrorReported = false
     /// document.json を書き終えた (まだなら、メモだけでなく全体を書く。はじめの保存が失敗したときも、メモの保存で書き直す)

@@ -22,10 +22,7 @@ extension JA {
         "Research turns off again every time you open the app.": "リサーチは、アプリを開くたびに切に戻ります。",
         "Turn on at my own risk": "自己責任で入れる",
         "The chat uses an LLM that runs on your Mac": "チャットは、この Mac で動く LLM を使います",
-        "Ask about Kikimimi, or ask it to change a setting. Nothing changes until you press “Change”.": "ききみみの事を聞いたり、設定の変更を頼んだりできます。「変える」を押すまで、何も変わりません。",
-        "What can I change from here?": "ここから何を変えられますか？",
         "Turn off silence skipping": "無音を飛ばすのを切にして",
-        "Translate into Korean from now on": "これからは韓国語に翻訳して",
         "Open “%@” in Settings…": "設定の「%@」を開く…",
         "Open settings…": "設定を開く…",
         "%1$@: %2$@": "%1$@: %2$@",
@@ -39,7 +36,6 @@ extension JA {
         "Answering…": "答えています…",
         "Message": "メッセージ",
         "Send": "送る",
-        "The LLM runs on this Mac. Settings change only after you press “Change”.": "LLM はこの Mac で動きます。設定は「変える」を押した時だけ変わります。",
         // チャットの動き (Kikimimi/ChatController.swift)
         "Research is off, so no web pages were read.": "リサーチが切なので、ページは読んでいません。",
         "Could not read %1$@: %2$@": "%1$@ を読めませんでした: %2$@",
@@ -51,8 +47,6 @@ extension JA {
         "Paused": "一時停止",
         "The answer was cut off before it finished.": "答えが、終わる前に切れました。",
         "Web pages were read for this answer, so its setting changes are not offered.": "この答えでは Web ページを読んだので、設定の変更の案は出しません。",
-        "%d action in the answer was not used.": "答えの中の %d 個の印は、使っていません。",
-        "%d actions in the answer were not used.": "答えの中の %d 個の印は、使っていません。",
         "This model is not downloaded yet. Download it in Settings.": "このモデルは、まだダウンロードしていません。設定でダウンロードしてください。",
         "This setting could not be changed.": "この設定は変えられませんでした。",
         // Web ページを読む (Kikimimi/ChatWebFetcher.swift)

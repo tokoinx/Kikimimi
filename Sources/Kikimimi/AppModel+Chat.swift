@@ -17,9 +17,11 @@ extension AppModel {
     }
 
     /// チャットの窓を閉じた時: 監査・翻訳の仕事が無ければ、LLM を手放す (数 GB のメモリを空ける)
-    func releaseLLMAfterChat() {
-        guard worker == nil, !chat.isAnswering else { return }
+    @discardableResult
+    func releaseLLMAfterChat() -> Bool {
+        guard worker == nil, !chat.isAnswering else { return false }
         llm.unload()
+        return true
     }
 
     /// チャットから変える案を出せる設定の一覧
@@ -107,7 +109,7 @@ extension AppModel {
                                   self.chatLLMModelID = stored
                                   return true
                               })
-        // 頼んだ設定をすぐ変えるか: チャットからは決して触れない (ChatSettingsCatalog.excludedKeys にも入っている。applyChatSetting も断る)
+        // 頼んだ事をすぐ行うか: チャットからは決して触れない (ChatSettingsCatalog.excludedKeys にも入っている。applyChatSetting も断る)
         case .chatAutoApply: return nil
         case .autoAudit: return toggle(\.autoAudit)
         case .auditContextCheck: return toggle(\.auditContextCheck)
@@ -165,11 +167,11 @@ extension AppModel {
         return ChatSettingsSnapshot(values: values)
     }
 
-    /// チャットの案を当てる (利用者が札の「変える」「元に戻す」を押した時と、頼んだ設定をすぐ変える時
+    /// チャットの案を当てる (利用者が札の「変える」「元に戻す」を押した時と、頼んだ事をすぐ行う時
     /// (`ChatAutoApply.decide` が「当てる」と決めた時だけ) に呼ぶ)。当てたら true。
     /// 一覧に在る鍵だけを、値をもう 1 回確かめてから、設定の画面と同じ道 (このモデルの値を変える。didSet が保存する) で当てる。
     /// リサーチの鍵と、一覧に無い鍵と、今は変えられない設定 (`unavailableReason(for:)`) は、必ず断る。
-    /// 頼んだ設定をすぐ変えるかの鍵 (`chatAutoApply`) も、一覧の外 (excludedKeys) に加えて、ここで名指しで断る
+    /// 頼んだ事をすぐ行うかの鍵 (`chatAutoApply`) も、一覧の外 (excludedKeys) に加えて、ここで名指しで断る
     func applyChatSetting(key: String, value raw: String) -> Bool {
         guard key != ChatSettingsCatalog.researchKey, key != SettingKey.chatAutoApply.rawValue,
               !ChatSettingsCatalog.excludedKeys.contains(key),

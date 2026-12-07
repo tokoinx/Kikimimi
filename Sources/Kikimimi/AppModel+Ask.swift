@@ -48,6 +48,9 @@ final class AskState {
     /// 答えている途中か
     var isRunning: Bool { jobID != nil }
 
+    /// 答えている質問の印 (答えていない時は nil)。チャットの札が、自分の質問かを見分ける
+    var runningSerial: Int? { isRunning ? serial : nil }
+
     /// その結果の失敗の知らせ (無ければ nil)
     func error(for job: Job) -> String? {
         errorJobID == job.id ? errorText : nil
@@ -135,13 +138,16 @@ extension AppModel {
     }
 
     /// 質問を LLM に渡す (1 度に 1 つ)。答えは、出来上がった時だけ結果の答えの終わりに足す (31 個目からは、古い物を捨てる)。
-    /// 失敗した時は、質問の欄に 1 文の知らせを出す (次の質問で消える)
-    func ask(_ question: String, in job: Job) {
+    /// 失敗した時は、質問の欄に 1 文の知らせを出す (次の質問で消える)。
+    /// answerLanguage は、答えの言語の英語の名前 (チャットの札から。利用者の発言の言語)。nil なら質問の字から見立てる。
+    /// 始めた質問の印を返す (始めなかった時は nil)
+    @discardableResult
+    func ask(_ question: String, in job: Job, answerLanguage: String? = nil) -> Int? {
         let text = TranscriptQA.tidyQuestion(question)
-        guard !text.isEmpty, canAsk(job), !askState.isRunning else { return }
+        guard !text.isEmpty, canAsk(job), !askState.isRunning else { return nil }
         guard canUseLLMForQuestions else {
             askState.fail(jobID: job.id, llmNeededForQuestions)
-            return
+            return nil
         }
         let segments = job.transcript?.segments ?? []
         let selection = currentLLM
@@ -162,7 +168,8 @@ extension AppModel {
                                                 },
                                                 onFound: { points in
                                                     Task { @MainActor in state.found(serial, points) }
-                                                })
+                                                },
+                                                answerLanguage: answerLanguage)
                 }
                 // 取り消した (結果を消した・アプリを閉じる) 時は、答えを捨てる。「止める」の時は、途中の答え (partial) を残す
                 if let answer, !flag.isSet, let self, self.jobs.contains(where: { $0 === job }) {
@@ -175,7 +182,10 @@ extension AppModel {
                 }
             }
             state.finish(serial)
+            // チャットの札の質問なら、その札を固める (答えた・止めた・失敗した)
+            self?.chatAskEnded(serial: serial, jobID: job.id)
         }
+        return serial
     }
 
     /// 答えを結果の答えの終わりに足す (上限で切る。31 個目からは、古い物を捨てる)

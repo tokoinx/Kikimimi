@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import KikimimiCore
 
-/// チャットが頼んだ設定をすぐ変える (agent) の決まりと、モデルの名前をそろえた所を見る
+/// チャットが頼んだ事をすぐ行う (agent) の決まりと、モデルの名前をそろえた所を見る
 final class ChatAgentTests: XCTestCase {
     override func tearDown() {
         L10n.language = .en
@@ -19,7 +19,8 @@ final class ChatAgentTests: XCTestCase {
         XCTAssertEqual(prompt.system, ChatIntentCheck.systemText)
         XCTAssertEqual(prompt.examples, ChatIntentCheck.examples)
         XCTAssertEqual(prompt.maxTokens, 4)
-        XCTAssertNil(prompt.grammar)
+        // 答えは yes か no の 1 語に、文法で縛る
+        XCTAssertEqual(prompt.grammar, "root ::= \"yes\" | \"no\"")
         // 別の発言でも、指示と手本は同じ (発言のほかに変わる物が無い)
         let other = ChatIntentCheck.prompt(userText: "What is VAD?")
         XCTAssertEqual(other.system, prompt.system)
@@ -29,8 +30,11 @@ final class ChatAgentTests: XCTestCase {
         for word in ["web_page", "[[set", "Assistant:", "history"] {
             XCTAssertFalse(fixed.contains(word), word)
         }
-        // 手本は 4〜6 個で、日本語と英語、yes と no の両方が在る
-        XCTAssertTrue((4...6).contains(prompt.examples.count))
+        // 手本は 10 個で、日本語と英語、yes と no の両方が在る (動作の手本も在る)
+        XCTAssertEqual(prompt.examples.count, 10)
+        XCTAssertTrue(prompt.examples.contains { $0.user == "Download the 9B model" && $0.assistant == "yes" })
+        XCTAssertTrue(prompt.examples.contains { $0.user == "Which models are downloaded?" && $0.assistant == "no" })
+        XCTAssertTrue(prompt.system.contains("download or switch a model"))
         XCTAssertTrue(prompt.examples.contains { $0.assistant == "yes" })
         XCTAssertTrue(prompt.examples.contains { $0.assistant == "no" })
         XCTAssertTrue(prompt.examples.contains { $0.user.unicodeScalars.contains { $0.value >= 0x3040 } })
@@ -151,9 +155,9 @@ final class ChatAgentTests: XCTestCase {
     func testSystemTextFollowsAutoApplyAndKeepsTheResearchText() {
         let catalog = ChatSettingsCatalog.items()
         for (researchOn, hasPages) in [(false, false), (true, true), (true, false)] {
-            let on = ChatPromptBuilder.systemText(catalog: catalog, access: NoValues(), researchOn: researchOn, hasPages: hasPages,
+            let on = ChatPromptBuilder.systemText(catalog: catalog, researchOn: researchOn, hasPages: hasPages,
                                                   autoApply: true)
-            let off = ChatPromptBuilder.systemText(catalog: catalog, access: NoValues(), researchOn: researchOn, hasPages: hasPages,
+            let off = ChatPromptBuilder.systemText(catalog: catalog, researchOn: researchOn, hasPages: hasPages,
                                                    autoApply: false)
             XCTAssertNotEqual(on, off)
             XCTAssertTrue(on.contains("The app applies these lines right away"))
@@ -173,7 +177,7 @@ final class ChatAgentTests: XCTestCase {
             XCTAssertEqual(onTail, offTail)
         }
         // 既定 (autoApply を渡さない) は、今までどおり「案を出す」の文
-        let plain = ChatPromptBuilder.systemText(catalog: catalog, access: NoValues(), researchOn: false, hasPages: false)
+        let plain = ChatPromptBuilder.systemText(catalog: catalog, researchOn: false, hasPages: false)
         XCTAssertTrue(plain.contains("say that you proposed the change"))
         // build にも渡る
         let built = try? ChatPromptBuilder.build(history: [], newUserText: "Turn VAD off", catalog: catalog, access: NoValues(),

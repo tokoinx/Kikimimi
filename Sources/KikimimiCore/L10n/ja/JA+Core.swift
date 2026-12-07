@@ -106,6 +106,7 @@ extension JA {
         "The text for the LLM is too long (%1$d / %2$d tokens).": "LLM に渡す文が長すぎます (%1$d / %2$d トークン)。",
         "The LLM failed to compute (llama.cpp error %d).": "LLM の計算に失敗しました (llama.cpp エラー %d)。",
         "Could not prepare the LLM’s output format (grammar).": "LLM の出力の形式 (文法) を準備できませんでした。",
+        "The LLM’s small extra memory could not be used for this short check.": "この短い確かめに、LLM の小さい別の覚えを使えませんでした。",
         "Canceled.": "中止しました。",
         "Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.": "追加学習の差分 (LoRA) を読み込めませんでした: %@。選んでいる LLM と同じモデルから作った差分かを確かめてください。設定で差分を外すと、元のモデルで動きます。",
         "Could not load the model: %@. The file may be damaged. Delete it in Settings and download it again.": "モデルを読み込めませんでした: %@。ファイルが壊れている可能性があります。設定から削除して取り直してください。",

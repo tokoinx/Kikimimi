@@ -15,7 +15,10 @@ final class AppModel {
     var jobs: [Job] = []
     var selectedJobID: Job.ID?
     var installedModelIDs: Set<String> = []
-    var downloads: [String: Double] = [:]
+    /// 文字起こしのモデルを取っている時の進み (id → 0〜1)。取り始めた・終えた時に、チャットの取得の札を固める
+    var downloads: [String: Double] = [:] {
+        didSet { if Set(oldValue.keys) != Set(downloads.keys) { chatDownloadsChanged() } }
+    }
     /// 知らせの窓の文。入れると、前の知らせに関わるファイル (`noticeFiles`) は空になる
     /// (ファイルと一緒に入れる時は `appendNotice(_:files:)` を使う)
     var errorMessage: String? {
@@ -201,7 +204,9 @@ final class AppModel {
     /// 話者分離のモデルが入っている
     var isDiarizerInstalled = false
     /// 話者分離のモデルを取得している時の進み (0〜1。取得していない時は nil)
-    var diarizerDownload: Double?
+    var diarizerDownload: Double? {
+        didSet { if (oldValue == nil) != (diarizerDownload == nil) { chatDownloadsChanged() } }
+    }
     @ObservationIgnored var diarizerDownloadTask: Task<Void, Never>?
     /// 話者分離のモデルの置き場 (`Models/Diarizer`。確認の時だけ、一時のフォルダに向ける)
     @ObservationIgnored var diarizerStore = DiarizerModelStore(root: ModelStore().directory)
@@ -216,7 +221,10 @@ final class AppModel {
     var importingAdapter = false
     var installedLLMIDs: Set<String> = []
     var customLLMFiles: [String] = []
-    var llmDownloads: [String: Double] = [:]
+    /// LLM を取っている時の進み (id → 0〜1)。取り始めた・終えた時に、チャットの取得の札を固める
+    var llmDownloads: [String: Double] = [:] {
+        didSet { if Set(oldValue.keys) != Set(llmDownloads.keys) { chatDownloadsChanged() } }
+    }
     /// 結果の画面の、LLM の取得の案内を閉じた (この起動のあいだだけ。始めの画面の案内も出さなくなる)
     var llmBannerDismissed = false
     /// 始めの画面の、LLM の取得の案内を閉じた (この起動のあいだだけ。結果の画面の案内は、これとは別に出す)
@@ -233,7 +241,8 @@ final class AppModel {
     let store = ModelStore()
     let llmStore: LLMModelStore
     @ObservationIgnored let service = TranscriptionService()
-    @ObservationIgnored let llm = LLMService()
+    /// メモリの少ない Mac では、確かめの為の別の文脈 (使い回しの小さい文脈) を持たない
+    @ObservationIgnored let llm = LLMService(baseOptions: LLMService.appOptions)
     @ObservationIgnored var llmDownloadTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var worker: Task<Void, Never>?
     @ObservationIgnored var downloadTasks: [String: Task<Void, Error>] = [:]

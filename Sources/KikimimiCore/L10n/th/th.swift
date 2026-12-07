@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// タイ語
-    static let th: [String: String] = merged([thPart1, thPart2, thPart3, thPart4, thPart5, thChat, thSafeLaunch, thOutline, thEditTools, thOrganize, thAsk, thMinutes, thSpeakers, thMeeting, thVoice, thTarget, thModels, thAgent])
+    static let th: [String: String] = merged([thPart1, thPart2, thPart3, thPart4, thPart5, thChat, thSafeLaunch, thOutline, thEditTools, thOrganize, thAsk, thMinutes, thSpeakers, thMeeting, thVoice, thTarget, thModels, thAgent, thActions])
 
     private static let thPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -210,6 +210,7 @@ extension L10nTables {
         "The text for the LLM is too long (%1$d / %2$d tokens).": "ข้อความสำหรับ LLM ยาวเกินไป (%1$d / %2$d โทเคน)",
         "The LLM failed to compute (llama.cpp error %d).": "LLM คำนวณล้มเหลว (ข้อผิดพลาด llama.cpp %d)",
         "Could not prepare the LLM’s output format (grammar).": "เตรียมรูปแบบเอาต์พุต (ไวยากรณ์) ของ LLM ไม่ได้",
+        "The LLM’s small extra memory could not be used for this short check.": "ไม่สามารถใช้หน่วยความจำเสริมขนาดเล็กของ LLM สำหรับการตรวจสอบสั้น ๆ นี้ได้",
         "Canceled.": "ยกเลิกแล้ว",
         "Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.": "โหลดตัวปรับแต่งเพิ่มเติม (LoRA) ไม่ได้: %@ ตรวจสอบว่าสร้างจากโมเดลเดียวกับ LLM ที่เลือก หากลบตัวปรับแต่งในการตั้งค่า จะใช้โมเดลเดิม",
         "Could not load the model: %@. The file may be damaged. Delete it in Settings and download it again.": "โหลดโมเดลไม่ได้: %@ ไฟล์อาจเสียหาย ลบในการตั้งค่าแล้วดาวน์โหลดใหม่",

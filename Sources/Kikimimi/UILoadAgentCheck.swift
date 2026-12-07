@@ -1,4 +1,4 @@
-// チャットが頼んだ設定をすぐ変える (agent) の確認 (AGENT CHECK)。LLM もネットワークも使わない:
+// チャットが頼んだ事をすぐ行う (agent) の確認 (AGENT CHECK)。LLM もネットワークも使わない:
 // 答えと、頼んでいるかの確かめの答えは決めた文 (ChatController の selfTestReply・selfTestIntentAnswer)、
 // ページは偽物の読み手 (ChatCheck.CountingFetcher) が返す。
 
@@ -103,7 +103,8 @@ extension ChatCheck {
                 && garbage.intents == 1 && silent.intents == 1,
              "garbage [\(describe(garbage.cards))], no answer [\(describe(silent.cards))], useVAD \(model.useVAD)")
 
-        // 4. この会話でページを読んだ後: 「yes」でも押すのを待つ札。札の近くに 1 行。確かめは走らせない
+        // 4. この会話でページを読んだ後: 「yes」でも押すのを待つ札。札の近くに 1 行。
+        //    確かめは、ページを読んだ回そのものでは走らせない (後の回は、答えの前に 1 回走る)
         chat.requestResearchOn()
         chat.confirmResearchOn()
         let page = await turn("Please read https://www.apple.com/ and summarize it", reply: "The page is about Apple.", intent: "yes")
@@ -111,10 +112,11 @@ extension ChatCheck {
         let afterPage = await turn("Turn off skip silence", reply: vadReply, intent: "yes")
         step("after a page was read in the conversation: a pending card",
              fetcher.count == 1 && page.cards.isEmpty && chat.pagesReadInConversation
-                && afterPage.cards.map(\.state) == [.pending] && model.useVAD && afterPage.intents == 0
+                && afterPage.cards.map(\.state) == [.pending] && model.useVAD && page.intents == 0 && afterPage.intents == 1
                 && afterPage.notices.contains(L("After reading pages, changes are confirmed first.")),
              "page fetches \(fetcher.count) (fake), cards [\(describe(afterPage.cards))], useVAD \(model.useVAD), "
-                + "intent checks \(afterPage.intents) (expected 0), notices \(afterPage.notices)")
+                + "intent checks on the page turn \(page.intents) (expected 0), after it \(afterPage.intents) (expected 1), "
+                + "notices \(afterPage.notices)")
         // ページを読んだ回そのものは、今までどおり札を出さない
         let pageTurn = chat.receive(reply: "The page says so.\n[[set useVAD=off]]", pagesRead: true, intent: true)
         let pageCards = pageTurn.flatMap { chat.extras[$0]?.cards } ?? []
@@ -122,12 +124,12 @@ extension ChatCheck {
              "cards \(pageCards.count), useVAD \(model.useVAD)")
         chat.newChat()
 
-        // 5. すぐ変えるが切: 押すのを待つ札で、確かめは走らせない
+        // 5. すぐ変えるが切: 押すのを待つ札 (確かめは、発言の種類を決めるために答えの前に 1 回走るが、札は変わらない)
         model.chatAutoApply = false
         let off = await turn("Turn off skip silence", reply: vadReply, intent: "yes")
-        step("auto apply off: a pending card and no intent check",
-             off.cards.map(\.state) == [.pending] && model.useVAD && off.intents == 0,
-             "cards [\(describe(off.cards))], useVAD \(model.useVAD), intent checks \(off.intents) (expected 0)")
+        step("auto apply off: a pending card even when the intent is yes",
+             off.cards.map(\.state) == [.pending] && model.useVAD && off.intents == 1,
+             "cards [\(describe(off.cards))], useVAD \(model.useVAD), intent checks \(off.intents) (expected 1)")
         model.chatAutoApply = true
 
         // 6. すぐ変えるかの鍵とリサーチの鍵は、答えに書かれても、確かめが「yes」でも、変えない

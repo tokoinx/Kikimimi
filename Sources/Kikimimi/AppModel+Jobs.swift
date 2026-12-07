@@ -139,10 +139,26 @@ extension AppModel {
             // 録音のあいだ一時停止していた作業を取りやめた: 「録音を止めると再開します」を残さない
             job.postNote = L("Audit and translation were canceled. Results already applied are kept.")
         }
+        // 並んでいただけの仕事の札は、ここで固める (走っている仕事の札は、その仕事が終わった所で固まる)
+        chatPostEnded(job)
+    }
+
+    /// 結果の仕事のうち、この種類の物だけを止める (走っていれば止め、並んでいれば列から外す)。
+    /// ほかの種類の仕事は残す (チャットの札の「止める」から)。走っている物を止めたら true
+    @discardableResult
+    func cancelPostTasks(_ tasks: [PostTask], of job: Job) -> Bool {
+        job.postQueue.removeAll { tasks.contains($0) }
+        if case .running(let task, _, _) = job.postState, tasks.contains(task) {
+            job.postCancel.set()
+            return true
+        }
+        return false
     }
 
     /// 一覧から外す (作業は止める)。保存した結果は delete で消す
     private func remove(_ job: Job) {
+        // チャットの、この結果の走っている札を「失敗」に固める (止める仕事の知らせより先に。後で付き直らないように)
+        chatJobRemoved(job.id)
         if job.isActive { cancel(job) }
         cancelPost(job)
         // その結果の質問に答えている途中なら止める

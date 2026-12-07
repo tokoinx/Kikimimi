@@ -448,12 +448,14 @@ public enum TranscriptQA {
     /// shouldFinishEarly が true になると (利用者の「止める」)、読み終えたまとまりまでで答えを作る
     /// (`partial`。まとめは聞かず、7 つ以上なら均等に 6 つ。生成の最中なら、その生成を取り消す)。要点が 0 なら `LLMError.cancelled`。
     /// 質問が空なら `.noQuestion`、文が無ければ `.noText`、どのまとまりの答えも読めなければ `.unreadable` を投げる。
-    /// 中止 (`shouldCancel` → `LLMError.cancelled`) と LLM の失敗は、そのまま投げる
+    /// 中止 (`shouldCancel` → `LLMError.cancelled`) と LLM の失敗は、そのまま投げる。
+    /// answerLanguage は、答えの言語の英語の名前 ("English" など)。nil なら、質問の字から見立てる (今まで通り)
     public static func ask(question: String, segments: [TranscriptSegment], modelName: String,
                            generator: any TextGenerating, shouldCancel: () -> Bool,
                            shouldFinishEarly: () -> Bool = { false },
                            onProgress: (_ done: Int, _ total: Int) -> Void = { _, _ in },
                            onFound: ([TranscriptAnswer.Point]) -> Void = { _ in },
+                           answerLanguage: String? = nil,
                            date: Date = Date()) throws -> TranscriptAnswer {
         let question = tidyQuestion(question)
         guard !question.isEmpty else { throw TranscriptQAError.noQuestion }
@@ -462,7 +464,8 @@ public enum TranscriptQA {
         let chunks = lineChunks(lines, generator: generator)
         let order = readingOrder(chunks: chunks, lineTexts: spoken.map { [$0.text] + ($0.translation.map { [$0] } ?? []) },
                                  question: question)
-        let languageName = answerLanguageName(for: question)
+        // 答えの言語: 呼ぶ側が名前で渡した時はそれ (チャットでは利用者の発言の言語)。無ければ質問の字から見立てる
+        let languageName = answerLanguage ?? answerLanguageName(for: question)
         let context = min(generator.contextLength, maxContext)
         let exampleTokens = examples.reduce(0) { $0 + generator.tokenCount($1.user) + generator.tokenCount($1.assistant) }
         let systemTokens = generator.tokenCount(chunkSystemPrompt)

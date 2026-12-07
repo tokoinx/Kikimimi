@@ -245,7 +245,7 @@ struct LLMSettingsForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // チャットで頼んだ設定を、押さずにすぐ変える (チャットの窓のスイッチと同じ値。チャットからは変えない)
-                Toggle(L("Apply requested settings right away"), isOn: $model.chatAutoApply)
+                Toggle(L("Do what I ask right away"), isOn: $model.chatAutoApply)
                 ForEach(LLMCatalog.all) { spec in
                     LLMModelRow(spec: spec)
                 }
@@ -329,10 +329,9 @@ struct LLMModelRow: View {
                 Button(L("Delete")) { model.deleteLLM(spec) }
             case .notInstalled:
                 Button(L("Download")) {
-                    // 使える LLM をまだ選んでいなければ、取得するものを選ぶ
-                    // (始めの画面・結果の画面の案内がこの取得を示し、取得後の監査・翻訳もこれを使う)
-                    if !model.isLLMInstalled { model.llmModelID = spec.id }
-                    model.downloadLLM(spec)
+                    // 取る入口は、チャットの札と同じ 1 か所 (使える LLM をまだ選んでいなければ、取る物を選ぶ。
+                    // 始めの画面・結果の画面の案内がこの取得を示し、取得後の監査・翻訳もこれを使う)
+                    model.downloadModel(id: spec.id)
                 }
             case .downloading(let fraction):
                 ProgressView(value: fraction)
@@ -373,7 +372,7 @@ struct ModelRow: View {
                     .labelStyle(.titleAndIcon)
                 Button(L("Delete")) { model.deleteModel(spec) }
             case .notInstalled:
-                Button(L("Download")) { model.download(spec) }
+                Button(L("Download")) { model.downloadModel(id: spec.id) }
             case .downloading(let fraction):
                 ProgressView(value: fraction)
                     .frame(width: 90)
@@ -421,7 +420,7 @@ struct DiarizerModelRow: View {
                     .labelStyle(.titleAndIcon)
                 Button(L("Delete")) { model.deleteDiarizer() }
             } else {
-                Button(L("Download")) { model.downloadDiarizer() }
+                Button(L("Download")) { model.downloadModel(id: ChatActions.speakersID) }
             }
         }
     }

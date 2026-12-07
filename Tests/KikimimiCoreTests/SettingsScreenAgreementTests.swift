@@ -83,8 +83,8 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
         XCTAssertTrue(settings.contains("Picker(L(\"Transcription model\"), selection: $model.modelID)"))
         XCTAssertTrue(settings.contains("Picker(L(\"Audit & translation LLM\"), selection: $model.llmModelID)"))
         XCTAssertTrue(settings.contains("Picker(L(\"Chat LLM\"), selection: $model.chatLLMModelID)"))
-        // 頼んだ設定をすぐ変えるスイッチは、設定の画面にも在る (チャットの一覧には入れない)
-        XCTAssertTrue(settings.contains("Toggle(L(\"Apply requested settings right away\"), isOn: $model.chatAutoApply)"))
+        // 頼んだ事をすぐ行うスイッチは、設定の画面にも在る (チャットの一覧には入れない)
+        XCTAssertTrue(settings.contains("Toggle(L(\"Do what I ask right away\"), isOn: $model.chatAutoApply)"))
     }
 
     static func appSources() throws -> String {

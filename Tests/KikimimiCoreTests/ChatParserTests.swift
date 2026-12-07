@@ -82,10 +82,11 @@ final class ChatParserTests: XCTestCase {
         XCTAssertEqual(r.visibleText, "Go to Settings.")
     }
 
-    func testOtherDoubleBracketsStayInTheText() {
+    func testOtherDoubleBracketsAreRemovedAndRejected() {
+        // 読めない [[ … ]] も見える文に残さず、当てない印として知らせる
         let r = ChatActionParser.parse("See [[wiki link]] and [[openai]].", catalog: catalog)
-        XCTAssertEqual(r.visibleText, "See [[wiki link]] and [[openai]].")
-        XCTAssertTrue(r.rejected.isEmpty)
+        XCTAssertEqual(r.visibleText, "See  and .")
+        XCTAssertEqual(r.rejected, ["[[wiki link]]", "[[openai]]"])
     }
 
     func testVisiblePrefixHidesUnfinishedMarkers() {
@@ -105,7 +106,7 @@ final class ChatParserTests: XCTestCase {
                                      "showOutline", "useLedger", "reuseTranslationMemory", "useAdapter", "practiceDictation"]
         XCTAssertEqual(keys, expected)
         XCTAssertFalse(keys.contains(ChatSettingsCatalog.researchKey))
-        // 頼んだ設定をすぐ変えるかの鍵も、チャットの一覧には入れない
+        // 頼んだ事をすぐ行うかの鍵も、チャットの一覧には入れない
         XCTAssertFalse(keys.contains(SettingKey.chatAutoApply.rawValue))
         XCTAssertEqual(catalog.count, 24)
         XCTAssertEqual(catalog.count, keys.count, "keys are unique")

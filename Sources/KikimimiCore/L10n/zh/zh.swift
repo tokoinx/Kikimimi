@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// 中国語 (簡体字)
-    static let zh: [String: String] = merged([zhPart1, zhPart2, zhPart3, zhPart4, zhPart5, zhChat, zhSafeLaunch, zhOutline, zhEditTools, zhOrganize, zhAsk, zhMinutes, zhSpeakers, zhMeeting, zhVoice, zhTarget, zhModels, zhAgent])
+    static let zh: [String: String] = merged([zhPart1, zhPart2, zhPart3, zhPart4, zhPart5, zhChat, zhSafeLaunch, zhOutline, zhEditTools, zhOrganize, zhAsk, zhMinutes, zhSpeakers, zhMeeting, zhVoice, zhTarget, zhModels, zhAgent, zhActions])
 
     private static let zhPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -210,6 +210,7 @@ extension L10nTables {
         "The text for the LLM is too long (%1$d / %2$d tokens).": "提供给 LLM 的文本太长（%1$d / %2$d 个 token）。",
         "The LLM failed to compute (llama.cpp error %d).": "LLM 计算失败（llama.cpp 错误 %d）。",
         "Could not prepare the LLM’s output format (grammar).": "无法准备 LLM 的输出格式（语法）。",
+        "The LLM’s small extra memory could not be used for this short check.": "无法为这次简短的检查使用 LLM 的小型额外内存。",
         "Canceled.": "已取消。",
         "Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.": "无法载入微调适配器（LoRA）：%@。请确认它由与所选 LLM 相同的模型制作。如果在“设置”中移除适配器，将使用原始模型。",
         "Could not load the model: %@. The file may be damaged. Delete it in Settings and download it again.": "无法载入模型：%@。文件可能已损坏。请在“设置”中删除后重新下载。",

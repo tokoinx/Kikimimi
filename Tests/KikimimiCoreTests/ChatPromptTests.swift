@@ -30,14 +30,19 @@ final class ChatPromptTests: XCTestCase {
         }
     }
 
-    func testCurrentValuesAndRulesAreInTheSystemText() throws {
+    /// 設定の一覧と決まりは system に、今の値は user の番の状況の文 (`Settings on`・`Other settings` など) に在る
+    func testCurrentValuesAreInTheStateAndRulesAreInTheSystemText() throws {
         let prompt = try ChatPromptBuilder.build(history: [], newUserText: "Hi", catalog: catalog, access: access,
                                                  pages: [], researchOn: false, engine: CountingEngine())
         XCTAssertTrue(prompt.system.contains("- useVAD: "))
-        XCTAssertTrue(prompt.system.contains("Values: on | off. Current: on"))
-        XCTAssertTrue(prompt.system.contains("Current: ko"))
-        XCTAssertTrue(prompt.system.contains("Current: \"Roblox Lua\""))
-        XCTAssertTrue(prompt.system.contains("Current: unknown"))
+        XCTAssertTrue(prompt.system.contains("Values: on | off\n"))
+        XCTAssertFalse(prompt.system.contains("Current:"))
+        XCTAssertFalse(prompt.system.contains("Settings on"+": "))
+        XCTAssertTrue(prompt.user.contains("Settings on: "))
+        XCTAssertTrue(prompt.user.contains("Settings on: useVAD."))
+        XCTAssertTrue(prompt.user.contains("translationLanguage=ko"))
+        XCTAssertTrue(prompt.user.contains("initialPrompt=\"Roblox Lua\""))
+        XCTAssertTrue(prompt.user.contains("=unknown"))
         XCTAssertTrue(prompt.system.contains("[[set key=value]]"))
         XCTAssertTrue(prompt.system.contains("[[open settings=transcription]]"))
         XCTAssertTrue(prompt.system.contains("ko (Korean)"))
@@ -46,7 +51,8 @@ final class ChatPromptTests: XCTestCase {
         // リサーチは設定の画面に無い: チャットの窓の上のスイッチで、利用者だけが入り切りする (設定を案内させない)
         XCTAssertTrue(prompt.system.contains("Research (reading web pages) is not in Settings, and you cannot turn it on or off. Only the user can, with the switch at the top of this chat window."))
         XCTAssertFalse(prompt.system.contains("turning research on or off. For those, tell the user where to go in Settings"))
-        XCTAssertEqual(prompt.user, "Hi")
+        XCTAssertTrue(prompt.user.hasPrefix("<app_state>\n"))
+        XCTAssertTrue(prompt.user.hasSuffix("</app_state>\n\nUser message (answer in English):\nHi"))
         XCTAssertEqual(prompt.maxTokens, 768)
         XCTAssertNil(prompt.grammar)
     }
@@ -68,20 +74,26 @@ final class ChatPromptTests: XCTestCase {
                                          LLMExample(user: "second", assistant: "reply two")])
     }
 
-    func testOldPairsAreDroppedFirst() throws {
+    /// 入らない時は、古い方から、残りの半分ほどになるまで、まとめて落とす (1 つずつ落とさない)
+    func testOldPairsAreDroppedFirstInABatch() throws {
         let engine = CountingEngine()
-        let full = try ChatPromptBuilder.build(history: history(5), newUserText: "now", catalog: catalog, access: access,
+        let full = try ChatPromptBuilder.build(history: history(10), newUserText: "now", catalog: catalog, access: access,
                                                pages: [], researchOn: false, engine: engine)
-        XCTAssertEqual(full.examples.count, 5)
-        // 2 つの対が入るだけの長さにする
-        let systemTokens = engine.tokenCount(full.system)
-        let pairCost = engine.tokenCount(full.examples[4].user) + engine.tokenCount(full.examples[4].assistant) + 12
-        engine.contextLength = systemTokens + engine.tokenCount("now") + 768 + 64 + 18 + pairCost * 2 + 5
-        let cut = try ChatPromptBuilder.build(history: history(5), newUserText: "now", catalog: catalog, access: access,
+        XCTAssertEqual(full.examples.count, 10)
+        let fixed = engine.tokenCount(full.system) + engine.tokenCount(full.user) + 768 + 64 + 18
+        let pairCost = engine.tokenCount(full.examples[9].user) + engine.tokenCount(full.examples[9].assistant) + 12
+        // 9 つの対が入るだけの長さ: 1 つだけ落とせば入るが、半分 (4 つ) まで、まとめて落とす
+        engine.contextLength = fixed + pairCost * 9 + 2
+        let cut = try ChatPromptBuilder.build(history: history(10), newUserText: "now", catalog: catalog, access: access,
                                               pages: [], researchOn: false, engine: engine)
-        XCTAssertEqual(cut.examples.count, 2)
-        XCTAssertTrue(cut.examples[0].user.hasPrefix("question 3"))
-        XCTAssertTrue(cut.examples[1].user.hasPrefix("question 4"))
+        XCTAssertEqual(cut.examples.count, 4)
+        XCTAssertTrue(cut.examples[0].user.hasPrefix("question 6"))
+        XCTAssertTrue(cut.examples[3].user.hasPrefix("question 9"))
+        // 全部入る時は、落とさない
+        engine.contextLength = fixed + pairCost * 10 + 2
+        let all = try ChatPromptBuilder.build(history: history(10), newUserText: "now", catalog: catalog, access: access,
+                                              pages: [], researchOn: false, engine: engine)
+        XCTAssertEqual(all.examples.count, 10)
     }
 
     func testTooLongMessageThrows() {
@@ -100,7 +112,7 @@ final class ChatPromptTests: XCTestCase {
         let prompt = try ChatPromptBuilder.build(history: [], newUserText: "Summarize it", catalog: catalog, access: access,
                                                  pages: [page], researchOn: true, engine: CountingEngine())
         XCTAssertTrue(prompt.user.hasPrefix("<web_page url=\"https://example.com/a\" title=\"A title b\">\n"))
-        XCTAssertTrue(prompt.user.hasSuffix("User message:\nSummarize it"))
+        XCTAssertTrue(prompt.user.hasSuffix("User message (answer in English):\nSummarize it"))
         // 区切りは、開きと閉じが 1 つずつだけ
         XCTAssertEqual(prompt.user.components(separatedBy: "</web_page>").count, 2)
         XCTAssertEqual(prompt.user.components(separatedBy: "<web_page").count, 2)
@@ -116,7 +128,8 @@ final class ChatPromptTests: XCTestCase {
         let page = ChatWebPage(url: URL(string: "https://example.com")!, title: "t", text: "body")
         let prompt = try ChatPromptBuilder.build(history: [], newUserText: "Hi", catalog: catalog, access: access,
                                                  pages: [page], researchOn: false, engine: CountingEngine())
-        XCTAssertEqual(prompt.user, "Hi")
+        XCTAssertFalse(prompt.user.contains("<web_page"))
+        XCTAssertTrue(prompt.user.hasSuffix("User message (answer in English):\nHi"))
         let on = try ChatPromptBuilder.build(history: [], newUserText: "Hi", catalog: catalog, access: access,
                                              pages: [], researchOn: true, engine: CountingEngine())
         XCTAssertTrue(on.system.contains("Research is on, but no web page was read"))
@@ -129,7 +142,7 @@ final class ChatPromptTests: XCTestCase {
                      ChatWebPage(url: URL(string: "https://b.example.org")!, title: "b", text: big)]
         let prompt = try ChatPromptBuilder.build(history: [], newUserText: "Hi", catalog: catalog, access: access,
                                                  pages: pages, researchOn: true, engine: engine)
-        let pagePart = prompt.user.components(separatedBy: "\n\nUser message:\n")[0]
+        let pagePart = prompt.user.components(separatedBy: "\n\n<app_state>\n")[0]
         XCTAssertLessThanOrEqual(engine.tokenCount(pagePart), ChatPromptBuilder.pageTokenBudget + 2)
         XCTAssertTrue(pagePart.contains("[The rest of this page was cut because it is too long.]"))
         XCTAssertTrue(pagePart.contains("b.example.org"), "the second page is mentioned even without room")

@@ -37,6 +37,8 @@ public struct LLMModelSpec: Hashable, Identifiable, Sendable {
 
     /// 画面に出す名前 (今の画面の言語。init の displayName は鍵。表に無い名前は、そのまま出る)
     public var displayName: String { L10n.lookup(displayNameKey) }
+    /// 英語の名前 (チャットの LLM に見せる状況の文など、画面の言語によらない所に使う)
+    public var englishName: String { displayNameKey }
     /// 画面に出す説明 (今の画面の言語)
     public var summary: String { L10n.lookup(summaryKey) }
 

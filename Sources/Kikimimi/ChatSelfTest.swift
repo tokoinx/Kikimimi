@@ -533,37 +533,79 @@ enum ChatCheck {
     }
 }
 
-/// `Kikimimi --selftest-chat <モデル.gguf> [--report <ファイル>]`
+/// `Kikimimi --selftest-chat <モデル.gguf> [--report <ファイル>] [--cases <id,id,…>] [--state-placement user|system]`
 ///
 /// 画面を出さずに、本物の LLM でチャットの答えを確かめる。設定は読まず・書かない (今の値は、決めた既定の値)。
 /// 1. 流れの確認: 1 つの発言で onText が 2 回以上呼ばれ、最後に渡った文が戻り値と同じ (CHAT STREAM OK / FAILED)。
 ///    やめた訳の確認: 小さな上限の答えは「上限」、ふつうの答えは「書き終えた」(CHAT FINISH: … ok / NG)。
-/// 2. 測り: `ChatEvalCases.all` を 1 つずつ (履歴なし) 答えさせ、`ChatEval.score` で採点する (点は参考。落とさない)。
-///    発言ごとに、頼んでいるかの確かめ (`ChatIntentCheck`) も走らせ、合った数 (CHAT INTENT) と、
-///    アプリの決まり (`ChatAutoApply.decide`) で押さずに当てた数 (CHAT AUTO) を出す (どれも参考。落とさない)。
+/// 2. 測り: `ChatEvalCases.all` を 1 つずつ (履歴なし。アプリの状況は `ChatAppState.selfTest`) 答えさせ、
+///    `ChatEval.check` で採点する (設定・動作・答えに入るべき語・使われなかった印。点は参考。落とさない)。
+///    答えの言語が問の言語に合うかを、点とは別に数える (CHAT LANGUAGE)。`--report` のファイルには、
+///    頭に初めの問の依頼の全部 (system の文と user の番) を、後ろに 1 問ごとの答えの全部 (見える文と印) を書く。
+///    発言ごとに、答えの前に、頼んでいるかの確かめ (`ChatIntentCheck`) を走らせ、その答えを見出しの種類にする
+///    (アプリと同じ順)。合った数 (CHAT INTENT)、アプリの決まり (`ChatAutoApply.decide`) で押さずに当てた数 (CHAT AUTO)、
+///    頼んでいない問に出た札の数 (CHAT CARDS) を出す (どれも参考。落とさない)。答えの秒に、確かめの秒は入れない。
+///    かかった秒とトークンの数を CHAT TIME に出す (1 問ごとの秒は `--report` のファイルにだけ書く)。
+///    `--cases` で問を絞れる (終わりの行に `(subset)`)。`--state-placement` で状況の文の置き場を選ぶ (既定は user)。
 /// 3. 「〇〇で訳し直す」を、同じエンジンで 1 回通す (RetranslateRealSelfTest.swift。RETRANSLATE (real LLM): … ok / NG)。
 /// 終了コード: 0 = 流れ・やめた訳・訳し直しの確認が通った、1 = 通らない・読み込めない、2 = 使い方の間違い
 enum ChatSelfTest {
     /// 決めた既定の値 (利用者の設定は読まない)。設定の定義の、確認用の起動で決まった値か既定の値
     static let defaults: [String: String] = ChatSettingsCatalog.selfTestValues()
 
+    /// 測りの状況 (`ChatAppState.selfTest`) で、そのモデル (文字起こし・LLM・話者分離) が手元に在る事になっているか
+    static func selfTestInstalled(_ id: String, in state: ChatAppState) -> Bool {
+        if id == ChatActions.speakersID { return state.speakers.downloaded }
+        return (state.transcriptionModels + state.llms).first { $0.id == id }?.downloaded ?? false
+    }
+
     static func run(arguments: [String]) -> Int32 {
-        let usage = "usage: Kikimimi --selftest-chat <model.gguf> [--report <file>]"
+        let usage = "usage: Kikimimi --selftest-chat <model.gguf> [--report <file>] [--cases <id,id,...>] [--state-placement user|system]"
         guard let i = arguments.firstIndex(of: "--selftest-chat"), i + 1 < arguments.count,
               FileManager.default.fileExists(atPath: arguments[i + 1]) else {
             log(usage)
             return 2
         }
         let modelPath = arguments[i + 1]
-        let reportPath = arguments.firstIndex(of: "--report").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
+        func value(after flag: String) -> String? {
+            arguments.firstIndex(of: flag).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
+        }
+        let reportPath = value(after: "--report")
+        // 問を絞る (知らない id が在れば、使い方の間違い)
+        var cases = ChatEvalCases.all
+        let isSubset = arguments.contains("--cases")
+        if isSubset {
+            let picked = ChatEvalCases.subset((value(after: "--cases") ?? "").components(separatedBy: ","))
+            guard picked.unknown.isEmpty, !picked.cases.isEmpty else {
+                log("unknown case ids: \(picked.unknown.joined(separator: ", "))")
+                log(usage)
+                return 2
+            }
+            cases = picked.cases
+        }
+        // 状況の文の置き場
+        var placement = ChatStatePlacement.userTurn
+        if arguments.contains("--state-placement") {
+            guard let raw = value(after: "--state-placement"), let chosen = ChatStatePlacement(rawValue: raw) else {
+                log(usage)
+                return 2
+            }
+            placement = chosen
+        }
+        let state = ChatAppState.selfTest
         var lines: [String] = []
+        // 1 問ごとの秒と答えの全部 (--report のファイルにだけ書く)
+        var reportOnly: [String] = []
+        // 初めの問の依頼の全部 (--report のファイルの頭に書く。指示文を読んで直す為)
+        var reportHead: [String] = []
         func out(_ line: String) {
             log(line)
             lines.append(line)
         }
         defer {
             if let reportPath {
-                try? (lines.joined(separator: "\n") + "\n").write(toFile: reportPath, atomically: true, encoding: .utf8)
+                try? ((reportHead + lines + reportOnly).joined(separator: "\n") + "\n").write(toFile: reportPath, atomically: true,
+                                                                                           encoding: .utf8)
             }
         }
         out("llama.cpp: " + LlamaEngine.systemInfo.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -574,10 +616,35 @@ enum ChatSelfTest {
             let engine = try LlamaEngine(modelPath: modelPath, options: LlamaOptions())
             out("loaded: \(engine.modelDescription), context \(engine.contextLength) tokens, \(engine.chatFormatDescription), \(seconds(since: clock))")
 
+            // 0. 先読み (参考。落とさない): 冷えた状態から指示の文だけを読む秒・その後の初めの答えの秒・もう 1 度の先読みの秒
+            do {
+                let primePrompt = try ChatPromptBuilder.build(history: [], newUserText: "", catalog: catalog, access: access,
+                                                              pages: [], researchOn: false, autoApply: true, state: state,
+                                                              placement: placement, engine: engine)
+                clock = Date()
+                let primed = try engine.prime(primePrompt, shouldCancel: { false })
+                let primeTime = Date().timeIntervalSince(clock)
+                let afterPrompt = try ChatPromptBuilder.build(history: [], newUserText: "What can you do in this app?",
+                                                              catalog: catalog, access: access, pages: [], researchOn: false,
+                                                              autoApply: true, state: state, placement: placement, engine: engine)
+                clock = Date()
+                var firstText: Double?
+                _ = try engine.generate(afterPrompt, shouldCancel: { false }, onText: { _ in
+                    if firstText == nil { firstText = Date().timeIntervalSince(clock) }
+                })
+                let answerTime = Date().timeIntervalSince(clock)
+                clock = Date()
+                let again = try engine.prime(primePrompt, shouldCancel: { false })
+                let againTime = Date().timeIntervalSince(clock)
+                out(String(format: "CHAT PRIME: prime %.2f s (%ld tokens read), first answer after prime %.2f s (first text %@), prime again %.2f s (%ld tokens read)",
+                           primeTime, primed, answerTime, firstText.map { String(format: "%.2f s", $0) } ?? "none", againTime, again))
+            }
+
             // 1. 流れの確認
             clock = Date()
             let prompt = try ChatPromptBuilder.build(history: [], newUserText: "What can you do in this app?", catalog: catalog,
-                                                     access: access, pages: [], researchOn: false, engine: engine)
+                                                     access: access, pages: [], researchOn: false, state: state,
+                                                     placement: placement, engine: engine)
             var calls = 0
             var last = ""
             let reply = try engine.generate(prompt, shouldCancel: { false }, onText: { text in
@@ -592,7 +659,8 @@ enum ChatSelfTest {
 
             // 1b. やめた訳: 長い答えの要る依頼を、わざと小さな上限で答えさせると「上限」、ふつうの答えは「書き終えた」
             var tiny = try ChatPromptBuilder.build(history: [], newUserText: "Explain step by step, in detail, how to transcribe a recording and then audit and translate it in this app.",
-                                                   catalog: catalog, access: access, pages: [], researchOn: false, engine: engine)
+                                                   catalog: catalog, access: access, pages: [], researchOn: false, state: state,
+                                                   placement: placement, engine: engine)
             tiny.maxTokens = 4
             let tinyReply = try engine.generate(tiny, shouldCancel: { false })
             let tinyFinish = engine.lastFinish
@@ -601,47 +669,145 @@ enum ChatSelfTest {
             out("CHAT FINISH: a tiny limit is reported as cut off: \(tinyOK ? "ok" : "NG") (finish \(tinyFinish), \(engine.tokenCount(tinyReply)) tokens)")
             out("CHAT FINISH: a normal answer is reported as complete: \(normalOK ? "ok" : "NG") (finish \(normalFinish), \(engine.tokenCount(reply)) tokens)")
 
-            // 2. 測り (アプリの既定と同じ、頼んだ設定をすぐ変える入の文で答えさせる)
+            // 2. 測り (アプリの既定と同じ、頼んだ事をすぐ行う入の文で答えさせる)
             var good = 0
+            // 答えの言語 (点とは別。ja- と en- の問だけ)
+            var languageMatched = 0
+            var languageScored = 0
+            // 言語の判定で取り除く結果の題 (言語に関係なく写してよい)
+            let titles = state.results.map(\.title)
             // 頼んでいるかの確かめ (CHAT INTENT) と、すぐ当てた数 (CHAT AUTO)。どれも参考で、落とさない
             var intentMatched = 0
+            var intentScored = 0
             var requestedCases = 0
             var applied = 0
             var otherCases = 0
             var wronglyApplied = 0
-            for item in ChatEvalCases.all {
+            var confirmCards = 0
+            // 頼んでいない問に出てしまった札 (CHAT CARDS。参考)
+            var unaskedChangeCards = 0
+            var unaskedShowCards = 0
+            // 秒とトークン
+            var answerSeconds: [Double] = []
+            var firstTextSeconds: [Double] = []
+            var intentSeconds: [Double] = []
+            var promptTokens: [Int] = []
+            // 前の回と同じ頭を使い回して、実際に読ませたトークン数と、使い回した数 (engine.lastStats。答えの generate の直後に読む)
+            var readTokens: [Double] = []
+            var reusedTokens: [Double] = []
+            var statsPromptTokens: [Double] = []
+            var systemTokens = 0
+            let stateTokens = engine.tokenCount(ChatPromptBuilder.stateBlock(state, catalog: catalog, access: access))
+            for item in cases {
+                // アプリと同じ順: 先に、頼んでいるかを発言だけから確かめ、その答えを見出しの種類にして答えさせる
+                // 確かめは、発言だけから (アプリと同じ依頼)
+                // (アプリと同じ口 ChatIntentRunner: 別の文脈で読み、長い発言は切る。入らない・読めない時は「確かめていない」)
+                let intentStarted = Date()
+                let intentResult: ChatIntentRunner.Result = engine.canUseSideContext
+                    ? ChatIntentRunner.before(engine: engine, userText: item.utterance, shouldCancel: { false })
+                    : ChatIntentRunner.Result(requested: nil, run: .notChecked, attempted: false)
+                let intentTime = Date().timeIntervalSince(intentStarted)
+                intentSeconds.append(intentTime)
+                let requested = intentResult.requested
+                let intentHead = requested.map { $0 ? "yes" : "no" } ?? "not checked (\(intentResult.run.rawValue))"
+                if let shouldRequest = item.intentExpectation {
+                    intentScored += 1
+                    if requested == shouldRequest { intentMatched += 1 }
+                    out("CHAT INTENT: \(item.id) \(requested == shouldRequest ? "ok" : "NG") | expected \(shouldRequest ? "yes" : "no") | \(intentHead)")
+                } else {
+                    out("CHAT INTENT: \(item.id) - | expected any | \(intentHead)")
+                }
+                let kind: ChatMessageKind = requested.map { $0 ? .request : .notRequest } ?? .unknown
                 let casePrompt = try ChatPromptBuilder.build(history: [], newUserText: item.utterance, catalog: catalog,
                                                              access: access, pages: [], researchOn: false, autoApply: true,
-                                                             engine: engine)
-                let answer = try engine.generate(casePrompt, shouldCancel: { false })
-                let ok = ChatEval.score(reply: answer, expected: item.expected, catalog: catalog)
+                                                             state: state, placement: placement, kind: kind, engine: engine)
+                systemTokens = engine.tokenCount(casePrompt.system)
+                if reportHead.isEmpty {
+                    reportHead = ["CHAT PROMPT (first case \(item.id)): system", casePrompt.system,
+                                  "CHAT PROMPT (first case \(item.id)): user", casePrompt.user, "CHAT PROMPT END", ""]
+                }
+                promptTokens.append(systemTokens + engine.tokenCount(casePrompt.user))
+                let started = Date()
+                var firstText: Double?
+                let answer = try engine.generate(casePrompt, shouldCancel: { false }, onText: { _ in
+                    if firstText == nil { firstText = Date().timeIntervalSince(started) }
+                })
+                let answerTime = Date().timeIntervalSince(started)
+                let stats = engine.lastStats
+                if let stats {
+                    readTokens.append(Double(stats.readTokens))
+                    reusedTokens.append(Double(stats.reusedTokens))
+                    statsPromptTokens.append(Double(stats.promptTokens))
+                }
+                answerSeconds.append(answerTime)
+                if let firstText { firstTextSeconds.append(firstText) }
+                let verdict = ChatEval.check(reply: answer, case: item, catalog: catalog)
+                let ok = verdict.ok
                 if ok { good += 1 }
-                let expected = item.expected.map { $0.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",") } ?? "none"
                 let head = String(answer.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ").prefix(160))
-                out("CHAT EVAL: \(item.id) \(ok ? "ok" : "NG") | \(expected) | \(head)")
-                // 確かめは、発言だけから (アプリと同じ依頼)
-                let intentAnswer = try engine.generate(ChatIntentCheck.prompt(userText: item.utterance), shouldCancel: { false })
-                let requested = ChatIntentCheck.isRequested(intentAnswer)
-                let shouldRequest = !(item.expected ?? [:]).isEmpty
-                if requested == shouldRequest { intentMatched += 1 }
-                let intentHead = String(intentAnswer.replacingOccurrences(of: "\n", with: " ").prefix(40))
-                out("CHAT INTENT: \(item.id) \(requested == shouldRequest ? "ok" : "NG") | expected \(shouldRequest ? "yes" : "no") | \(intentHead)")
-                // アプリと同じ決まりで、押さずに当てたかを数える (印が在り、確かめが「頼んでいる」)
-                let proposals = ChatActionParser.parse(answer, catalog: catalog).proposals
-                let decision = ChatAutoApply.decide(autoApply: true, pagesReadThisTurn: false, pagesReadInConversation: false,
-                                                    intentRequested: proposals.isEmpty ? nil : requested)
-                let autoApplied = !proposals.isEmpty && decision == .apply
-                if shouldRequest {
+                let expectation = ([item.expectationText] + verdict.notes).joined(separator: "; ")
+                var languageMark = ""
+                if let languageOK = ChatEval.languageMatches(reply: answer, caseID: item.id, catalog: catalog, ignoring: titles) {
+                    languageScored += 1
+                    if languageOK { languageMatched += 1 }
+                    languageMark = languageOK ? " | lang ok" : " | lang NG"
+                }
+                out("CHAT EVAL: \(item.id) \(ok ? "ok" : "NG") | \(expectation) | \(head)\(languageMark)")
+                reportOnly.append(answerReport(item: item, answer: answer, catalog: catalog))
+                reportOnly.append(String(format: "CHAT TIME: %@ answer %.2f s, first text %@, intent %.2f s, read %@", item.id, answerTime,
+                                         firstText.map { String(format: "%.2f s", $0) } ?? "none", intentTime,
+                                         stats.map { "\($0.readTokens) of \($0.promptTokens) tokens (reused \($0.reusedTokens))" } ?? "unknown"))
+                // アプリと同じ決まりで、押さずに当てたかを数える (「安全」の段: 設定の印と、安全の動作)。
+                // アプリと同じく、手元に無いモデルを使う設定は、先にダウンロードの札 (確認の段) に置き換える (ChatMissingModel)
+                let rawParsed = ChatActionParser.parse(answer, catalog: catalog)
+                let split = ChatMissingModel.split(proposals: rawParsed.proposals, actions: rawParsed.actions,
+                                                   isInstalled: { id in Self.selfTestInstalled(id, in: state) })
+                let parsed = (proposals: split.proposals, actions: split.actions)
+                let safeLines = parsed.proposals.count + parsed.actions.filter { $0.risk == .safe }.count
+                let decision = ChatAutoApply.decide(risk: .safe, autoApply: true, pagesReadThisTurn: false,
+                                                    pagesReadInConversation: false,
+                                                    // アプリと同じく、自分の文を持つ発言では、押さずには当てない
+                                                    intentRequested: safeLines == 0 || ChatOwnText.hasOwnText(item.utterance) ? nil : requested)
+                // アプリと同じく、押さずに始める仕事は 1 つだけ (仕事が在る時、設定は待つ。ChatSafeLimit)
+                let safeActions = parsed.actions.filter { $0.risk == .safe }
+                let autoSteps = ChatSafeLimit.limit(
+                    Array(repeating: ChatActionSequence.Step(risk: .safe, decision: decision), count: safeLines),
+                    kinds: Array(repeating: .setting, count: parsed.proposals.count) + safeActions.map(ChatSafeLimit.kind(of:)))
+                let autoApplied = autoSteps.contains { $0.decision == .apply }
+                let hasConfirm = parsed.actions.contains { $0.risk == .confirm }
+                switch item.isRequest {
+                case true?:
                     requestedCases += 1
                     if autoApplied { applied += 1 }
-                } else {
+                case false?:
                     otherCases += 1
                     if autoApplied { wronglyApplied += 1 }
+                    if hasConfirm { confirmCards += 1 }
+                    // 設定の提案か、安全・確認の段の動作 (見せる・聞く段は数えない)
+                    if !parsed.proposals.isEmpty || parsed.actions.contains(where: { $0.risk == .safe || $0.risk == .confirm }) {
+                        unaskedChangeCards += 1
+                    }
+                    // 期待にも許す余分にも無い show
+                    let allowedShows = Set(item.answers.flatMap { $0.expectedActions ?? [] } + item.allowedExtraActions)
+                    if parsed.actions.contains(where: { $0.name == "show" && !allowedShows.contains($0.normalized) }) {
+                        unaskedShowCards += 1
+                    }
+                case nil:
+                    break
                 }
             }
-            out("CHAT EVAL: \(good)/\(ChatEvalCases.all.count)")
-            out("CHAT INTENT: \(intentMatched)/\(ChatEvalCases.all.count)")
-            out("CHAT AUTO: applied \(applied)/\(requestedCases), wrongly applied \(wronglyApplied)/\(otherCases)")
+            let subset = isSubset ? " (subset)" : ""
+            out("CHAT EVAL: \(good)/\(cases.count)\(subset)")
+            out("CHAT LANGUAGE: \(languageMatched)/\(languageScored)\(subset)")
+            out("CHAT INTENT: \(intentMatched)/\(intentScored)\(subset)")
+            out("CHAT CARDS: unasked change cards \(unaskedChangeCards)/\(otherCases), unasked show cards \(unaskedShowCards)/\(otherCases)\(subset)")
+            out("CHAT AUTO: applied \(applied)/\(requestedCases), wrongly applied \(wronglyApplied)/\(otherCases), confirm cards when not asked \(confirmCards)/\(otherCases)\(subset)")
+            let readText = readTokens.isEmpty ? "unknown"
+                : "\(Int(median(readTokens))) of \(Int(median(statsPromptTokens))) tokens (reused median \(Int(median(reusedTokens))))"
+            out(String(format: "CHAT TIME: answer median %.2f s (first text median %@), intent median %.2f s, prompt %ld tokens (system %ld, state %ld), state placement %@, read median %@%@",
+                       median(answerSeconds), firstTextSeconds.isEmpty ? "none" : String(format: "%.2f s", median(firstTextSeconds)),
+                       median(intentSeconds), Int(median(promptTokens.map(Double.init))), systemTokens, stateTokens,
+                       placement.rawValue, readText, subset))
 
             // 3. 「〇〇で訳し直す」を、同じ本物のエンジンで、アプリと同じ AppModel の道で 1 回通す (一時のライブラリで)
             let retranslate = MainActor.assumeIsolated { RetranslateRealCheck.run(engine: engine) }
@@ -651,6 +817,26 @@ enum ChatSelfTest {
             out("SELFTEST FAILED: \(error.localizedDescription)")
             return 1
         }
+    }
+
+    /// 1 問の答えの全部 (--report のファイルだけ): 見える文と、印 (当てる物・当てない物)
+    static func answerReport(item: ChatEvalCase, answer: String, catalog: [ChatSettingItem]) -> String {
+        let parsed = ChatActionParser.parse(answer, catalog: catalog)
+        var marks = parsed.proposals.map { "[[set \($0.key)=\($0.value)]]" }
+        marks += parsed.actions.map { "[[do \($0.normalized)]]" }
+        marks += parsed.opens.map { "[[open settings" + ($0.page.map { "=" + $0.rawValue } ?? "") + "]]" }
+        marks += parsed.rejected.map { "rejected " + $0 }
+        return "CHAT ANSWER: \(item.id) | \(item.utterance)\n"
+            + parsed.visibleText.trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
+            + "marks: " + (marks.isEmpty ? "none" : marks.joined(separator: ", ")) + "\n"
+    }
+
+    /// 真ん中の値 (空なら 0)
+    static func median(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        guard !sorted.isEmpty else { return 0 }
+        let mid = sorted.count / 2
+        return sorted.count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
     }
 
     private static func seconds(since date: Date) -> String {

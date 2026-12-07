@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ドイツ語
-    static let de: [String: String] = merged([dePart1, dePart2, dePart3, dePart4, dePart5, deChat, deSafeLaunch, deOutline, deEditTools, deOrganize, deAsk, deMinutes, deSpeakers, deMeeting, deVoice, deTarget, deModels, deAgent])
+    static let de: [String: String] = merged([dePart1, dePart2, dePart3, dePart4, dePart5, deChat, deSafeLaunch, deOutline, deEditTools, deOrganize, deAsk, deMinutes, deSpeakers, deMeeting, deVoice, deTarget, deModels, deAgent, deActions])
 
     private static let dePart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -210,6 +210,7 @@ extension L10nTables {
         "The text for the LLM is too long (%1$d / %2$d tokens).": "Der Text für das LLM ist zu lang (%1$d / %2$d Tokens).",
         "The LLM failed to compute (llama.cpp error %d).": "Die Berechnung des LLM ist fehlgeschlagen (llama.cpp-Fehler %d).",
         "Could not prepare the LLM’s output format (grammar).": "Das Ausgabeformat (Grammatik) des LLM konnte nicht vorbereitet werden.",
+        "The LLM’s small extra memory could not be used for this short check.": "Der kleine Zusatzspeicher des LLM konnte für diese kurze Prüfung nicht verwendet werden.",
         "Canceled.": "Abgebrochen.",
         "Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.": "Der Feinabstimmungs-Adapter (LoRA) konnte nicht geladen werden: %@. Prüfen Sie, ob er aus demselben Modell wie das ausgewählte LLM erstellt wurde. Wenn Sie den Adapter in den Einstellungen entfernen, wird das Originalmodell verwendet.",
         "Could not load the model: %@. The file may be damaged. Delete it in Settings and download it again.": "Das Modell konnte nicht geladen werden: %@. Die Datei ist möglicherweise beschädigt. Löschen Sie sie in den Einstellungen und laden Sie sie erneut herunter.",

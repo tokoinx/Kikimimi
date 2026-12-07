@@ -72,5 +72,11 @@ let package = Package(
             dependencies: ["KikimimiCore"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
+        // 本物のモデルで llama.cpp のエンジンを確かめる (環境変数 KIKIMIMI_LLM_TEST_MODEL に GGUF の道が在る時だけ中身が走る)
+        .testTarget(
+            name: "KikimimiLLMTests",
+            dependencies: ["KikimimiCore", "KikimimiLLM"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

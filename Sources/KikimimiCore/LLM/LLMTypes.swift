@@ -16,9 +16,11 @@ public struct LLMPrompt: Sendable, Hashable {
     public var examples: [LLMExample]
     /// 日本語に出てこない文字 (簡体字など) を出させない (翻訳が中国語に流れるのを防ぐ)
     public var japaneseOnly: Bool
+    /// 前の回に読んだ頭の部分を、読み直さずに使い回すか (既定は使い回さない。毎回まっさらな状態から全部読む)
+    public var cache: LLMCacheUse
 
     public init(system: String, user: String, grammar: String? = nil, maxTokens: Int = 512, maxLineBytes: Int? = nil,
-                examples: [LLMExample] = [], japaneseOnly: Bool = false) {
+                examples: [LLMExample] = [], japaneseOnly: Bool = false, cache: LLMCacheUse = .none) {
         self.system = system
         self.user = user
         self.grammar = grammar
@@ -26,7 +28,19 @@ public struct LLMPrompt: Sendable, Hashable {
         self.maxLineBytes = maxLineBytes
         self.examples = examples
         self.japaneseOnly = japaneseOnly
+        self.cache = cache
     }
+}
+
+/// 前の回と同じ頭の部分 (指示文・例・古い履歴) を、読み直さずに使い回すかどうか
+public enum LLMCacheUse: Sendable, Hashable {
+    /// 使い回さない。毎回まっさらな状態から、依頼の全部を読む (監査・翻訳・要約など。今までと同じ動き)
+    case none
+    /// 主の文脈で、前の回と同じ頭を使い回す (チャットの答え)
+    case main
+    /// 小さい別の文脈で、同じく使い回す (チャットの短い確かめ。主の文脈の使い回しを壊さない為)。
+    /// 別の文脈が使えない時・依頼が入らない時は、`.none` と同じ道で動く (出る文は同じで、遅いだけ)
+    case side
 }
 
 /// 手本のやりとり 1 回分
@@ -108,6 +122,9 @@ public enum LLMError: LocalizedError, Equatable, Sendable {
     case cancelled
     /// 追加学習の差分 (LoRA アダプタ) を読み込めない: ファイルが無い・壊れている・別のモデル用
     case adapterLoadFailed(String)
+    /// `.side` の依頼を、小さい別の文脈で読めない (作らない設定・作れなかった・依頼が入らない)。
+    /// 主の文脈には触っていない (主の覚えは、そのまま残る)
+    case sideContextUnavailable
 
     public var errorDescription: String? {
         switch self {
@@ -125,6 +142,8 @@ public enum LLMError: LocalizedError, Equatable, Sendable {
             return L("Canceled.")
         case .adapterLoadFailed(let path):
             return L("Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.", (path as NSString).lastPathComponent)
+        case .sideContextUnavailable:
+            return L("The LLM’s small extra memory could not be used for this short check.")
         }
     }
 }

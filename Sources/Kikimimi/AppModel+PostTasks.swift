@@ -89,7 +89,7 @@ extension AppModel {
     }
 
     /// LLM が無いので訳せない時の知らせ (target は訳す先の言語のコード)
-    private func llmNeededForTranslation(_ target: String) -> String {
+    func llmNeededForTranslation(_ target: String) -> String {
         L("Translating to %1$@ needs the local LLM “%2$@”. Download it in the “Audit & translation” tab of Settings.",
           TranslationTarget.displayName(for: target), currentLLM.name)
     }
@@ -121,15 +121,32 @@ extension AppModel {
             return
         }
         guard job.status == .done, job.transcript != nil, canEditVersions(job) else { return }
+        // 仕事を並べるまでの印 (チャットの札の「中止」が下ろす)
+        job.pendingRetranslate = true
         Task {
-            guard await saveVersion(job, label: AppModel.beforeRetranslateLabel, mode: .new, origin: .beforeRetranslation) else { return }
+            guard await saveVersion(job, label: AppModel.beforeRetranslateLabel, mode: .new, origin: .beforeRetranslation) else {
+                job.pendingRetranslate = false
+                // 版を残せなかった: 訳し直しの札に、そう知らせる (前の別の仕事の古い知らせを出さない)
+                chatRetranslateEnded(job, failure: L("This result could not be translated."))
+                return
+            }
+            // 版を残している間に、札の「中止」が押された: 訳を外さずに終わる (版は残る)
+            guard job.pendingRetranslate else {
+                chatRetranslateEnded(job, failure: L("Stopped."))
+                return
+            }
             // 版を残しているあいだに、ほかの仕事が始まった・結果が変わった時は、訳を外さない (版は残る)
-            guard job.status == .done, !job.isPostActive, var transcript = job.transcript else { return }
+            guard job.status == .done, !job.isPostActive, var transcript = job.transcript else {
+                job.pendingRetranslate = false
+                chatRetranslateEnded(job, failure: L("This result could not be translated."))
+                return
+            }
             transcript.removeAllTranslations()
             // 訳が 1 つも無い間も、この結果は target で訳す (translationTarget(for:) が見る)
             transcript.translationLanguage = target
             job.transcript = transcript
             schedulePostTasks(for: job, automatic: false, tasks: Self.manualTranslationTasks(for: transcript))
+            job.pendingRetranslate = false
         }
     }
 
@@ -201,6 +218,9 @@ extension AppModel {
     }
 
     func runPost(_ task: PostTask, for job: Job) async {
+        // 仕事が終わった (出来た・失敗した・やめた・始められなかった) 事を、チャットの札に知らせる。
+        // 一番先に書くので、一番後に走る (下の defer で postState を idle に戻した後)
+        defer { chatPostEnded(job) }
         guard job.status == .done, let transcript = job.transcript, !transcript.segments.isEmpty else { return }
         let flag = CancelFlag()
         job.postCancel = flag
@@ -608,7 +628,7 @@ extension AppModel {
     }
 
     /// LLM が無いので要約を作れない時の知らせ
-    private var llmNeededForSummary: String {
+    var llmNeededForSummary: String {
         L("Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.", currentLLM.name)
     }
 

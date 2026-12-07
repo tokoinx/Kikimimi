@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ベトナム語
-    static let vi: [String: String] = merged([viPart1, viPart2, viPart3, viPart4, viPart5, viChat, viSafeLaunch, viOutline, viEditTools, viOrganize, viAsk, viMinutes, viSpeakers, viMeeting, viVoice, viTarget, viModels, viAgent])
+    static let vi: [String: String] = merged([viPart1, viPart2, viPart3, viPart4, viPart5, viChat, viSafeLaunch, viOutline, viEditTools, viOrganize, viAsk, viMinutes, viSpeakers, viMeeting, viVoice, viTarget, viModels, viAgent, viActions])
 
     private static let viPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -210,6 +210,7 @@ extension L10nTables {
         "The text for the LLM is too long (%1$d / %2$d tokens).": "Văn bản đưa cho LLM quá dài (%1$d / %2$d token).",
         "The LLM failed to compute (llama.cpp error %d).": "LLM tính toán thất bại (lỗi llama.cpp %d).",
         "Could not prepare the LLM’s output format (grammar).": "Không chuẩn bị được định dạng đầu ra của LLM (ngữ pháp).",
+        "The LLM’s small extra memory could not be used for this short check.": "Không thể dùng bộ nhớ phụ nhỏ của LLM cho lần kiểm tra ngắn này.",
         "Canceled.": "Đã hủy.",
         "Could not load the fine-tuning adapter (LoRA): %@. Check that it was made from the same model as the selected LLM. If you remove the adapter in Settings, the original model is used.": "Không nạp được bộ điều hợp tinh chỉnh (LoRA): %@. Hãy kiểm tra xem nó có được tạo từ cùng mô hình với LLM đã chọn không. Nếu bạn gỡ bộ điều hợp trong Cài đặt, mô hình gốc sẽ được dùng.",
         "Could not load the model: %@. The file may be damaged. Delete it in Settings and download it again.": "Không nạp được mô hình: %@. Tệp có thể bị hỏng. Hãy xóa nó trong Cài đặt rồi tải lại.",

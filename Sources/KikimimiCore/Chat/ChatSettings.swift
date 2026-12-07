@@ -84,12 +84,7 @@ public struct ChatSettingItem: Sendable, Equatable {
     /// 大文字小文字と前後の空白にはゆるい。toggle は true/false・yes/no・1/0 も受ける。
     /// choice は、値のコードのほかに英語の名前でも受ける
     public func normalizedValue(_ raw: String) -> String? {
-        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        // 囲みの引用符 ("…" '…' “…”) は外す
-        if value.count >= 2, let first = value.first, let last = value.last,
-           (first == "\"" && last == "\"") || (first == "'" && last == "'") || (first == "“" && last == "”") {
-            value = String(value.dropFirst().dropLast())
-        }
+        let value = Self.unquoted(raw)
         switch kind {
         case .toggle:
             switch value.lowercased() {
@@ -105,6 +100,18 @@ public struct ChatSettingItem: Sendable, Equatable {
         case .text(let rule):
             return rule.accepts(value) ? value : nil
         }
+    }
+
+    /// 囲みの組 (初めと終わり)。値の前後に対で在る時だけ、1 組外す
+    static let quotePairs: [(Character, Character)] = [("\"", "\""), ("'", "'"), ("“", "”"), ("‘", "’"), ("「", "」"), ("『", "』")]
+
+    /// 前後の空白を取り、対になった囲み ("…" '…' “…” ‘…’ 「…」 『…』) を 1 組だけ外す。
+    /// 設定の値と、動作の値 (`ChatActions.request`) の両方が使う。外した後の中の空白は、そのまま残す
+    public static func unquoted(_ raw: String) -> String {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.count >= 2, let first = value.first, let last = value.last,
+              quotePairs.contains(where: { $0.0 == first && $0.1 == last }) else { return value }
+        return String(value.dropFirst().dropLast())
     }
 
     /// 値を画面に出す形にする (toggle は “On” / “Off”、choice はその名前、text はそのまま)
@@ -160,7 +167,7 @@ extension SettingKey {
                                            page: .transcription)
         case .modelID:
             return ChatSettingPresentation(labelKey: LKey("Transcription model"),
-                                           summary: "Whisper speech recognition model. Larger is more accurate but slower. It must be downloaded in Settings.",
+                                           summary: "Whisper speech recognition model. Larger is more accurate but slower. The model must be downloaded first.",
                                            page: .transcription)
         case .preferAccuracy:
             return ChatSettingPresentation(labelKey: LKey("Prefer accuracy (beam search)"),
@@ -197,14 +204,14 @@ extension SettingKey {
         // 監査・翻訳
         case .llmModelID:
             return ChatSettingPresentation(labelKey: SettingLabels.auditLLMKey,
-                                           summary: "Local LLM used for audit, translation, summaries, minutes, and questions about results (and this chat when chatLLMModelID is same). Larger is smarter but slower. It must be downloaded in Settings.",
+                                           summary: "Local LLM used for audit, translation, summaries, minutes, and questions about results (and this chat when chatLLMModelID is same). Larger is smarter but slower. The model must be downloaded first.",
                                            page: .llm)
         // チャット
         case .chatLLMModelID:
             return ChatSettingPresentation(labelKey: SettingLabels.chatLLMKey,
-                                           summary: "Local LLM used only for this chat. same = the same LLM as audit and translation. With a different model, the chat waits while an audit or translation runs and loads its model again each time. It must be downloaded in Settings.",
+                                           summary: "Local LLM used only for this chat. same = the same LLM as audit and translation. With a different model, the chat waits while an audit or translation runs and loads its model again each time. The model must be downloaded first.",
                                            page: .llm)
-        // チャットで頼んだ設定をすぐ変えるか: チャットからは決して変えない (自分の守りを、答えで外させない)
+        // チャットで頼んだ事をすぐ行うか: チャットからは決して変えない (自分の守りを、答えで外させない)
         case .chatAutoApply:
             return nil
         case .autoAudit:
@@ -304,7 +311,7 @@ public enum ChatSettingsCatalog {
     public static let researchKey = "chatResearch"
 
     /// 一覧に入れない名前 (チャットから決して変えない物): リサーチの鍵と、チャットに出さない設定
-    /// (チャットで頼んだ設定をすぐ変えるかの鍵 `chatAutoApply` も、ここに入る)
+    /// (チャットで頼んだ事をすぐ行うかの鍵 `chatAutoApply` も、ここに入る)
     public static let excludedKeys: Set<String> = Set(
         [researchKey] + SettingKey.allCases.filter { $0.chatPresentation == nil }.map(\.rawValue)
     )

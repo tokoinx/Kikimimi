@@ -65,7 +65,7 @@ final class SettingsGuardTests: XCTestCase {
             "useAdapter", "showBilingual", "showNotes", "showOutline", "practiceDictation"
         ])
         XCTAssertEqual(items.count, 24)
-        // 頼んだ設定をすぐ変えるかの鍵 (chatAutoApply) も、リサーチの鍵と同じく、チャットから決して変えない
+        // 頼んだ事をすぐ行うかの鍵 (chatAutoApply) も、リサーチの鍵と同じく、チャットから決して変えない
         XCTAssertEqual(ChatSettingsCatalog.excludedKeys, ["chatResearch", "chatAutoApply", "notesWidth", "practice"])
         // チャットに出す物は、どれも一覧に入る (数と JSON の設定には、出し方を付けない)
         XCTAssertEqual(SettingKey.allCases.filter { $0.chatPresentation != nil }.map(\.rawValue), items.map(\.key))
