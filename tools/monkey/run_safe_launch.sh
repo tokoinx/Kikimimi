@@ -36,7 +36,8 @@
 # 2 つ目からの引数で、走らせる場面を選べる (例: run_safe_launch.sh <作業フォルダ> D E)。無ければ全部。
 # 出力: 場面ごとに 1 行 (ok か FAILED と訳 | 回ごとの終了コードと見た事)。
 #   終わりに、本物の設定が変わっていないかを 1 行で出す (0 lines でなければ、README の「後片付け」を読む)。
-# 道具の終了コード: どれかの場面が思ったとおりでなければ 1、全部そうなら 0 (飛ばした場面は数えない)。
+# 道具の終了コード: どれかの場面が思ったとおりでなければ 1、全部そうなら 0 (飛ばした場面は数えない。
+#   環境変数 KIKIMIMI_MONKEY_STRICT=1 の時は、飛ばした場面も失敗に数える。CI は、これを付ける)。
 #
 # 守る事: アプリは、`--selftest-launch` と一時のライブラリ (KIKIMIMI_LIBRARY_DIR) でだけ起こす。
 # 動いているアプリが在る時は、その場面を飛ばす (止めない)。わざと落とす回 (A〜F・H〜N の 1 回目) は、
@@ -54,6 +55,8 @@ OUT="$WORK/safe-launch/$RUN"
 mkdir -p "$OUT"
 # 思ったとおりでなかった場面の数 (道具の終了コードにする)
 FAILED=0
+# 飛ばした場面の数 (動いているアプリが在った時)
+SKIPPED=0
 
 # ふつうの結果のライブラリを作る: make_library <フォルダ> [件数 (無ければ 3)]
 make_library() {
@@ -437,7 +440,7 @@ scene_n() {
 SCENES="${*:2}"
 [ -n "$SCENES" ] || SCENES="A B C D E F G H I J K L M N"
 for scene in $SCENES; do
-  if pgrep -x Kikimimi > /dev/null; then echo "$scene: SKIPPED (Kikimimi is running)"; continue; fi
+  if pgrep -x Kikimimi > /dev/null; then echo "$scene: SKIPPED (Kikimimi is running)"; SKIPPED=$((SKIPPED + 1)); continue; fi
   NOTE=""
   WHY=""
   case "$scene" in
@@ -466,5 +469,15 @@ for scene in $SCENES; do
 done
 
 defaults read local.kikimimi.app > "$WORK/defaults-after.txt" 2>&1
-echo "REAL SETTINGS DIFF: $(diff "$WORK/defaults-before.txt" "$WORK/defaults-after.txt" | wc -l | tr -d ' ') lines"
+CHANGED="$(diff "$WORK/defaults-before.txt" "$WORK/defaults-after.txt" | wc -l | tr -d ' ')"
+echo "REAL SETTINGS DIFF: $CHANGED lines"
+# 違いが在る時は、変わった鍵の名前だけを出す (値は出さない)
+[ "$CHANGED" -eq 0 ] || diff "$WORK/defaults-before.txt" "$WORK/defaults-after.txt" \
+  | grep -a '^[<>].* = ' | sed -E 's/ = .*$//' | cut -c1-120 | sed 's/^/REAL SETTINGS DIFF KEY: /'
+# 飛ばした場面は、ふだんは失敗に数えない (利用者がアプリを使っている時に、道具が邪魔をしない為)。
+# KIKIMIMI_MONKEY_STRICT=1 (CI) では、試していない物を「通った」にしない為に、失敗に数える
+if [ "$SKIPPED" -gt 0 ]; then
+  echo "NOT TRIED: $SKIPPED scene(s) were skipped because Kikimimi was running"
+  [ "${KIKIMIMI_MONKEY_STRICT:-0}" = "1" ] && FAILED=$((FAILED + SKIPPED))
+fi
 [ "$FAILED" -eq 0 ] || exit 1

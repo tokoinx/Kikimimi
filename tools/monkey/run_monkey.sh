@@ -8,7 +8,8 @@
 #   終わりに、本物の設定が変わっていないかを 1 行で出す (0 lines でなければ、README の「後片付け」を読む)。
 # 読み方: exit 0 と「MONKEY OK」が、ふつう。exit 3 は止まった、exit 10 はいつも成り立つ事が破れた、
 #   exit 133 など (最後の行が「MONKEY: step …」) は、その操作でアプリが落ちた。
-# 道具の終了コード: どれかの種の終了コードが 0 でなければ 1、全部 0 なら 0 (飛ばした種は数えない)。
+# 道具の終了コード: どれかの種の終了コードが 0 でなければ 1、全部 0 なら 0 (飛ばした種は数えない。
+#   環境変数 KIKIMIMI_MONKEY_STRICT=1 の時は、飛ばした種も失敗に数える。CI は、これを付ける)。
 #
 # 守る事: アプリは、`--selftest-monkey` と一時のライブラリ (KIKIMIMI_LIBRARY_DIR) でだけ起こす。
 # 動いているアプリが在る時は、その種を飛ばす (止めない)。
@@ -29,13 +30,15 @@ defaults read local.kikimimi.app > "$WORK/defaults-before.txt" 2>&1
 RUN="$(date +%Y%m%d-%H%M%S)"
 # 終了コードが 0 でなかった種の数 (道具の終了コードにする)
 FAILED=0
+# 飛ばした種の数 (動いているアプリが在った時)
+SKIPPED=0
 
 for seed in "$@"; do
   # 種ごとに、新しいライブラリ (前の種が直した結果を、次の種に持ち込まない)
   LIB="$WORK/monkey/$RUN/lib-seed-$seed"
   mkdir -p "$LIB"
   /usr/bin/python3 -I "$HERE/make_hostile_library.py" "$LIB" $SKIP_ARGS > "$WORK/monkey/$RUN/seed-$seed.ids" 2>&1
-  if pgrep -x Kikimimi > /dev/null; then echo "seed $seed: SKIPPED (Kikimimi is running)"; continue; fi
+  if pgrep -x Kikimimi > /dev/null; then echo "seed $seed: SKIPPED (Kikimimi is running)"; SKIPPED=$((SKIPPED + 1)); continue; fi
   REPORT="$WORK/monkey/$RUN/seed-$seed.report"
   KIKIMIMI_LIBRARY_DIR="$LIB" KIKIMIMI_MODELS_DIR="$WORK/models-empty" \
     "$BIN" --selftest-monkey --seed "$seed" --steps "$STEPS" --report "$REPORT" > "$WORK/monkey/$RUN/seed-$seed.log" 2>&1
@@ -60,5 +63,15 @@ for seed in "$@"; do
 done
 
 defaults read local.kikimimi.app > "$WORK/defaults-after.txt" 2>&1
-echo "REAL SETTINGS DIFF: $(diff "$WORK/defaults-before.txt" "$WORK/defaults-after.txt" | wc -l | tr -d ' ') lines"
+CHANGED="$(diff "$WORK/defaults-before.txt" "$WORK/defaults-after.txt" | wc -l | tr -d ' ')"
+echo "REAL SETTINGS DIFF: $CHANGED lines"
+# 違いが在る時は、変わった鍵の名前だけを出す (値は出さない)
+[ "$CHANGED" -eq 0 ] || diff "$WORK/defaults-before.txt" "$WORK/defaults-after.txt" \
+  | grep -a '^[<>].* = ' | sed -E 's/ = .*$//' | cut -c1-120 | sed 's/^/REAL SETTINGS DIFF KEY: /'
+# 飛ばした種は、ふだんは失敗に数えない (利用者がアプリを使っている時に、道具が邪魔をしない為)。
+# KIKIMIMI_MONKEY_STRICT=1 (CI) では、試していない物を「通った」にしない為に、失敗に数える
+if [ "$SKIPPED" -gt 0 ]; then
+  echo "NOT TRIED: $SKIPPED seed(s) were skipped because Kikimimi was running"
+  [ "${KIKIMIMI_MONKEY_STRICT:-0}" = "1" ] && FAILED=$((FAILED + SKIPPED))
+fi
 [ "$FAILED" -eq 0 ] || exit 1

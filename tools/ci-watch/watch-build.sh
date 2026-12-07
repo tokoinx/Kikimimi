@@ -15,7 +15,9 @@
 # 失敗 (failure) の列が在る時は、走らせ直しを勧めない (コードの失敗かもしれないので、ログを読む)。
 #
 # 出す物: 列の結果と時刻、終わりの結果、試験の件数の行、アプリの確認の OK・FAILED・SLOW の行、
-# 道具 (tools/monkey) の MONKEY OK・FAILED・0 で終わらなかった場面と種・REAL SETTINGS DIFF の行。
+# 道具 (tools/monkey) の MONKEY OK・FAILED・0 で終わらなかった場面と種・REAL SETTINGS DIFF の行、
+# 飛ばした場面と種 (SKIPPED・NOT TRIED)・時間で打ち切られた段 (has timed out)・残っていたアプリ (LEFTOVER APP) の行。
+# 終わりの「ATTENTION」の 1 行は、結果が success でも、試していない物・打ち切られた物が在る時に出る。
 # gh (GitHub CLI) が要る。
 
 RUN="$1"
@@ -57,6 +59,17 @@ fi
 # 試験の件数 (全体の行だけ。100 件より少ない組の行は出さない) と、アプリの確認の行。
 # 道具 (tools/monkey) の段からは、MONKEY OK・FAILED の行、終了コードが 0 でない場面・種の行 (「名前: exit N |」)、
 # 安全な起動の場面の行 (run_safe_launch.sh の「A: ok |」「B: FAILED (…) |」)、本物の設定の違いの行 (REAL SETTINGS DIFF) を拾う
-gh run view "$RUN" --repo "$REPO" --log \
-  | grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI LOAD: SLOW|UI LOAD FAILED|UI LOAD RETRY: the|narrow window|screenshot failed|MONKEY (OK|FAILED)|: exit [1-9][0-9]* \|| [A-Z]: (ok|FAILED|SKIPPED)|REAL SETTINGS DIFF" \
+# ログは、1 度だけ取る (一時のファイル。終わりに消す)
+LOG="$(mktemp)"
+gh run view "$RUN" --repo "$REPO" --log > "$LOG" 2> /dev/null
+grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI LOAD: SLOW|UI LOAD FAILED|UI LOAD RETRY: the|narrow window|screenshot failed|MONKEY (OK|FAILED)|: exit [1-9][0-9]* \|| [A-Z]: (ok|FAILED|SKIPPED)|REAL SETTINGS DIFF|: SKIPPED \(|NOT TRIED:|has timed out|LEFTOVER APP" "$LOG" \
   | grep -a -v -E 'echo|ui-load-3000-run1\.log' | cut -f1,3-| sed -E 's/[0-9T:.-]+Z //' | cut -c1-200 | sort | uniq -c
+
+# 結果が success でも、試していない物・打ち切られた物が在る事が在る (2026-12-07 の run 47740096686: 8000 行の段が
+# 時間で打ち切られ、残ったアプリの為に、道具の場面と種が全部飛ばされたが、結果は success だった)。
+# 在れば、終わりに目立つ 1 行を出す
+ATTENTION=$(grep -a -E ": SKIPPED \(|NOT TRIED:|has timed out|LEFTOVER APP: (Kikimimi was|could not)|REAL SETTINGS DIFF: [1-9]" "$LOG" | grep -a -v -c -E 'echo')
+if [ "$ATTENTION" != "0" ]; then
+  echo "ATTENTION: $ATTENTION line(s) say that something was skipped, cut off by a time limit, left running, or changed the real settings. The conclusion does not cover them: read those lines above."
+fi
+rm -f "$LOG"

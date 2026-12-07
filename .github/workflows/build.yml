@@ -210,19 +210,39 @@ jobs:
           done
 
       # 8000 行は参考に測るだけ (失敗にしない)。2 時間の録音の本当の文字起こしは 2000〜4000 行ほどなので、
-      # 目安は 3000 行で決めている。8000 行で目安を超えても、この段は止めずに先へ進む
+      # 目安は 3000 行で決めている。8000 行で目安を超えても、この段は止めずに先へ進む。
+      # 上限は 8 分 (2026-12-07 に 4 分から上げた。機能の確認が増えて、4 分では、荷重を測る所の途中で打ち切られていた)
       - name: UI load self-test (8000 lines, informational, does not fail the build)
         continue-on-error: true
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
           build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 8000 --report build/ui-load-8000.txt
+
+      # 上の段が時間で打ち切られると、アプリが少しの間残る事が在る。残っていると、下の道具は「動いているアプリが在る」
+      # と見て、場面と種を飛ばす (2026-12-07 の run 47740096686 で、2 列とも起きた。結果は success のままだった)。
+      # 残っていたら終わらせて、そう出す
+      - name: End a leftover app before the tools
+        run: |
+          if pgrep -x Kikimimi > /dev/null; then
+            echo "LEFTOVER APP: Kikimimi was still running, ending it"
+            pkill -x Kikimimi || true
+            sleep 3
+            pkill -9 -x Kikimimi || true
+            sleep 2
+          else
+            echo "LEFTOVER APP: none"
+          fi
+          if pgrep -x Kikimimi > /dev/null; then echo "LEFTOVER APP: could not end it"; fi
 
       # 変な保存ファイルの場面 (層 2) と、開いた後の画面をでたらめに触る確認 (層 4) と、安全な起動の確認を走らせる。
       # 手元の Mac は macOS 14 なので、macOS 15 で落ちる・止まる所は、ここでしか見つからない。
       # 失敗したら build を落とす。入れてから 20 本ほどの build で、2 列とも通っていたので、参考から関門に変えた (2026-12-01)。
-      # 道具は、どれかの場面・種が 0 で終わらなければ 1 で終わる。1 つが失敗しても、残りは走らせ、最後に失敗を返す
+      # 道具は、どれかの場面・種が 0 で終わらなければ 1 で終わる。1 つが失敗しても、残りは走らせ、最後に失敗を返す。
+      # KIKIMIMI_MONKEY_STRICT=1: 飛ばした場面・種も、失敗に数える (試していない物を「通った」にしない。2026-12-07)
       - name: Monkey tools (odd saved files, random pokes and the safe launch)
         timeout-minutes: 10
+        env:
+          KIKIMIMI_MONKEY_STRICT: "1"
         run: |
           status=0
           tools/monkey/run_scenes.sh "$RUNNER_TEMP/kikimimi-monkey" baseline huge-duration same-id long-line line-at-limit key-control future-format real-audio || status=1

@@ -193,8 +193,8 @@ tools/monkey/manual_check.sh "$TMPDIR/kikimimi-monkey" prepare  # 一時のラ�
 ## 守る事 (層 2〜4)
 
 - アプリは、`--selftest-` で始まる引数 (か、窓を出さない道具の引数) と、一時のライブラリでだけ起こす。ふつうの起動はしない。利用者の本物のライブラリ・設定・モデルのフォルダに書かない。
-- 動いているアプリが在る時は、道具はその場面を飛ばす (アプリを止めない)。
-- 道具は、前と後で `defaults read local.kikimimi.app` を比べ、`REAL SETTINGS DIFF: N lines` を出す。0 でない時は、下の後片付けをする。
+- 動いているアプリが在る時は、道具はその場面を飛ばす (アプリを止めない)。飛ばした数は、終わりに `NOT TRIED: N …` の行で出す。ふだんは、飛ばした物を失敗に数えない (利用者がアプリを使っている時に、道具が邪魔をしない為)。環境変数 `KIKIMIMI_MONKEY_STRICT=1` を付けると、失敗に数える。CI は付けている (試していない物を「通った」にしない為。2026-12-07 に、CI で場面と種が全部飛ばされたのに、結果が success だった)。
+- 道具は、前と後で `defaults read local.kikimimi.app` を比べ、`REAL SETTINGS DIFF: N lines` を出す。0 でない時は、変わった鍵の名前を `REAL SETTINGS DIFF KEY: …` の行で出し (値は出さない)、下の後片付けをする。
 
 ### 後片付け
 
