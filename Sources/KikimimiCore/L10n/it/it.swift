@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// イタリア語
-    static let it: [String: String] = merged([itPart1, itPart2, itPart3, itPart4, itPart5, itChat, itSafeLaunch, itOutline, itEditTools, itOrganize, itAsk, itMinutes, itSpeakers, itMeeting, itVoice, itTarget])
+    static let it: [String: String] = merged([itPart1, itPart2, itPart3, itPart4, itPart5, itChat, itSafeLaunch, itOutline, itEditTools, itOrganize, itAsk, itMinutes, itSpeakers, itMeeting, itVoice, itTarget, itModels, itAgent])
 
     private static let itPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "Un’attività è in corso (trascrizione, verifica, traduzione, registrazione o download). Potrai riaprire l’app quando sarà terminata.",
         "Spoken language": "Lingua parlata",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "Per le registrazioni che alternano giapponese e inglese. Ogni tratto di parlato viene controllato per capire se è giapponese o inglese e viene trascritto in quella lingua. A causa del controllo, richiede circa 2–4 volte più tempo dell’impostazione “Giapponese” (di più se la lingua cambia spesso o ci sono molti brevi interventi nell’altra lingua). Per una registrazione in una sola delle due lingue, scegli quella lingua.",
-        "Model": "Modello",
         "%@ (recommended)": "%@ (consigliato)",
         "Prefer accuracy (beam search)": "Privilegia la precisione (beam search)",
         "Skip silence (VAD)": "Salta i silenzi (VAD)",

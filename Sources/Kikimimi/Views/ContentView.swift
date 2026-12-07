@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @State private var dropTargeted = false
+    /// 窓の幅の段 (ツールバーのモデルのピッカーの幅を決める。段が変わった時だけ書き換わる)
+    @State private var barWidth = ModelBar.Width.wide
 
     var body: some View {
         NavigationSplitView {
@@ -73,6 +75,15 @@ struct ContentView: View {
             }
         }
         .toolbar { toolbarContent }
+        // 窓の幅から、ツールバーのモデルのピッカーの幅の段を決める (狭い窓で、ピッカーが「>>」に入らないように)
+        .onGeometryChange(for: ModelBar.Width.self) { proxy in
+            ModelBar.Width(windowWidth: proxy.size.width)
+        } action: { newWidth in
+            barWidth = newWidth
+            // 窓が一度に狭くなった時 (最大化を戻した・並べた) は、段が変わる前の広いピッカーのまま、ツールバーが
+            // この項目を「>>」にしまい、縮んだ後も出し直さない。段を変えた後に、ツールバーを並べ直させる
+            ToolbarRelayout.soon()
+        }
         .dropDestination(for: URL.self) { urls, _ in
             // 音声・動画だけを読み込む。録音中は読み込まない
             model.importDropped(urls)
@@ -169,7 +180,7 @@ struct ContentView: View {
             .disabled(model.selectedJob == nil || model.isRecording)
         }
         ToolbarItem(placement: .principal) {
-            ModelBar()
+            ModelBar(width: barWidth)
         }
         ToolbarItem(placement: .primaryAction) {
             ChatWindowButton(iconOnly: true)
@@ -180,11 +191,52 @@ struct ContentView: View {
     }
 }
 
-/// 言語とモデルの選択、モデルの状態
+/// 言語とモデルの選択、モデルの状態。並びは: 話す言語・文字起こしのモデル (Whisper)・取得の状態・監査と翻訳の LLM。
+/// モデルの名前と一覧は AppModel の 1 か所 (`transcriptionChoices`・`auditLLMMenuChoices` など) から。
+/// 窓が狭い時は、役目の名前を出さず (説明に入れる)、ピッカーを細くする (話す言語の欄は、細くしない)
 struct ModelBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+    /// 窓の幅の段
+    let width: Width
     /// 入れていないモデルを、この Picker で選んだ時に、案内 (ポップオーバー) を出す印
     @State private var showDownloadHint = false
+
+    /// 窓の幅の段 (ピッカーの幅と、役目の名前を出すか)
+    enum Width: Equatable {
+        case wide
+        case medium
+        case narrow
+
+        init(windowWidth: CGFloat) {
+            if windowWidth >= 1190 {
+                self = .wide
+            } else if windowWidth >= 980 {
+                self = .medium
+            } else {
+                self = .narrow
+            }
+        }
+
+        /// 役目の名前 (「文字起こし」「監査・翻訳」) を、ピッカーの前に出すか
+        var showsRoles: Bool { self == .wide }
+        /// 文字起こしのピッカーの幅
+        var transcription: CGFloat {
+            switch self {
+            case .wide: return 190
+            case .medium: return 150
+            case .narrow: return 125
+            }
+        }
+        /// 監査・翻訳の LLM のピッカーの幅
+        var llm: CGFloat {
+            switch self {
+            case .wide: return 130
+            case .medium: return 105
+            case .narrow: return 95
+            }
+        }
+    }
 
     /// モデルの Picker の選択。利用者がここで選んだ時だけ、入れていないモデルなら案内を出す。
     /// (設定の画面で変えた時や、起動した時には出さないため、onChange ではなく、ここで見る)
@@ -206,9 +258,41 @@ struct ModelBar: View {
         TimeFormat.bytes(Int64(model.currentModel.approxMB) * 1_000_000)
     }
 
+    /// 監査・翻訳の LLM のピッカーの選択。「LLM を追加…」を選んだ時は、値を変えずに設定の LLM のタブを開く。
+    /// 手元に LLM が無い時は「LLM なし」
+    private var llmSelection: Binding<String> {
+        Binding(
+            get: { model.auditLLMMenuChoices.isEmpty ? AppModel.noLLMTag : model.llmModelID },
+            set: { value in
+                if value == AppModel.addLLMTag {
+                    model.settingsTab = .llm
+                    openSettings()
+                } else if value != AppModel.noLLMTag {
+                    model.llmModelID = value
+                }
+            }
+        )
+    }
+
+    /// 役目の名前 (広い窓だけ。狭い窓では、説明に入れる)
+    @ViewBuilder
+    private func roleText(_ role: ModelRole) -> some View {
+        if width.showsRoles {
+            Text(role.title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+
     var body: some View {
         @Bindable var model = model
-        HStack(spacing: 10) {
+        let transcriptionName = model.transcriptionModelName
+        let llmName = model.auditLLMMenuName
+        let llmChoices = model.auditLLMMenuChoices
+        let llmBlocked = model.auditLLMMenuBlockedReason
+        HStack(spacing: width.showsRoles ? 8 : 6) {
             Picker(L("Spoken language"), selection: $model.languageCode) {
                 ForEach(Languages.all) { language in
                     Text(language.name).tag(language.code)
@@ -218,13 +302,22 @@ struct ModelBar: View {
             .frame(width: 120)
             .help(L("The spoken language. Choosing it, if you know it, makes the result more accurate. For recordings that switch between Japanese and English, choose “Japanese + English”."))
 
-            Picker(L("Model"), selection: modelSelection) {
-                ForEach(ModelCatalog.all) { spec in
-                    Text(menuLabel(spec)).tag(spec.id)
+            roleText(.transcription)
+            Menu {
+                Picker(L("Transcription model"), selection: modelSelection) {
+                    ForEach(model.transcriptionChoices) { choice in
+                        Text(choice.listName).tag(choice.id)
+                    }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                Text(transcriptionName)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            .labelsHidden()
-            .frame(width: 230)
+            .frame(width: width.transcription)
+            .help(L("%1$@: %2$@", ModelRole.transcription.title, transcriptionName))
             .disabled(model.isRecording)
 
             switch model.availability(of: model.currentModel) {
@@ -258,12 +351,39 @@ struct ModelBar: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
+
+            roleText(.auditTranslation)
+            // ピッカー (選んだ物の名前を出す)。終わりの「LLM を追加…」は値でなく、設定の LLM のタブを開く
+            Picker(L("Audit & translation LLM"), selection: llmSelection) {
+                if llmChoices.isEmpty {
+                    Text(L("No LLM")).tag(AppModel.noLLMTag)
+                } else {
+                    ForEach(llmChoices) { choice in
+                        Text(choice.listName).tag(choice.id)
+                    }
+                }
+                Divider()
+                Text(L("Add an LLM…")).tag(AppModel.addLLMTag)
+            }
+            .labelsHidden()
+            .frame(width: width.llm)
+            .help(llmBlocked ?? L("%1$@: %2$@", ModelRole.auditTranslation.title, llmName))
+            .disabled(llmBlocked != nil)
         }
         // 入れていない状態でなくなったら (ダウンロードが始まった・入れてあるモデルに変えた)、印を下ろす。
         // ボタンごと消えるので、印が残ると、次に関係の無い時に案内が出てしまう
         .onChange(of: isCurrentModelNotInstalled) { _, notInstalled in
             if !notInstalled { showDownloadHint = false }
         }
+        // 確認用: 描いた字を残す (SwiftUI のメニューの字は、窓の部品からは読みにくいため)
+        .onAppear { recordSeen(transcriptionName, llmName, llmBlocked == nil) }
+        .onChange(of: ModelBarSeen(transcription: transcriptionName, llm: llmName, showsRoles: width.showsRoles,
+                                   llmEnabled: llmBlocked == nil)) { _, seen in UILoadHooks.modelBarShown(seen) }
+    }
+
+    private func recordSeen(_ transcription: String, _ llm: String, _ enabled: Bool) {
+        UILoadHooks.modelBarShown(ModelBarSeen(transcription: transcription, llm: llm, showsRoles: width.showsRoles,
+                                               llmEnabled: enabled))
     }
 
     /// 入れていないモデルを選んだ時の案内
@@ -296,11 +416,6 @@ struct ModelBar: View {
         .frame(width: 320)
     }
 
-    private func menuLabel(_ spec: WhisperModelSpec) -> String {
-        // チェックの印は、選んでいるモデルにだけ付く (メニューが自分で付ける)。
-        // 入れてあるモデルにも「✓」を付けていたが、2 つ選んでいるように見えるので、やめた
-        spec.recommended ? L("%@ (recommended)", spec.displayName) : spec.displayName
-    }
 }
 
 struct RecordButton: View {
@@ -588,5 +703,48 @@ struct LLMSetupCard: View {
         .padding(12)
         .frame(maxWidth: 560)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// ツールバーを並べ直させる (中の項目の幅が変わった後に、「>>」にしまった項目を出し直させるため)
+@MainActor
+enum ToolbarRelayout {
+    static func soon() {
+        Task { @MainActor in
+            // SwiftUI が新しい幅で描き終わるのを、少し待つ
+            try? await Task.sleep(for: .milliseconds(50))
+            for window in NSApp.windows where window.isVisible && window.toolbar != nil {
+                guard let frameView = window.contentView?.superview, let toolbar = window.toolbar else { continue }
+                // 「>>」にしまった項目は、しまった時の (広い) 大きさのままになり、ツールバーはその大きさで場所を見る。
+                // 今の中身の大きさに合わせてから、並べ直させる
+                var resized = false
+                for item in toolbar.items {
+                    guard let view = item.view else { continue }
+                    let fitting = view.fittingSize
+                    if fitting.width > 0, abs(view.frame.width - fitting.width) > 1 {
+                        view.setFrameSize(NSSize(width: fitting.width, height: view.frame.height))
+                        resized = true
+                    }
+                }
+                guard resized else { continue }
+                for view in toolbarViews(in: frameView) {
+                    view.needsLayout = true
+                    view.layoutSubtreeIfNeeded()
+                }
+            }
+        }
+    }
+
+    /// 窓の枠の中の、ツールバーの面 (AppKit の部品の名前で探す。見つからなければ何もしない)
+    private static func toolbarViews(in view: NSView) -> [NSView] {
+        var found: [NSView] = []
+        for child in view.subviews {
+            if String(describing: type(of: child)).contains("ToolbarView") {
+                found.append(child)
+            } else {
+                found += toolbarViews(in: child)
+            }
+        }
+        return found
     }
 }

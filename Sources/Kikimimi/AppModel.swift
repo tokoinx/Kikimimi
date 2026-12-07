@@ -128,6 +128,11 @@ final class AppModel {
             refreshAdapters()
         }
     }
+    // チャット
+    /// チャットだけに使う LLM。空の文は「監査・翻訳と同じ」(既定)。一覧のモデルの ID か、`file:` + 取り込んだ GGUF のファイル名
+    var chatLLMModelID: String { didSet { save(chatLLMModelID, .chatLLMModelID) } }
+    /// チャットで頼んだ設定を、押さずにすぐ変える (既定は入。チャットの答えからは決して変えない)
+    var chatAutoApply: Bool { didSet { save(chatAutoApply, .chatAutoApply) } }
     var autoAudit: Bool { didSet { save(autoAudit, .autoAudit) } }
     /// 監査で、録音の話題を聞き、同じ音の語を話の流れで見直す (`AuditOptions.contextCheck`。切なら前の作りの監査)
     var auditContextCheck: Bool { didSet { save(auditContextCheck, .auditContextCheck) } }
@@ -293,6 +298,9 @@ final class AppModel {
         initialPrompt = settings.string(.initialPrompt) ?? ""
         // LLM は、ここでは直さない (手元の GGUF が在るので、refreshLLMInstalled() が受け持つ)
         llmModelID = settings.string(.llmModelID) ?? LLMCatalog.defaultModelID
+        // チャットの LLM も、ここでは直さない (消えた GGUF は refreshLLMInstalled() が「同じ」に戻す)
+        chatLLMModelID = settings.string(.chatLLMModelID) ?? ""
+        chatAutoApply = settings.bool(.chatAutoApply)
         autoAudit = settings.bool(.autoAudit)
         auditContextCheck = settings.bool(.auditContextCheck)
         autoTranslate = settings.bool(.autoTranslate)

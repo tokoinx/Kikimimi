@@ -12,8 +12,10 @@ struct ChatProposalCard: Identifiable, Equatable {
         case pending
         /// 今の値と同じ (ボタンを出さない)
         case alreadySet
-        /// 当てた
+        /// 当てた (押して当てた・頼んだのですぐ当てた)
         case applied
+        /// 当てた後に「元に戻す」で戻した
+        case undone
         /// やめた
         case declined
         /// 当てられなかった
@@ -22,9 +24,11 @@ struct ChatProposalCard: Identifiable, Equatable {
 
     let id: UUID
     let proposal: ChatSettingProposal
-    /// 答えを受け取った時の値 (保存する形。分からなければ nil)
+    /// 答えを受け取った時の値 (チャットの値の書き方。分からなければ nil)。「元に戻す」は、この値を当てる
     let before: String?
     var state: State
+    /// 押さずに、すぐ当てた札 (頼んだ設定をすぐ変える)
+    var autoApplied = false
 }
 
 /// 発言の下に出す知らせ
@@ -100,6 +104,15 @@ final class ChatController {
     let voice = ChatVoiceController()
     /// 声で送ったやり取りの番号 (この回の答えだけを読み上げる。手で打って送った回は読まない)
     @ObservationIgnored private var voiceTurn: Int?
+    /// この会話で、Web ページを読んだ事が在る (それから後の回は、頼んだ設定もすぐには変えず、札で確かめる)。
+    /// 「新しいチャット」で下ろす
+    private(set) var pagesReadInConversation = false
+    /// 頼んでいるかの確かめ (`ChatIntentCheck`) を走らせた回数 (確認用。本物の LLM でも、確認用の答えでも数える)
+    @ObservationIgnored private(set) var intentChecks = 0
+    /// 確認用: selfTestReply の回に、頼んでいるかの確かめの答えを、この文にする (nil なら、確かめは答えなし = 読めない扱い)
+    @ObservationIgnored var selfTestIntentAnswer: String?
+    /// 確認用: 頼んでいるかの確かめに渡した依頼 (画面にも履歴にも出ない事を見るため)
+    @ObservationIgnored private(set) var lastIntentPrompt: LLMPrompt?
 
     init() {
         voice.chat = self
@@ -146,12 +159,13 @@ final class ChatController {
         streamingText = ""
         phase = .idle
         draft = ""
+        pagesReadInConversation = false
     }
 
     /// 送れるか (LLM が入っていて、答えを待っていない)
     var canSend: Bool {
         guard let model, !isAnswering else { return false }
-        guard selfTestReply != nil || model.isLLMInstalled else { return false }
+        guard selfTestReply != nil || model.isChatLLMInstalled else { return false }
         return !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -165,7 +179,7 @@ final class ChatController {
 
     /// 声で聞き取った文を送る (打ちかけの下書きは消さない)。この回の答えは読み上げる。送れなければ false
     func send(voice text: String) -> Bool {
-        guard let model, !isAnswering, selfTestReply != nil || model.isLLMInstalled else { return false }
+        guard let model, !isAnswering, selfTestReply != nil || model.isChatLLMInstalled else { return false }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
         startTurn(trimmed)
@@ -213,6 +227,23 @@ final class ChatController {
         let catalog = model.chatCatalog
         let research = researchOn
         let pages = read.pages
+        // 頼んだ設定をすぐ変えるか (この会話でページを読んでいれば、すぐには変えない。指示の文も「案を出す」にする)
+        let autoApply = model.chatAutoApply
+        let pagesBefore = pagesReadInConversation
+        let promptAutoApply = autoApply && !pagesBefore && pages.isEmpty
+        // 頼んでいるかの確かめの依頼 (今の発言だけから作る)
+        let intentPrompt = ChatIntentCheck.prompt(userText: text)
+        // 確かめの答え (頼んでいる = true。走らせなかった・答えが無い時は nil)
+        let intent = LockedBox<Bool>()
+        let intentRan = LockedBox<Bool>()
+        // LLM のスレッドからも呼ぶので、値だけを持つ閉じた式にする
+        let pagesThisTurn = !pages.isEmpty
+        let needsIntent: @Sendable (String) -> Bool = { reply in
+            ChatAutoApply.needsIntentCheck(autoApply: autoApply, pagesReadThisTurn: pagesThisTurn,
+                                           pagesReadInConversation: pagesBefore,
+                                           hasProposals: !ChatActionParser.parse(reply, catalog: catalog,
+                                                                                 allowSettings: !pagesThisTurn).proposals.isEmpty)
+        }
         let latest = LockedBox<String>()
         // 答えを出すのをやめた訳 (上限で切れたか)。答えの generate の直後に読む
         let ended = LockedBox<LlamaEngine.Finish>()
@@ -225,13 +256,19 @@ final class ChatController {
                 // やめた訳も、決めた物を使う (下の「切れた」の知らせを、本物と同じ道で付ける)
                 reply = canned
                 ended.value = selfTestFinish
+                // 頼んでいるかの確かめも、本物と同じ決まりで走らせる (答えは、決めた文)
+                if needsIntent(canned) {
+                    intentRan.value = true
+                    lastIntentPrompt = intentPrompt
+                    intent.value = selfTestIntentAnswer.map { ChatIntentCheck.isRequested($0) }
+                }
             } else {
                 reply = try await model.runChatLLM(shouldCancel: { flag.isSet }) { [weak self] engine in
                     // ここから LLM の番 (読み込みと、先の監査・翻訳が終わった)
                     Task { @MainActor in self?.began(turn: turn) }
                     let prompt = try ChatPromptBuilder.build(history: history, newUserText: text, catalog: catalog,
                                                              access: snapshot, pages: pages, researchOn: research,
-                                                             engine: engine)
+                                                             autoApply: promptAutoApply, engine: engine)
                     let answer = try engine.generate(prompt, shouldCancel: { flag.isSet }, onText: { full in
                         latest.value = full
                         if throttle.shouldSend() {
@@ -240,15 +277,24 @@ final class ChatController {
                     })
                     // この中は LLM の番を持ったまま (ほかの generate は、この間に同じ engine で走らない)
                     ended.value = engine.lastFinish
+                    // 答えに設定の印が在れば、同じ LLM に、頼んでいるかを短く聞く (失敗・止めた時は答えなし = 札で確かめる)
+                    if needsIntent(answer), !flag.isSet {
+                        intentRan.value = true
+                        if let said = try? engine.generate(intentPrompt, shouldCancel: { flag.isSet }) {
+                            intent.value = ChatIntentCheck.isRequested(said)
+                        }
+                    }
                     return answer
                 }
             }
+            if intentRan.value == true { intentChecks += 1 }
             guard turn == serial else { return }
             // 答えが、書き終える前に上限で切れた・次の字を選べずに止まった: 終わったように見せず、そう知らせる
             if let reason = ended.value, reason != .complete {
                 notices.append(ChatNotice(kind: .warning, text: L("The answer was cut off before it finished.")))
             }
-            finish(reply: reply, pagesRead: !pages.isEmpty, notices: notices, stopped: false, userID: userID)
+            finish(reply: reply, pagesRead: !pages.isEmpty, notices: notices, stopped: false, userID: userID,
+                   intent: intent.value)
         } catch LLMError.cancelled {
             guard turn == serial else { return }
             finish(reply: latest.value ?? "", pagesRead: !pages.isEmpty, notices: notices, stopped: true, userID: userID)
@@ -312,9 +358,14 @@ final class ChatController {
 
     /// 答えを受け取る (LLM の答えと、確認用に決めた答えの、共通の入り口)。
     /// 足した assistant の発言の id を返す (答えが空で、足さなかった時は nil)
+    /// `intent` は、頼んでいるかの確かめの答え (頼んでいる = true。確かめていない・答えが無い時は nil = 札で確かめる)
     @discardableResult
-    func receive(reply: String, pagesRead: Bool, notices: [ChatNotice] = [], stopped: Bool = false) -> UUID? {
+    func receive(reply: String, pagesRead: Bool, notices: [ChatNotice] = [], stopped: Bool = false,
+                 intent: Bool? = nil) -> UUID? {
         guard let model else { return nil }
+        // この回より前に、この会話でページを読んだか (この回に読んだ事は、この回の後から効く)
+        let pagesBefore = pagesReadInConversation
+        if pagesRead { pagesReadInConversation = true }
         var extra = ChatTurnExtras(notices: notices, stopped: stopped)
         let visible: String
         if stopped {
@@ -332,6 +383,20 @@ final class ChatController {
                                         state: before == proposal.value ? .alreadySet : .pending)
             }
             extra.opens = parsed.opens
+            // 頼んだ設定をすぐ変えるか (決まりは ChatAutoApply の 1 か所)
+            if !extra.cards.isEmpty {
+                let decision = ChatAutoApply.decide(autoApply: model.chatAutoApply, pagesReadThisTurn: pagesRead,
+                                                    pagesReadInConversation: pagesBefore, intentRequested: intent)
+                if decision == .apply {
+                    for index in extra.cards.indices where extra.cards[index].state == .pending {
+                        // 当てられない時 (今は変えられない設定など) は、押すのを待つ札のまま
+                        if applyCard(at: index, in: &extra) { extra.cards[index].autoApplied = true }
+                    }
+                } else if model.chatAutoApply, pagesBefore,
+                          extra.cards.contains(where: { $0.state == .pending }) {
+                    extra.notices.append(ChatNotice(kind: .info, text: L("After reading pages, changes are confirmed first.")))
+                }
+            }
             if pagesRead, parsed.rejected.contains(where: { $0.lowercased().hasPrefix("[[set") }) {
                 extra.notices.append(ChatNotice(kind: .warning, text: L("Web pages were read for this answer, so its setting changes are not offered.")))
             }
@@ -365,12 +430,13 @@ final class ChatController {
         return message.id
     }
 
-    private func finish(reply: String, pagesRead: Bool, notices: [ChatNotice], stopped: Bool, userID: UUID) {
+    private func finish(reply: String, pagesRead: Bool, notices: [ChatNotice], stopped: Bool, userID: UUID,
+                        intent: Bool? = nil) {
         streamingText = ""
         phase = .idle
         cancelFlag = nil
         turnTask = nil
-        receive(reply: reply, pagesRead: pagesRead, notices: notices, stopped: stopped)
+        receive(reply: reply, pagesRead: pagesRead, notices: notices, stopped: stopped, intent: intent)
         // 声で送った回: 答えの残りを読む。止めた・失敗した時は、読むのも聞くのもやめる
         if voiceTurn == serial {
             voiceTurn = nil
@@ -386,21 +452,42 @@ final class ChatController {
 
     /// 札の「変える」。利用者が押した時だけ呼ぶ
     func apply(card id: UUID, in messageID: UUID) {
-        guard let model, var extra = extras[messageID],
+        guard var extra = extras[messageID],
               let index = extra.cards.firstIndex(where: { $0.id == id }), extra.cards[index].state == .pending else { return }
+        if !applyCard(at: index, in: &extra) {
+            extra.cards[index].state = .failed
+            extra.notices.append(ChatNotice(kind: .error, text: L("This setting could not be changed.")))
+        }
+        extras[messageID] = extra
+    }
+
+    /// 札 1 つを当てる (押した時と、頼んだ設定をすぐ変える時の共通)。当てたら、札を「当てた」にし、要る知らせを足して true。
+    /// 当てられなければ、札も知らせも変えずに false
+    private func applyCard(at index: Int, in extra: inout ChatTurnExtras) -> Bool {
+        guard let model else { return false }
         let proposal = extra.cards[index].proposal
-        let applied = model.applyChatSetting(key: proposal.key, value: proposal.value)
-        extra.cards[index].state = applied ? .applied : .failed
-        if applied {
-            switch SettingKey(rawValue: proposal.key) {
-            case .uiLanguage? where model.needsReopenForLanguage:
-                extra.notices.append(ChatNotice(kind: .info, text: L("The text on screen has already changed. Standard menu bar items (Edit, Window, and so on) change when you reopen Kikimimi.")))
-            case .modelID? where model.availability(of: model.currentModel) == .notInstalled,
-                 .llmModelID? where !model.isLLMInstalled:
-                extra.notices.append(ChatNotice(kind: .info, text: L("This model is not downloaded yet. Download it in Settings.")))
-            default:
-                break
-            }
+        guard model.applyChatSetting(key: proposal.key, value: proposal.value) else { return false }
+        extra.cards[index].state = .applied
+        switch SettingKey(rawValue: proposal.key) {
+        case .uiLanguage? where model.needsReopenForLanguage:
+            extra.notices.append(ChatNotice(kind: .info, text: L("The text on screen has already changed. Standard menu bar items (Edit, Window, and so on) change when you reopen Kikimimi.")))
+        case .modelID? where model.availability(of: model.currentModel) == .notInstalled,
+             .llmModelID? where !model.isLLMInstalled,
+             .chatLLMModelID? where !model.isChatLLMInstalled:
+            extra.notices.append(ChatNotice(kind: .info, text: L("This model is not downloaded yet. Download it in Settings.")))
+        default:
+            break
+        }
+        return true
+    }
+
+    /// 札の「元に戻す」: 当てた札の、前の値を当て直す (押した時だけ呼ぶ)
+    func undo(card id: UUID, in messageID: UUID) {
+        guard let model, var extra = extras[messageID],
+              let index = extra.cards.firstIndex(where: { $0.id == id }), extra.cards[index].state == .applied,
+              let before = extra.cards[index].before else { return }
+        if model.applyChatSetting(key: extra.cards[index].proposal.key, value: before) {
+            extra.cards[index].state = .undone
         } else {
             extra.notices.append(ChatNotice(kind: .error, text: L("This setting could not be changed.")))
         }
@@ -440,6 +527,8 @@ final class ChatController {
         selfTestReply = nil
         selfTestError = nil
         selfTestFinish = nil
+        selfTestIntentAnswer = nil
+        lastIntentPrompt = nil
     }
 
     /// 確認用: 段階だけを替える (絵を撮るため。LLM は呼ばない。撮った後は `.idle` に戻す)

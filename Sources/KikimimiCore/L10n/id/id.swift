@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// インドネシア語
-    static let id: [String: String] = merged([idPart1, idPart2, idPart3, idPart4, idPart5, idChat, idSafeLaunch, idOutline, idEditTools, idOrganize, idAsk, idMinutes, idSpeakers, idMeeting, idVoice, idTarget])
+    static let id: [String: String] = merged([idPart1, idPart2, idPart3, idPart4, idPart5, idChat, idSafeLaunch, idOutline, idEditTools, idOrganize, idAsk, idMinutes, idSpeakers, idMeeting, idVoice, idTarget, idModels, idAgent])
 
     private static let idPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "Pekerjaan sedang berjalan (transkripsi, audit, terjemahan, perekaman, atau unduhan). Anda dapat membuka ulang setelah selesai.",
         "Spoken language": "Bahasa lisan",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "Untuk rekaman yang berganti antara bahasa Jepang dan Inggris. Setiap bagian ucapan diperiksa apakah berbahasa Jepang atau Inggris, lalu ditranskripsikan dalam bahasa itu. Karena ada pemeriksaan, waktunya sekitar 2–4 kali lebih lama daripada pengaturan “Jepang” (lebih lama jika bahasa sering berganti atau ada banyak ucapan pendek dalam bahasa lain). Untuk rekaman dalam salah satu bahasa saja, pilih bahasa itu.",
-        "Model": "Model",
         "%@ (recommended)": "%@ (disarankan)",
         "Prefer accuracy (beam search)": "Utamakan akurasi (beam search)",
         "Skip silence (VAD)": "Lewati keheningan (VAD)",

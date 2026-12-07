@@ -157,6 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var openMainWindow: (@MainActor () -> Void)?
     /// チャットの窓を開く (SwiftUI の openWindow。確認用の起動が使う)
     var openChatWindow: (@MainActor () -> Void)?
+    /// 設定の窓を開く (SwiftUI の openSettings。確認用の起動が使う)
+    var openSettingsWindow: (@MainActor () -> Void)?
     /// 起動の確認 (`--selftest-launch --reopen`) のあいだは、ウインドウを閉じても終了しない
     var keepRunningWithoutWindows = false
     /// ウインドウの中のモデル (画面の重さの確認 `--selftest-ui-load` が、結果を入れるのに使う)
@@ -331,6 +333,7 @@ private struct AppLifecycleHook: View {
     let delegate: AppDelegate
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Color.clear
@@ -343,6 +346,8 @@ private struct AppLifecycleHook: View {
                 delegate.endLaunchGuard = { model.launchGuardOnQuit() }
                 delegate.openMainWindow = { openWindow(id: MainWindow.id) }
                 delegate.openChatWindow = { openWindow(id: ChatWindow.id) }
+                let openSettings = openSettings
+                delegate.openSettingsWindow = { openSettings() }
                 delegate.model = model
                 PlaybackKeys.install(model: model)
                 LaunchLog.note("window appeared")

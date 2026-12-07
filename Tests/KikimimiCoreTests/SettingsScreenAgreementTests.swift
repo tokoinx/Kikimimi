@@ -72,15 +72,19 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
         XCTAssertEqual(item.label(translationLanguage: "ko"), "韓国語以外の区間を、韓国語に翻訳する")
     }
 
-    /// 札のラベル: 文字起こしのモデルは「Model」、LLM は訳さない「LLM」
+    /// 札のラベル: 役目の名前つき (「文字起こしのモデル」「監査・翻訳の LLM」「チャットの LLM」)。設定の画面のピッカーと同じ文
     func testRenamedLabels() throws {
         let items = ChatSettingsCatalog.items()
         L10n.language = .ja
-        XCTAssertEqual(items.first { $0.key == "modelID" }?.label(translationLanguage: "ja"), L("Model"))
-        XCTAssertEqual(items.first { $0.key == "llmModelID" }?.label(translationLanguage: "ja"), "LLM")
+        XCTAssertEqual(items.first { $0.key == "modelID" }?.label(translationLanguage: "ja"), "文字起こしのモデル")
+        XCTAssertEqual(items.first { $0.key == "llmModelID" }?.label(translationLanguage: "ja"), "監査・翻訳の LLM")
+        XCTAssertEqual(items.first { $0.key == "chatLLMModelID" }?.label(translationLanguage: "ja"), "チャットの LLM")
         let settings = try Self.read("Sources/Kikimimi/Views/SettingsView.swift")
-        XCTAssertTrue(settings.contains("Picker(L(\"Model\"), selection: $model.modelID)"))
-        XCTAssertTrue(settings.contains("Picker(\"LLM\", selection: $model.llmModelID)"))
+        XCTAssertTrue(settings.contains("Picker(L(\"Transcription model\"), selection: $model.modelID)"))
+        XCTAssertTrue(settings.contains("Picker(L(\"Audit & translation LLM\"), selection: $model.llmModelID)"))
+        XCTAssertTrue(settings.contains("Picker(L(\"Chat LLM\"), selection: $model.chatLLMModelID)"))
+        // 頼んだ設定をすぐ変えるスイッチは、設定の画面にも在る (チャットの一覧には入れない)
+        XCTAssertTrue(settings.contains("Toggle(L(\"Apply requested settings right away\"), isOn: $model.chatAutoApply)"))
     }
 
     static func appSources() throws -> String {

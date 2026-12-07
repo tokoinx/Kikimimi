@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ロシア語
-    static let ru: [String: String] = merged([ruPart1, ruPart2, ruPart3, ruPart4, ruPart5, ruChat, ruSafeLaunch, ruOutline, ruEditTools, ruOrganize, ruAsk, ruMinutes, ruSpeakers, ruMeeting, ruVoice, ruTarget])
+    static let ru: [String: String] = merged([ruPart1, ruPart2, ruPart3, ruPart4, ruPart5, ruChat, ruSafeLaunch, ruOutline, ruEditTools, ruOrganize, ruAsk, ruMinutes, ruSpeakers, ruMeeting, ruVoice, ruTarget, ruModels, ruAgent])
 
     private static let ruPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "Идёт работа (расшифровка, проверка, перевод, запись или загрузка). Открыть заново можно после её завершения.",
         "Spoken language": "Язык речи",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "Для записей, где японский и английский чередуются. Для каждого фрагмента речи определяется, японский он или английский, и он расшифровывается на этом языке. Из-за этой проверки это занимает примерно в 2–4 раза больше времени, чем с настройкой «Японский» (дольше, если язык часто меняется или много коротких реплик на другом языке). Для записи только на одном из двух языков выберите этот язык.",
-        "Model": "Модель",
         "%@ (recommended)": "%@ (рекомендуется)",
         "Prefer accuracy (beam search)": "Предпочитать точность (лучевой поиск)",
         "Skip silence (VAD)": "Пропускать тишину (VAD)",

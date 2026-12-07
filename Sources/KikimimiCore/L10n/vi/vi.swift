@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ベトナム語
-    static let vi: [String: String] = merged([viPart1, viPart2, viPart3, viPart4, viPart5, viChat, viSafeLaunch, viOutline, viEditTools, viOrganize, viAsk, viMinutes, viSpeakers, viMeeting, viVoice, viTarget])
+    static let vi: [String: String] = merged([viPart1, viPart2, viPart3, viPart4, viPart5, viChat, viSafeLaunch, viOutline, viEditTools, viOrganize, viAsk, viMinutes, viSpeakers, viMeeting, viVoice, viTarget, viModels, viAgent])
 
     private static let viPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "Đang có tác vụ đang chạy (chép lời, rà soát, dịch, ghi âm hoặc tải về). Bạn có thể mở lại sau khi nó kết thúc.",
         "Spoken language": "Ngôn ngữ nói",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "Dành cho bản ghi chuyển qua lại giữa tiếng Nhật và tiếng Anh. Mỗi đoạn lời nói được kiểm tra xem là tiếng Nhật hay tiếng Anh, rồi chép lời bằng ngôn ngữ đó. Vì có bước kiểm tra, việc này mất khoảng 2–4 lần thời gian so với cài đặt “Tiếng Nhật” (lâu hơn khi ngôn ngữ đổi thường xuyên hoặc có nhiều câu ngắn bằng ngôn ngữ kia). Với bản ghi chỉ có một trong hai ngôn ngữ, hãy chọn ngôn ngữ đó.",
-        "Model": "Mô hình",
         "%@ (recommended)": "%@ (khuyên dùng)",
         "Prefer accuracy (beam search)": "Ưu tiên độ chính xác (beam search)",
         "Skip silence (VAD)": "Bỏ qua khoảng lặng (VAD)",

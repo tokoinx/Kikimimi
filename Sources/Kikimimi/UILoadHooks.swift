@@ -112,6 +112,20 @@ enum UILoadHooks {
     /// 結果の画面の「〇〇に翻訳」のボタンと、その下の理由の 1 行を、最後に描いた時の様子 (確認の最中だけ入れる)。
     /// SwiftUI のボタンは、NSButton の題が空なので、字と押せるかは、ここで見る
     static var translateControls: TranslateControlsSeen?
+    /// ツールバーのモデルのピッカーを、最後に描いた時の字 (確認の最中だけ入れる。MODELS CHECK が見る)
+    static var modelBar: ModelBarSeen?
+    /// チャットの窓の、チャットの LLM のピッカーの、最後に描いた時の字 (確認の最中だけ入れる)
+    static var chatLLMMenuName: String?
+
+    /// ツールバーのモデルのピッカーを描いた (ModelBar から)
+    static func modelBarShown(_ seen: ModelBarSeen) {
+        if isActive { modelBar = seen }
+    }
+
+    /// チャットの LLM のピッカーを描いた (ChatLLMMenu から)
+    static func chatLLMMenuShown(_ name: String) {
+        if isActive { chatLLMMenuName = name }
+    }
     static var sidePaneWidth = 0.0
 
     /// 結果 (Job.transcript) に代入した回数 (どの結果でも。確認の最中だけ数える。すべて置き換えるが 1 回で済むかを見る)
@@ -206,4 +220,16 @@ struct TranslateControlsSeen: Equatable {
     let enabled: Bool
     /// ボタンの列の下の、訳す所が無い理由の 1 行 (出していなければ nil)
     let reason: String?
+}
+
+/// ツールバーのモデルのピッカーを描いた時の様子 (確認用)
+struct ModelBarSeen: Equatable {
+    /// 文字起こしのピッカーの字
+    let transcription: String
+    /// 監査・翻訳の LLM のピッカーの字
+    let llm: String
+    /// 役目の名前を出したか (狭い時は出さない)
+    let showsRoles: Bool
+    /// LLM のピッカーを押せるか
+    let llmEnabled: Bool
 }

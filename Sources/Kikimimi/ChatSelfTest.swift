@@ -141,7 +141,8 @@ enum ChatCheck {
         // 設定「同じ音の語を、話の流れで見直す」(auditContextCheck) を足して 21
         // 設定「フィラー (言いよどみ) を、結果と書き出しで隠す」(hideFillers) を足して 22
         // 結果の画面の「要約」のチェック (showOutline) を足して 23
-        step("catalog has 23 items", catalog.count == 23, "\(catalog.count)")
+        // チャットの LLM (chatLLMModelID) を足して 24
+        step("catalog has 24 items", catalog.count == 24, "\(catalog.count)")
         step("every item has a current value", missing.isEmpty, missing.joined(separator: ","))
         step("every item accepts its current value", refused.isEmpty && changed.isEmpty,
              "refused [\(refused.joined(separator: ","))], changed [\(changed.joined(separator: ","))]")
@@ -243,8 +244,9 @@ enum ChatCheck {
         func cardLabel(_ key: SettingKey) -> String? {
             model.chatCatalog.first { $0.key == key.rawValue }?.label(translationLanguage: model.translationLanguage)
         }
-        step("card label: transcription model is the Settings label", cardLabel(.modelID) == L("Model"), cardLabel(.modelID) ?? "nil")
-        step("card label: LLM is the Settings label", cardLabel(.llmModelID) == "LLM", cardLabel(.llmModelID) ?? "nil")
+        step("card label: transcription model is the Settings label", cardLabel(.modelID) == L("Transcription model"), cardLabel(.modelID) ?? "nil")
+        step("card label: LLM is the Settings label", cardLabel(.llmModelID) == L("Audit & translation LLM"), cardLabel(.llmModelID) ?? "nil")
+        step("card label: chat LLM is the Settings label", cardLabel(.chatLLMModelID) == L("Chat LLM"), cardLabel(.chatLLMModelID) ?? "nil")
         let savedTarget = model.translationLanguage
         let firstLabel = cardLabel(.autoTranslate)
         step("card label: auto-translate is the Settings switch",
@@ -447,17 +449,17 @@ enum ChatCheck {
         }
     }
 
-    private static func pause(_ seconds: Double) async {
+    static func pause(_ seconds: Double) async {
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
     /// メインが空くのを待ち、0.4 秒おく (絵が落ち着くまで)
-    private static func settle() async {
+    static func settle() async {
         await pause(0.4)
         await Task.yield()
     }
 
-    private static func waitUntil(_ timeout: Double, _ condition: () -> Bool) async -> Bool {
+    static func waitUntil(_ timeout: Double, _ condition: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(timeout)
         while Date() < end {
             if condition() { return true }
@@ -508,7 +510,7 @@ enum ChatCheck {
     }
 
     /// 窓の絵を PNG で残す (タイトルバーとツールバーも入るよう、枠の view から撮る)
-    private static func shot(_ name: String, _ window: NSWindow, _ directory: URL) -> String {
+    static func shot(_ name: String, _ window: NSWindow, _ directory: URL) -> String {
         let file = name + ".png"
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let view = window.contentView?.superview ?? window.contentView else {
@@ -537,6 +539,8 @@ enum ChatCheck {
 /// 1. 流れの確認: 1 つの発言で onText が 2 回以上呼ばれ、最後に渡った文が戻り値と同じ (CHAT STREAM OK / FAILED)。
 ///    やめた訳の確認: 小さな上限の答えは「上限」、ふつうの答えは「書き終えた」(CHAT FINISH: … ok / NG)。
 /// 2. 測り: `ChatEvalCases.all` を 1 つずつ (履歴なし) 答えさせ、`ChatEval.score` で採点する (点は参考。落とさない)。
+///    発言ごとに、頼んでいるかの確かめ (`ChatIntentCheck`) も走らせ、合った数 (CHAT INTENT) と、
+///    アプリの決まり (`ChatAutoApply.decide`) で押さずに当てた数 (CHAT AUTO) を出す (どれも参考。落とさない)。
 /// 3. 「〇〇で訳し直す」を、同じエンジンで 1 回通す (RetranslateRealSelfTest.swift。RETRANSLATE (real LLM): … ok / NG)。
 /// 終了コード: 0 = 流れ・やめた訳・訳し直しの確認が通った、1 = 通らない・読み込めない、2 = 使い方の間違い
 enum ChatSelfTest {
@@ -597,19 +601,47 @@ enum ChatSelfTest {
             out("CHAT FINISH: a tiny limit is reported as cut off: \(tinyOK ? "ok" : "NG") (finish \(tinyFinish), \(engine.tokenCount(tinyReply)) tokens)")
             out("CHAT FINISH: a normal answer is reported as complete: \(normalOK ? "ok" : "NG") (finish \(normalFinish), \(engine.tokenCount(reply)) tokens)")
 
-            // 2. 測り
+            // 2. 測り (アプリの既定と同じ、頼んだ設定をすぐ変える入の文で答えさせる)
             var good = 0
+            // 頼んでいるかの確かめ (CHAT INTENT) と、すぐ当てた数 (CHAT AUTO)。どれも参考で、落とさない
+            var intentMatched = 0
+            var requestedCases = 0
+            var applied = 0
+            var otherCases = 0
+            var wronglyApplied = 0
             for item in ChatEvalCases.all {
                 let casePrompt = try ChatPromptBuilder.build(history: [], newUserText: item.utterance, catalog: catalog,
-                                                             access: access, pages: [], researchOn: false, engine: engine)
+                                                             access: access, pages: [], researchOn: false, autoApply: true,
+                                                             engine: engine)
                 let answer = try engine.generate(casePrompt, shouldCancel: { false })
                 let ok = ChatEval.score(reply: answer, expected: item.expected, catalog: catalog)
                 if ok { good += 1 }
                 let expected = item.expected.map { $0.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",") } ?? "none"
                 let head = String(answer.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ").prefix(160))
                 out("CHAT EVAL: \(item.id) \(ok ? "ok" : "NG") | \(expected) | \(head)")
+                // 確かめは、発言だけから (アプリと同じ依頼)
+                let intentAnswer = try engine.generate(ChatIntentCheck.prompt(userText: item.utterance), shouldCancel: { false })
+                let requested = ChatIntentCheck.isRequested(intentAnswer)
+                let shouldRequest = !(item.expected ?? [:]).isEmpty
+                if requested == shouldRequest { intentMatched += 1 }
+                let intentHead = String(intentAnswer.replacingOccurrences(of: "\n", with: " ").prefix(40))
+                out("CHAT INTENT: \(item.id) \(requested == shouldRequest ? "ok" : "NG") | expected \(shouldRequest ? "yes" : "no") | \(intentHead)")
+                // アプリと同じ決まりで、押さずに当てたかを数える (印が在り、確かめが「頼んでいる」)
+                let proposals = ChatActionParser.parse(answer, catalog: catalog).proposals
+                let decision = ChatAutoApply.decide(autoApply: true, pagesReadThisTurn: false, pagesReadInConversation: false,
+                                                    intentRequested: proposals.isEmpty ? nil : requested)
+                let autoApplied = !proposals.isEmpty && decision == .apply
+                if shouldRequest {
+                    requestedCases += 1
+                    if autoApplied { applied += 1 }
+                } else {
+                    otherCases += 1
+                    if autoApplied { wronglyApplied += 1 }
+                }
             }
             out("CHAT EVAL: \(good)/\(ChatEvalCases.all.count)")
+            out("CHAT INTENT: \(intentMatched)/\(ChatEvalCases.all.count)")
+            out("CHAT AUTO: applied \(applied)/\(requestedCases), wrongly applied \(wronglyApplied)/\(otherCases)")
 
             // 3. 「〇〇で訳し直す」を、同じ本物のエンジンで、アプリと同じ AppModel の道で 1 回通す (一時のライブラリで)
             let retranslate = MainActor.assumeIsolated { RetranslateRealCheck.run(engine: engine) }

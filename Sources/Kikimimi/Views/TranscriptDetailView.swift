@@ -1801,9 +1801,11 @@ struct LLMDownloadControls: View {
     @Environment(\.openSettings) private var openSettings
     /// 「ダウンロード」を目立たせる (始めの画面では、音声認識モデルの取得を主にするので控えめにする)
     var prominent = true
+    /// 取る LLM (nil なら、監査・翻訳の LLM。チャットの窓は、チャットの LLM を渡す)
+    var selection: AppModel.LLMSelection?
 
     var body: some View {
-        if let spec = model.currentLLM.spec {
+        if let spec = (selection ?? model.currentLLM).spec {
             switch model.llmAvailability(of: spec) {
             case .downloading(let fraction):
                 ProgressView(value: fraction).frame(width: 90)

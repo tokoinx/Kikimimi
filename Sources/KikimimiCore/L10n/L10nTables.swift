@@ -22,6 +22,8 @@ enum L10nTables {
         ("JA+Meeting", JA.meeting),
         ("JA+Voice", JA.voice),
         ("JA+Target", JA.target),
+        ("JA+Models", JA.models),
+        ("JA+Agent", JA.agent),
     ]
 
     /// 言語ごとの表 (鍵 = 英語、値 = その言語の訳)。英語の表は無い (鍵をそのまま出す)

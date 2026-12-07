@@ -21,6 +21,9 @@ import Foundation
     case initialPrompt
     // 監査・翻訳
     case llmModelID
+    // チャット
+    case chatLLMModelID
+    case chatAutoApply
     case autoAudit
     case auditContextCheck
     case translationLanguage
@@ -47,6 +50,8 @@ public enum SettingChoices: Sendable, Equatable, CaseIterable {
     case whisperModels
     /// LLM (`LLMCatalog.all`)
     case llmModels
+    /// チャットの LLM: 「監査・翻訳と同じ」(保存する値は空の文) と、LLM (`LLMCatalog.all`)
+    case chatLLMModels
     /// 訳す先の言語 (`TranslationTarget.all`)
     case translationTargets
 
@@ -57,6 +62,7 @@ public enum SettingChoices: Sendable, Equatable, CaseIterable {
         case .spokenLanguages: return Languages.all.map(\.code)
         case .whisperModels: return ModelCatalog.all.map(\.id)
         case .llmModels: return LLMCatalog.all.map(\.id)
+        case .chatLLMModels: return [""] + LLMCatalog.all.map(\.id)
         case .translationTargets: return TranslationTarget.all
         }
     }
@@ -181,6 +187,12 @@ extension SettingKey {
             return SettingDefinition(kind: .text(SettingTextRule(maxLength: 400)), defaultValue: .string(""))
         case .llmModelID:
             return SettingDefinition(kind: .choice(.llmModels), defaultValue: .string(LLMCatalog.defaultModelID))
+        case .chatLLMModelID:
+            // チャットだけに使う LLM。空の文は「監査・翻訳と同じ」(既定)。一覧のモデルの ID か、`file:` + 取り込んだ GGUF の名前
+            return SettingDefinition(kind: .choice(.chatLLMModels), defaultValue: .string(""))
+        case .chatAutoApply:
+            // チャットで頼んだ設定を、押さずにすぐ変える (既定は入。チャットからは決して変えない)
+            return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
         case .autoAudit:
             return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
         case .auditContextCheck:
@@ -225,10 +237,12 @@ extension SettingKey {
         case .modelID: return ModelCatalog.spec(id: raw) == nil ? nil : raw
         // LLM は直さない (`file:` で始まる手元の GGUF が在るので、アプリの refreshLLMInstalled() が受け持つ)
         case .llmModelID: return raw
+        // チャットの LLM も直さない (消えた GGUF は、アプリの refreshLLMInstalled() が「同じ」に戻す)
+        case .chatLLMModelID: return raw
         case .translationLanguage: return TranslationTarget.normalized(raw)
         case .initialPrompt, .practice: return raw
         case .preferAccuracy, .useVAD, .autoVADOff, .filterHallucinations, .hideFillers, .autoMixedLanguage, .livePreview,
-             .autoAudit, .auditContextCheck, .autoTranslate, .useLedger, .reuseTranslationMemory, .useAdapter,
+             .chatAutoApply, .autoAudit, .auditContextCheck, .autoTranslate, .useLedger, .reuseTranslationMemory, .useAdapter,
              .showBilingual, .showNotes, .showOutline, .notesWidth, .practiceDictation:
             return raw
         }

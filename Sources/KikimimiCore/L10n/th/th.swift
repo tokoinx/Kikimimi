@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// タイ語
-    static let th: [String: String] = merged([thPart1, thPart2, thPart3, thPart4, thPart5, thChat, thSafeLaunch, thOutline, thEditTools, thOrganize, thAsk, thMinutes, thSpeakers, thMeeting, thVoice, thTarget])
+    static let th: [String: String] = merged([thPart1, thPart2, thPart3, thPart4, thPart5, thChat, thSafeLaunch, thOutline, thEditTools, thOrganize, thAsk, thMinutes, thSpeakers, thMeeting, thVoice, thTarget, thModels, thAgent])
 
     private static let thPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "งานกำลังดำเนินอยู่ (การถอดเสียง การตรวจสอบ การแปล การบันทึกเสียง หรือการดาวน์โหลด) เปิดใหม่ได้หลังจากเสร็จ",
         "Spoken language": "ภาษาที่พูด",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "สำหรับการบันทึกเสียงที่สลับระหว่างภาษาญี่ปุ่นและอังกฤษ ระบบจะตรวจสอบว่าแต่ละช่วงคำพูดเป็นภาษาญี่ปุ่นหรืออังกฤษ แล้วถอดเสียงเป็นภาษานั้น เนื่องจากต้องตรวจสอบ จึงใช้เวลานานกว่าการตั้งค่า “ญี่ปุ่น” ประมาณ 2–4 เท่า (นานขึ้นหากภาษาเปลี่ยนบ่อยหรือมีคำพูดสั้นๆ ในอีกภาษาเยอะ) หากการบันทึกเสียงมีเพียงภาษาเดียว ให้เลือกภาษานั้น",
-        "Model": "โมเดล",
         "%@ (recommended)": "%@ (แนะนำ)",
         "Prefer accuracy (beam search)": "เน้นความแม่นยำ (beam search)",
         "Skip silence (VAD)": "ข้ามช่วงเงียบ (VAD)",

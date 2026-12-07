@@ -172,22 +172,38 @@ extension AppModel {
         let spec: LLMModelSpec?
     }
 
-    /// 選んでいる LLM
-    var currentLLM: LLMSelection {
-        if llmModelID.hasPrefix("file:") {
-            let name = String(llmModelID.dropFirst(5))
-            return LLMSelection(id: llmModelID, name: (name as NSString).deletingPathExtension,
+    /// 選んでいる LLM (監査・翻訳・要約・議事録・結果への質問。チャットの LLM が「同じ」なら、チャットも)
+    var currentLLM: LLMSelection { llmSelection(id: llmModelID) }
+
+    /// チャットの LLM。設定が空 (「監査・翻訳と同じ」) なら、監査・翻訳の LLM
+    var chatLLM: LLMSelection {
+        chatLLMModelID.isEmpty ? currentLLM : llmSelection(id: chatLLMModelID)
+    }
+
+    /// チャットの LLM が、監査・翻訳の LLM と違うファイルか (違うと、監査・翻訳の最中は待ち、切り替えるたびに読み直す)
+    var chatLLMDiffers: Bool { chatLLM.url != currentLLM.url }
+
+    /// 設定の値 (一覧の ID か `file:` + ファイル名) から、LLM を決める。一覧に無い ID は、一覧の始めの物
+    func llmSelection(id: String) -> LLMSelection {
+        if id.hasPrefix("file:") {
+            let name = String(id.dropFirst(5))
+            return LLMSelection(id: id, name: (name as NSString).deletingPathExtension,
                                 url: llmStore.url(forFile: name), spec: nil)
         }
-        let spec = LLMCatalog.spec(id: llmModelID) ?? LLMCatalog.all[0]
+        let spec = LLMCatalog.spec(id: id) ?? LLMCatalog.all[0]
         return LLMSelection(id: spec.id, name: spec.displayName, url: llmStore.url(for: spec), spec: spec)
     }
 
-    var isLLMInstalled: Bool {
-        let current = currentLLM
-        if let spec = current.spec { return installedLLMIDs.contains(spec.id) }
-        return customLLMFiles.contains(current.url.lastPathComponent)
+    /// その LLM が手元に在るか
+    func isInstalled(_ selection: LLMSelection) -> Bool {
+        if let spec = selection.spec { return installedLLMIDs.contains(spec.id) }
+        return customLLMFiles.contains(selection.url.lastPathComponent)
     }
+
+    var isLLMInstalled: Bool { isInstalled(currentLLM) }
+
+    /// チャットの LLM が手元に在るか (チャットの窓は、こちらを見る)
+    var isChatLLMInstalled: Bool { isInstalled(chatLLM) }
 
     func refreshLLMInstalled() {
         installedLLMIDs = Set(LLMCatalog.all.filter { llmStore.isInstalled($0) }.map(\.id))
@@ -199,6 +215,13 @@ extension AppModel {
         // 一覧に無い ID (前の版の設定など) も、おすすめに戻す (設定の選択肢に当てはまるものが無くなる)
         if !llmModelID.hasPrefix("file:"), LLMCatalog.spec(id: llmModelID) == nil {
             llmModelID = LLMCatalog.defaultModelID
+        }
+        // チャットの LLM も同じ: 選んでいた取り込みのモデルが消えた・一覧に無い ID なら、「監査・翻訳と同じ」に戻す
+        if chatLLMModelID.hasPrefix("file:"), !customLLMFiles.contains(String(chatLLMModelID.dropFirst(5))) {
+            chatLLMModelID = ""
+        }
+        if !chatLLMModelID.isEmpty, !chatLLMModelID.hasPrefix("file:"), LLMCatalog.spec(id: chatLLMModelID) == nil {
+            chatLLMModelID = ""
         }
         refreshAdapters()
     }
@@ -422,5 +445,125 @@ extension AppModel {
 
     var llmFolderPath: String {
         (llmStore.directory.path as NSString).abbreviatingWithTildeInPath
+    }
+}
+
+// MARK: - 役目ごとのモデルの名前 (ツールバー・設定の画面・チャットの窓は、どれもここを呼ぶ)
+
+/// モデルの役目 (文字起こし・監査と翻訳・チャット)。名前は、どの画面でも同じ文
+enum ModelRole: CaseIterable {
+    case transcription
+    case auditTranslation
+    case chat
+
+    /// 役目の名前 (今の画面の言語)
+    var title: String {
+        switch self {
+        case .transcription: return L("Transcription")
+        case .auditTranslation: return L("Audit & translation")
+        case .chat: return L("Chat")
+        }
+    }
+}
+
+/// 選べるモデル 1 つ (ピッカーの 1 行)
+struct ModelChoice: Identifiable, Equatable {
+    /// 設定に入れる値 (ピッカーの tag)
+    let id: String
+    /// 開いた一覧に出す名前 (おすすめ・未取得の印つき)
+    let listName: String
+}
+
+extension AppModel {
+    /// ツールバーの LLM のピッカーで、手元に LLM が 1 つも無い時の印 (設定の値には決して入れない)
+    static let noLLMTag = "\u{0}none"
+    /// LLM のピッカーの終わりの「LLM を追加…」の印 (設定の値には決して入れない。選ぶと設定の LLM のタブを開く)
+    static let addLLMTag = "\u{0}add"
+
+    // MARK: 文字起こし (Whisper)
+
+    /// 文字起こしのモデルの一覧 (ツールバー・設定のピッカー)。名前は「Whisper …」、おすすめには印
+    var transcriptionChoices: [ModelChoice] {
+        ModelCatalog.all.map { spec in
+            ModelChoice(id: spec.id, listName: spec.recommended ? L("%@ (recommended)", spec.productName) : spec.productName)
+        }
+    }
+
+    /// 選んでいる文字起こしのモデルの名前 (閉じたピッカーに出す。おすすめの印は付けない)
+    var transcriptionModelName: String { currentModel.productName }
+
+    // MARK: 監査・翻訳の LLM
+
+    /// LLM 1 つの、一覧での名前 (一覧のモデルはおすすめの印つき、取り込んだ GGUF は「あなたのファイル: …」)
+    func llmListName(id: String) -> String {
+        if id.hasPrefix("file:") { return L("Your file: %@", String(id.dropFirst(5))) }
+        guard let spec = LLMCatalog.spec(id: id) else { return llmSelection(id: id).name }
+        return spec.recommended ? L("%@ (recommended)", spec.displayName) : spec.displayName
+    }
+
+    /// 閉じたピッカーに出す LLM の名前 (おすすめの印は付けない。取り込んだ GGUF は「あなたのファイル: …」)
+    func llmName(id: String) -> String {
+        if id.hasPrefix("file:") { return L("Your file: %@", String(id.dropFirst(5))) }
+        return llmSelection(id: id).name
+    }
+
+    /// 手元に在る LLM の設定の値 (一覧の順。そのあと取り込んだ GGUF)
+    var installedLLMValues: [String] {
+        LLMCatalog.all.filter { installedLLMIDs.contains($0.id) }.map(\.id) + customLLMFiles.map { "file:" + $0 }
+    }
+
+    /// 設定の画面の「監査・翻訳の LLM」の一覧 (一覧の全部のモデルと、取り込んだ GGUF)
+    var auditLLMSettingsChoices: [ModelChoice] {
+        (LLMCatalog.all.map(\.id) + customLLMFiles.map { "file:" + $0 }).map { ModelChoice(id: $0, listName: llmListName(id: $0)) }
+    }
+
+    /// ツールバーの「監査・翻訳の LLM」の一覧 (手元に在る物。選んでいる物が手元に無ければ「未取得」の印で足す)。
+    /// 手元に 1 つも無ければ空
+    var auditLLMMenuChoices: [ModelChoice] {
+        let installed = installedLLMValues
+        guard !installed.isEmpty else { return [] }
+        var choices = installed.map { ModelChoice(id: $0, listName: llmListName(id: $0)) }
+        if !installed.contains(currentLLM.id) {
+            choices.append(ModelChoice(id: currentLLM.id, listName: L("%@ (not downloaded)", llmName(id: currentLLM.id))))
+        }
+        return choices
+    }
+
+    /// ツールバーの閉じたピッカーに出す、監査・翻訳の LLM の名前 (手元に 1 つも無ければ「LLM なし」)
+    /// (ピッカーは選んだ項目の字を出すので、一覧の名前と同じ。手元に無い物は「未取得」の印つき)
+    var auditLLMMenuName: String {
+        if installedLLMValues.isEmpty { return L("No LLM") }
+        return auditLLMMenuChoices.first { $0.id == llmModelID }?.listName ?? llmListName(id: llmModelID)
+    }
+
+    // MARK: チャットの LLM
+
+    /// 「監査・翻訳と同じ (Qwen3.5 4B)」
+    var sameAsAuditLLMName: String { L("Same as audit & translation (%@)", llmName(id: currentLLM.id)) }
+
+    /// チャットの LLM の一覧 (窓のピッカー・設定のピッカー): 「同じ」と、手元に在る LLM。
+    /// `allModels` が true なら、一覧の全部のモデル (設定の画面)。選んでいる物が一覧に無ければ「未取得」の印で足す
+    func chatLLMChoices(allModels: Bool) -> [ModelChoice] {
+        let values = allModels ? auditLLMSettingsChoices.map(\.id) : installedLLMValues
+        var choices = [ModelChoice(id: "", listName: sameAsAuditLLMName)]
+            + values.map { ModelChoice(id: $0, listName: llmListName(id: $0)) }
+        if !chatLLMModelID.isEmpty, !values.contains(chatLLMModelID) {
+            choices.append(ModelChoice(id: chatLLMModelID, listName: L("%@ (not downloaded)", llmName(id: chatLLMModelID))))
+        }
+        return choices
+    }
+
+    /// 閉じたピッカーに出す、チャットの LLM の名前
+    /// (ピッカーは選んだ項目の字を出すので、一覧の名前と同じ)
+    var chatLLMName: String {
+        chatLLMChoices(allModels: false).first { $0.id == chatLLMModelID }?.listName ?? sameAsAuditLLMName
+    }
+
+    /// 監査・翻訳の最中か (その間は、監査・翻訳の LLM を替えられない)
+    var isAuditOrTranslationRunning: Bool { jobs.contains { $0.isPostActive } }
+
+    /// ツールバーの LLM のピッカーを押せない理由 (押せる時は nil)
+    var auditLLMMenuBlockedReason: String? {
+        isAuditOrTranslationRunning ? L("You can change the LLM after the audit or translation finishes.") : nil
     }
 }

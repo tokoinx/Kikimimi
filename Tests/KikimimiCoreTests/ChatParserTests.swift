@@ -100,10 +100,14 @@ final class ChatParserTests: XCTestCase {
         let keys = Set(catalog.map(\.key))
         let expected: Set<String> = ["uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
                                      "filterHallucinations", "hideFillers", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
+                                     "chatLLMModelID",
                                      "autoAudit", "auditContextCheck", "autoTranslate", "translationLanguage", "showBilingual", "showNotes",
                                      "showOutline", "useLedger", "reuseTranslationMemory", "useAdapter", "practiceDictation"]
         XCTAssertEqual(keys, expected)
         XCTAssertFalse(keys.contains(ChatSettingsCatalog.researchKey))
+        // 頼んだ設定をすぐ変えるかの鍵も、チャットの一覧には入れない
+        XCTAssertFalse(keys.contains(SettingKey.chatAutoApply.rawValue))
+        XCTAssertEqual(catalog.count, 24)
         XCTAssertEqual(catalog.count, keys.count, "keys are unique")
         // ラベルは、どれも 12 の表に在る鍵。置き換えの印が在るのは、訳す先の名前が入る文 (自動の翻訳) だけ。
         // 訳さない語 (LLM) は表に入れない
@@ -128,6 +132,9 @@ final class ChatParserTests: XCTestCase {
         XCTAssertEqual(spoken.map(\.value), Languages.all.map(\.code))
         guard case .choice(let llms) = catalog.first(where: { $0.key == "llmModelID" })?.kind else { return XCTFail() }
         XCTAssertEqual(llms.map(\.value), ["qwen3.5-4b", "qwen3.5-2b", "qwen3.5-9b"])
+        // チャットの LLM: 「監査・翻訳と同じ」(same) と、一覧の LLM
+        guard case .choice(let chatLLMs) = catalog.first(where: { $0.key == "chatLLMModelID" })?.kind else { return XCTFail() }
+        XCTAssertEqual(chatLLMs.map(\.value), ["same", "qwen3.5-4b", "qwen3.5-2b", "qwen3.5-9b"])
         guard case .choice(let targets) = catalog.first(where: { $0.key == "translationLanguage" })?.kind else { return XCTFail() }
         XCTAssertEqual(targets.count, 13)
     }

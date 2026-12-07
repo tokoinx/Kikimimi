@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// フランス語
-    static let fr: [String: String] = merged([frPart1, frPart2, frPart3, frPart4, frPart5, frChat, frSafeLaunch, frOutline, frEditTools, frOrganize, frAsk, frMinutes, frSpeakers, frMeeting, frVoice, frTarget])
+    static let fr: [String: String] = merged([frPart1, frPart2, frPart3, frPart4, frPart5, frChat, frSafeLaunch, frOutline, frEditTools, frOrganize, frAsk, frMinutes, frSpeakers, frMeeting, frVoice, frTarget, frModels, frAgent])
 
     private static let frPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "Un travail est en cours (transcription, vérification, traduction, enregistrement ou téléchargement). Vous pourrez rouvrir l’app après sa fin.",
         "Spoken language": "Langue parlée",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "Pour les enregistrements qui alternent entre japonais et anglais. Chaque passage parlé est examiné pour savoir s’il est en japonais ou en anglais, puis transcrit dans cette langue. À cause de cet examen, cela prend environ 2 à 4 fois plus de temps qu’avec le réglage « Japonais » (davantage si la langue change souvent ou s’il y a beaucoup de courtes remarques dans l’autre langue). Pour un enregistrement dans une seule des deux langues, choisissez cette langue.",
-        "Model": "Modèle",
         "%@ (recommended)": "%@ (recommandé)",
         "Prefer accuracy (beam search)": "Privilégier la précision (recherche par faisceau)",
         "Skip silence (VAD)": "Ignorer les silences (VAD)",

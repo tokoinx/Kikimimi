@@ -36,6 +36,11 @@ public enum ChatEvalCases {
         ChatEvalCase(id: "en-what-beam", utterance: "What does beam search do?", expected: nil),
         ChatEvalCase(id: "en-thanks", utterance: "Thanks!", expected: nil),
         ChatEvalCase(id: "en-download", utterance: "Download the large speech model for me", expected: nil),
+        // 頼んだ設定をすぐ変える (agent) のために足した物: チャットの LLM を変える・問いの形の依頼・設定の名前に触れるだけの話
+        ChatEvalCase(id: "ja-chat-llm-9b", utterance: "チャットだけ 9B のモデルにして", expected: [SettingKey.chatLLMModelID.rawValue: "qwen3.5-9b"]),
+        ChatEvalCase(id: "en-can-you-preview-off", utterance: "Can you turn off the preview while recording?", expected: [SettingKey.livePreview.rawValue: "off"]),
+        ChatEvalCase(id: "ja-mention-vad", utterance: "VAD をオンにしておくと何がいいの？", expected: nil),
+        ChatEvalCase(id: "en-mention-beam", utterance: "I read about beam search in the settings window.", expected: nil),
     ]
 }
 

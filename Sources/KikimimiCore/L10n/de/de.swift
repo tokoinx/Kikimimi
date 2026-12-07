@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ドイツ語
-    static let de: [String: String] = merged([dePart1, dePart2, dePart3, dePart4, dePart5, deChat, deSafeLaunch, deOutline, deEditTools, deOrganize, deAsk, deMinutes, deSpeakers, deMeeting, deVoice, deTarget])
+    static let de: [String: String] = merged([dePart1, dePart2, dePart3, dePart4, dePart5, deChat, deSafeLaunch, deOutline, deEditTools, deOrganize, deAsk, deMinutes, deSpeakers, deMeeting, deVoice, deTarget, deModels, deAgent])
 
     private static let dePart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "Es läuft gerade Arbeit (Transkription, Prüfung, Übersetzung, Aufnahme oder Download). Nach deren Ende können Sie die App erneut öffnen.",
         "Spoken language": "Gesprochene Sprache",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "Für Aufnahmen, in denen zwischen Japanisch und Englisch gewechselt wird. Für jeden Sprechabschnitt wird geprüft, ob Japanisch oder Englisch gesprochen wird, und in dieser Sprache transkribiert. Wegen dieser Prüfung dauert es etwa 2- bis 4-mal so lange wie mit der Einstellung „Japanisch“ (länger, wenn die Sprache oft wechselt oder viele kurze Einwürfe in der anderen Sprache vorkommen). Wählen Sie bei einer Aufnahme in nur einer der beiden Sprachen diese Sprache.",
-        "Model": "Modell",
         "%@ (recommended)": "%@ (empfohlen)",
         "Prefer accuracy (beam search)": "Genauigkeit bevorzugen (Beam-Suche)",
         "Skip silence (VAD)": "Stille überspringen (VAD)",

@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// ポルトガル語 (ブラジル)
-    static let pt: [String: String] = merged([ptPart1, ptPart2, ptPart3, ptPart4, ptPart5, ptChat, ptSafeLaunch, ptOutline, ptEditTools, ptOrganize, ptAsk, ptMinutes, ptSpeakers, ptMeeting, ptVoice, ptTarget])
+    static let pt: [String: String] = merged([ptPart1, ptPart2, ptPart3, ptPart4, ptPart5, ptChat, ptSafeLaunch, ptOutline, ptEditTools, ptOrganize, ptAsk, ptMinutes, ptSpeakers, ptMeeting, ptVoice, ptTarget, ptModels, ptAgent])
 
     private static let ptPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "Há trabalho em andamento (transcrição, auditoria, tradução, gravação ou download). Você poderá reabrir quando ele terminar.",
         "Spoken language": "Idioma falado",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "Para gravações que alternam entre japonês e inglês. Cada trecho de fala é verificado para saber se é japonês ou inglês e é transcrito nesse idioma. Por causa dessa verificação, leva cerca de 2 a 4 vezes mais tempo que a opção “Japonês” (mais ainda quando o idioma muda com frequência ou há muitas falas curtas no outro idioma). Para uma gravação em apenas um dos dois, escolha esse idioma.",
-        "Model": "Modelo",
         "%@ (recommended)": "%@ (recomendado)",
         "Prefer accuracy (beam search)": "Priorizar a precisão (beam search)",
         "Skip silence (VAD)": "Pular silêncio (VAD)",

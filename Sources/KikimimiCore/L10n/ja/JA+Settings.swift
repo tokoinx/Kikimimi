@@ -19,7 +19,6 @@ extension JA {
         // 「文字起こし」タブ
         "Spoken language": "言語",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "日本語と英語が入れ替わる録音向けです。区切りごとに、話している言語を日本語か英語かで判定して、その言語で文字にします。判定のぶん、「日本語」の設定の 2〜4 倍ほどの時間がかかります (言語の入れ替わりや短い差し込みが多いほど長くなります)。どちらか一方だけの録音には、その言語を選んでください。",
-        "Model": "モデル",
         "%@ (recommended)": "%@ (おすすめ)",
         "Prefer accuracy (beam search)": "精度を優先する (ビームサーチ)",
         "Skip silence (VAD)": "無音を飛ばす (VAD)",

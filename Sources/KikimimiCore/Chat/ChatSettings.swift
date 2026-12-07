@@ -27,15 +27,18 @@ public struct ChatChoice: Sendable, Equatable {
     public let englishName: String
     /// 画面に出す名前の鍵 (表に無い物は、そのまま出る)
     public let displayKey: String
+    /// 名前の頭に付ける、訳さない語 (Whisper のモデルの「Whisper 」。無ければ空)
+    public let namePrefix: String
 
-    public init(value: String, englishName: String, displayKey: String) {
+    public init(value: String, englishName: String, displayKey: String, namePrefix: String = "") {
         self.value = value
         self.englishName = englishName
         self.displayKey = displayKey
+        self.namePrefix = namePrefix
     }
 
     /// 画面に出す名前 (今の画面の言語)
-    public var displayName: String { L10n.lookup(displayKey) }
+    public var displayName: String { namePrefix + L10n.lookup(displayKey) }
 }
 
 /// 設定の種類
@@ -156,7 +159,7 @@ extension SettingKey {
                                            summary: "Language spoken in recordings. auto = detect it; ja+en = recordings that switch between Japanese and English (2-4 times slower).",
                                            page: .transcription)
         case .modelID:
-            return ChatSettingPresentation(labelKey: LKey("Model"),
+            return ChatSettingPresentation(labelKey: LKey("Transcription model"),
                                            summary: "Whisper speech recognition model. Larger is more accurate but slower. It must be downloaded in Settings.",
                                            page: .transcription)
         case .preferAccuracy:
@@ -193,9 +196,17 @@ extension SettingKey {
                                            page: .transcription)
         // 監査・翻訳
         case .llmModelID:
-            return ChatSettingPresentation(labelKey: SettingLabels.llm,
-                                           summary: "Local LLM used for audit, translation, and this chat. Larger is smarter but slower. It must be downloaded in Settings.",
+            return ChatSettingPresentation(labelKey: SettingLabels.auditLLMKey,
+                                           summary: "Local LLM used for audit, translation, summaries, minutes, and questions about results (and this chat when chatLLMModelID is same). Larger is smarter but slower. It must be downloaded in Settings.",
                                            page: .llm)
+        // チャット
+        case .chatLLMModelID:
+            return ChatSettingPresentation(labelKey: SettingLabels.chatLLMKey,
+                                           summary: "Local LLM used only for this chat. same = the same LLM as audit and translation. With a different model, the chat waits while an audit or translation runs and loads its model again each time. It must be downloaded in Settings.",
+                                           page: .llm)
+        // チャットで頼んだ設定をすぐ変えるか: チャットからは決して変えない (自分の守りを、答えで外させない)
+        case .chatAutoApply:
+            return nil
         case .autoAudit:
             return ChatSettingPresentation(labelKey: LKey("Audit after transcription (check for repetitions and mishearings)"),
                                            summary: "After transcription, the LLM checks for repetitions and mishearings.",
@@ -270,10 +281,12 @@ public enum SettingUnavailableReason: Sendable, Equatable {
 
 /// 設定の画面とチャットの札が、同じ文を出すためのラベル (どちらも、ここを使う)
 public enum SettingLabels {
-    /// 訳さない語 「LLM」(設定の画面のピッカーと、チャットの札のラベル)
-    public static let llm = "LLM"
-    /// 訳さない語の一覧 (表を引かず、そのまま出す)
-    public static let untranslated: Set<String> = [llm]
+    /// 監査・翻訳の LLM のピッカーのラベルの鍵 (設定の画面・チャットの札)
+    public static let auditLLMKey = LKey("Audit & translation LLM")
+    /// チャットの LLM のピッカーのラベルの鍵 (設定の画面・チャットの札)
+    public static let chatLLMKey = LKey("Chat LLM")
+    /// 訳さない語の一覧 (表を引かず、そのまま出す)。今は無い
+    public static let untranslated: Set<String> = []
     /// 自動の翻訳のスイッチのラベルの鍵 (訳す先の名前が 2 つ入る)
     public static let autoTranslateKey = LKey("Translate segments that are not in %1$@ into %2$@")
 
@@ -291,9 +304,23 @@ public enum ChatSettingsCatalog {
     public static let researchKey = "chatResearch"
 
     /// 一覧に入れない名前 (チャットから決して変えない物): リサーチの鍵と、チャットに出さない設定
+    /// (チャットで頼んだ設定をすぐ変えるかの鍵 `chatAutoApply` も、ここに入る)
     public static let excludedKeys: Set<String> = Set(
         [researchKey] + SettingKey.allCases.filter { $0.chatPresentation == nil }.map(\.rawValue)
     )
+
+    /// チャットの LLM の「監査・翻訳と同じ」の、チャットでの値のコード (保存する値は空の文)
+    public static let sameAsAuditValue = "same"
+
+    /// 保存してある値を、チャットの値の書き方にする (チャットの LLM の空の文は "same"。ほかはそのまま)
+    public static func chatValue(stored: String, for key: SettingKey) -> String {
+        key == .chatLLMModelID && stored.isEmpty ? sameAsAuditValue : stored
+    }
+
+    /// チャットの値を、保存する形にする (チャットの LLM の "same" は空の文。ほかはそのまま)
+    public static func storedValue(chat: String, for key: SettingKey) -> String {
+        key == .chatLLMModelID && chat == sameAsAuditValue ? "" : chat
+    }
 
     /// 語彙のヒントの長さの上限 (文字数)。決まりは設定の定義 (`SettingKey.initialPrompt` の `.text`) に在る
     public static let initialPromptMaxLength = SettingKey.initialPrompt.textRule?.maxLength ?? 0
@@ -306,12 +333,17 @@ public enum ChatSettingsCatalog {
             ChatChoice(value: $0.rawValue, englishName: TranslationTarget.englishName(for: $0.rawValue), displayKey: $0.nativeName)
         }
         let spoken = Languages.all.map { ChatChoice(value: $0.code, englishName: $0.nameKey, displayKey: $0.nameKey) }
+        // Whisper のモデルの名前は、ツールバー・設定と同じ「Whisper …」(`WhisperModelSpec.productName`)
         let whisper = whisperModels.map {
-            ChatChoice(value: $0.id, englishName: $0.displayNameKey, displayKey: $0.displayNameKey)
+            ChatChoice(value: $0.id, englishName: WhisperModelSpec.productPrefix + $0.displayNameKey, displayKey: $0.displayNameKey,
+                       namePrefix: WhisperModelSpec.productPrefix)
         }
         let llms = llmModels.filter { !$0.id.hasPrefix("file:") }.map {
             ChatChoice(value: $0.id, englishName: $0.displayNameKey, displayKey: $0.displayNameKey)
         }
+        // チャットの LLM: 「監査・翻訳と同じ」と、一覧の LLM (手元の GGUF は選ばせない)
+        let chatLLMs = [ChatChoice(value: sameAsAuditValue, englishName: sameAsAuditValue,
+                                   displayKey: LKey("Same as audit & translation"))] + llms
         let targets = TranslationTarget.all.map { code in
             ChatChoice(value: code, englishName: TranslationTarget.englishName(for: code),
                        displayKey: Languages.all.first { $0.code == code }?.nameKey ?? code)
@@ -322,6 +354,7 @@ public enum ChatSettingsCatalog {
             case .spokenLanguages: return spoken
             case .whisperModels: return whisper
             case .llmModels: return llms
+            case .chatLLMModels: return chatLLMs
             case .translationTargets: return targets
             }
         }
@@ -352,7 +385,7 @@ public enum ChatSettingsCatalog {
             let definition = key.definition
             switch definition.selfTestValue ?? definition.defaultValue {
             case .bool(let value)?: values[key.rawValue] = value ? "on" : "off"
-            case .string(let value)?: values[key.rawValue] = value
+            case .string(let value)?: values[key.rawValue] = chatValue(stored: value, for: key)
             case .double(let value)?: values[key.rawValue] = String(value)
             case nil: break
             }

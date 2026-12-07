@@ -9,10 +9,11 @@ final class SettingsGuardTests: XCTestCase {
     // MARK: 定義の中身
 
     func testKeys() {
-        XCTAssertEqual(SettingKey.allCases.count, 25)
+        XCTAssertEqual(SettingKey.allCases.count, 27)
         XCTAssertEqual(SettingKey.allCases.map(\.rawValue), [
             "uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
             "filterHallucinations", "hideFillers", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
+            "chatLLMModelID", "chatAutoApply",
             "autoAudit", "auditContextCheck", "translationLanguage", "autoTranslate", "useLedger", "reuseTranslationMemory",
             "useAdapter", "showBilingual", "showNotes", "showOutline", "notesWidth", "practice", "practiceDictation"
         ])
@@ -22,7 +23,7 @@ final class SettingsGuardTests: XCTestCase {
         let toggles: [SettingKey: Bool] = [
             .preferAccuracy: true, .useVAD: true, .autoVADOff: true, .filterHallucinations: true, .hideFillers: false,
             .autoMixedLanguage: true, .livePreview: true, .autoAudit: true, .auditContextCheck: true, .autoTranslate: true,
-            .useLedger: true, .reuseTranslationMemory: true, .useAdapter: true, .showBilingual: true,
+            .useLedger: true, .reuseTranslationMemory: true, .useAdapter: true, .showBilingual: true, .chatAutoApply: true,
             .showNotes: false, .showOutline: false, .practiceDictation: false
         ]
         for (key, value) in toggles {
@@ -33,6 +34,8 @@ final class SettingsGuardTests: XCTestCase {
         XCTAssertEqual(SettingKey.languageCode.definition, SettingDefinition(kind: .choice(.spokenLanguages), defaultValue: .string("ja")))
         XCTAssertEqual(SettingKey.modelID.definition, SettingDefinition(kind: .choice(.whisperModels), defaultValue: .string(ModelCatalog.defaultModelID)))
         XCTAssertEqual(SettingKey.llmModelID.definition, SettingDefinition(kind: .choice(.llmModels), defaultValue: .string(LLMCatalog.defaultModelID)))
+        // チャットの LLM は、既定が空の文 (「監査・翻訳と同じ」)
+        XCTAssertEqual(SettingKey.chatLLMModelID.definition, SettingDefinition(kind: .choice(.chatLLMModels), defaultValue: .string("")))
         XCTAssertEqual(SettingKey.translationLanguage.definition, SettingDefinition(kind: .choice(.translationTargets), defaultValue: nil, selfTestValue: .string("ja")))
         XCTAssertEqual(SettingKey.initialPrompt.definition, SettingDefinition(kind: .text(SettingTextRule(maxLength: 400)), defaultValue: .string("")))
         XCTAssertEqual(SettingKey.notesWidth.definition, SettingDefinition(kind: .number(220...520), defaultValue: .double(320)))
@@ -46,6 +49,7 @@ final class SettingsGuardTests: XCTestCase {
         XCTAssertEqual(SettingChoices.spokenLanguages.values, Languages.all.map(\.code))
         XCTAssertEqual(SettingChoices.whisperModels.values, ModelCatalog.all.map(\.id))
         XCTAssertEqual(SettingChoices.llmModels.values, LLMCatalog.all.map(\.id))
+        XCTAssertEqual(SettingChoices.chatLLMModels.values, [""] + LLMCatalog.all.map(\.id))
         XCTAssertEqual(SettingChoices.translationTargets.values, TranslationTarget.all)
     }
 
@@ -56,10 +60,13 @@ final class SettingsGuardTests: XCTestCase {
         XCTAssertEqual(items.map(\.key), [
             "uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
             "filterHallucinations", "hideFillers", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
+            "chatLLMModelID",
             "autoAudit", "auditContextCheck", "translationLanguage", "autoTranslate", "useLedger", "reuseTranslationMemory",
             "useAdapter", "showBilingual", "showNotes", "showOutline", "practiceDictation"
         ])
-        XCTAssertEqual(ChatSettingsCatalog.excludedKeys, ["chatResearch", "notesWidth", "practice"])
+        XCTAssertEqual(items.count, 24)
+        // 頼んだ設定をすぐ変えるかの鍵 (chatAutoApply) も、リサーチの鍵と同じく、チャットから決して変えない
+        XCTAssertEqual(ChatSettingsCatalog.excludedKeys, ["chatResearch", "chatAutoApply", "notesWidth", "practice"])
         // チャットに出す物は、どれも一覧に入る (数と JSON の設定には、出し方を付けない)
         XCTAssertEqual(SettingKey.allCases.filter { $0.chatPresentation != nil }.map(\.rawValue), items.map(\.key))
         for item in items {
@@ -68,7 +75,9 @@ final class SettingsGuardTests: XCTestCase {
             case (.toggle, .toggle), (.text, .text):
                 break
             case (.choice(let source), .choice(let choices)):
-                let expected = source == .llmModels ? source.values.filter { !$0.hasPrefix("file:") } : source.values
+                // チャットの LLM の空の文 (「監査・翻訳と同じ」) は、チャットでは "same" と書く
+                let expected = source == .llmModels ? source.values.filter { !$0.hasPrefix("file:") }
+                    : source.values.map { ChatSettingsCatalog.chatValue(stored: $0, for: key) }
                 XCTAssertEqual(choices.map(\.value), expected, item.key)
             default:
                 XCTFail("kind differs: \(item.key)")
@@ -82,7 +91,7 @@ final class SettingsGuardTests: XCTestCase {
             "uiLanguage": "ja", "languageCode": "ja", "modelID": ModelCatalog.defaultModelID,
             "preferAccuracy": "on", "useVAD": "on", "autoVADOff": "on", "filterHallucinations": "on", "hideFillers": "off",
             "autoMixedLanguage": "on", "livePreview": "on", "initialPrompt": "",
-            "llmModelID": LLMCatalog.defaultModelID, "autoAudit": "on", "auditContextCheck": "on", "translationLanguage": "ja",
+            "llmModelID": LLMCatalog.defaultModelID, "chatLLMModelID": "same", "autoAudit": "on", "auditContextCheck": "on", "translationLanguage": "ja",
             "autoTranslate": "on", "useLedger": "on", "reuseTranslationMemory": "on", "useAdapter": "on",
             "showBilingual": "on", "showNotes": "off", "showOutline": "off", "practiceDictation": "off"
         ])

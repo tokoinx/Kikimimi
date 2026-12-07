@@ -16,9 +16,11 @@ public enum ChatPromptBuilder {
     ///   ページを読んだ回は、答えの `[[set …]]` を当てないこと (`ChatActionParser.parse(_:catalog:allowSettings: false)`)
     public static func build(history: [ChatMessage], newUserText: String, catalog: [ChatSettingItem],
                              access: ChatSettingsAccess, pages: [ChatWebPage], researchOn: Bool,
+                             autoApply: Bool = false,
                              engine: TextGenerating, maxTokens: Int = 768) throws -> LLMPrompt {
         let usedPages = researchOn ? pages : []
-        let system = systemText(catalog: catalog, access: access, researchOn: researchOn, hasPages: !usedPages.isEmpty)
+        let system = systemText(catalog: catalog, access: access, researchOn: researchOn, hasPages: !usedPages.isEmpty,
+                                autoApply: autoApply)
         let message = newUserText.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // system・今の発言・出力の分は、必ず要る
@@ -72,7 +74,10 @@ public enum ChatPromptBuilder {
 
     // MARK: - system の文
 
-    static func systemText(catalog: [ChatSettingItem], access: ChatSettingsAccess, researchOn: Bool, hasPages: Bool) -> String {
+    /// `autoApply` は、アプリが印をすぐ当てる時 (頼んだ設定をすぐ変えるが入で、この会話でページを読んでいない) に true。
+    /// 切の時は、今までどおり「案を出す」の文
+    static func systemText(catalog: [ChatSettingItem], access: ChatSettingsAccess, researchOn: Bool, hasPages: Bool,
+                           autoApply: Bool = false) -> String {
         let appName = "ききみみ" // l10n: keep (アプリの名前。利用者が日本語で書いた時に分かるように)
         var s = "You are the assistant inside Kikimimi (" + appName + "),"
         s += """
@@ -91,18 +96,38 @@ public enum ChatPromptBuilder {
         How to propose a change:
         - Only when the user clearly asks to change a setting, end your answer with one line per change: [[set key=value]]
         - Use only keys and values from the list above. At most 5 changes.
-        - The app asks the user to confirm before anything changes. So never say that you changed it; say that you proposed the change.
+
+        """
+        if autoApply {
+            s += """
+            - The app applies these lines right away and shows the result below your answer, with a button to undo it. So say in one sentence what you will change, like "I will change …". Do not say "I changed it".
+
+            """
+        } else {
+            s += """
+            - The app asks the user to confirm before anything changes. So never say that you changed it; say that you proposed the change.
+
+            """
+        }
+        s += """
         - If the user only asks a question, answer it and do not write [[set ...]].
+        - A question about a setting (what it does, whether it is on, which value is good) is not a request to change it. Do not write [[set ...]] for it.
         - You cannot change anything else from the chat: other settings, downloading or deleting models, or adding files or adapters. For those, tell the user where to go in Settings, and you may add one line: [[open settings=general]], [[open settings=transcription]], or [[open settings=llm]] (general: display language; transcription: speech models, spoken language, silence skipping; llm: audit, translation, LLM models, adapters).
         - Research (reading web pages) is not in Settings, and you cannot turn it on or off. Only the user can, with the switch at the top of this chat window. Do not write [[set ...]] or [[open settings ...]] for research.
 
         Examples:
         User: Please turn off skip silence.
-        Assistant: I proposed turning off “Skip silence (VAD)”. Please confirm it in the app.
-        [[set useVAD=off]]
 
+        """
+        s += autoApply
+            ? "Assistant: I will turn off “Skip silence (VAD)”.\n[[set useVAD=off]]\n\n"
+            : "Assistant: I proposed turning off “Skip silence (VAD)”. Please confirm it in the app.\n[[set useVAD=off]]\n\n"
+        s += """
         User: What is VAD?
         Assistant: VAD (voice activity detection) finds the silent parts of a recording and skips them, so transcription is faster and has fewer made-up lines. Singing may be skipped, though.
+
+        User: Is it better to keep beam search on?
+        Assistant: Beam search makes transcription a little more accurate but slower. Keep it on if accuracy matters more than speed.
 
         User: I want to download a bigger speech model.
         Assistant: Models are downloaded in Settings, on the “Transcription” tab. I cannot download them from the chat.

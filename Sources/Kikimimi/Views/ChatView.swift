@@ -22,7 +22,7 @@ struct ChatView: View {
         VStack(spacing: 0) {
             ResearchBanner()
             Divider()
-            if model.isLLMInstalled || chat.selfTestReply != nil {
+            if model.isChatLLMInstalled || chat.selfTestReply != nil {
                 ChatTranscript()
             } else {
                 ChatNoLLMNotice()
@@ -129,7 +129,8 @@ struct ChatNoLLMNotice: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let selection = model.currentLLM
+        // チャットの LLM (既定は監査・翻訳と同じ)
+        let selection = model.chatLLM
         VStack(spacing: 12) {
             Spacer()
             Image(systemName: "bubble.left.and.bubble.right")
@@ -146,7 +147,7 @@ struct ChatNoLLMNotice: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                LLMDownloadControls()
+                LLMDownloadControls(selection: selection)
             }
             Spacer()
         }
@@ -205,7 +206,10 @@ struct ChatEmptyGuide: View {
             L("Translate into Korean from now on"),
         ]
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("Ask about Kikimimi, or ask it to change a setting. Nothing changes until you press “Change”."))
+            // 頼んだ設定をすぐ変える時は、そう書く (切の時は、今までの文)
+            Text(model.chatAutoApply
+                 ? L("Ask about Kikimimi, or ask it to change a setting. When you ask, settings change right away. You can undo with “Undo”.")
+                 : L("Ask about Kikimimi, or ask it to change a setting. Nothing changes until you press “Change”."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -334,9 +338,20 @@ struct ChatProposalCardView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .applied:
-                Label(L("Changed"), systemImage: "checkmark.circle.fill")
+                // 当てた札 (押して当てた・頼んだのですぐ当てた): 「元に戻す」で前の値に戻せる
+                HStack(spacing: 8) {
+                    Label(L("Changed"), systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color.green)
+                    if card.before != nil {
+                        Button(L("Undo")) { model.chat.undo(card: card.id, in: messageID) }
+                            .controlSize(.small)
+                    }
+                }
+            case .undone:
+                Label(L("Undone"), systemImage: "arrow.uturn.backward.circle")
                     .font(.caption)
-                    .foregroundStyle(Color.green)
+                    .foregroundStyle(.secondary)
             case .declined, .failed:
                 Label(L("Not changed"), systemImage: "minus.circle")
                     .font(.caption)
@@ -370,6 +385,13 @@ struct ChatStreamingRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            // チャットの LLM が別のモデルで、監査・翻訳が走っている間: 待っている訳を 1 行 (待ち終わると消える)
+            if chat.phase == .waitingForLLM, model.chatLLMDiffers, model.isAuditOrTranslationRunning {
+                Text(L("Waiting for audit/translation to finish (the chat LLM is a different model)"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -390,7 +412,8 @@ struct ChatInputBar: View {
 
     var body: some View {
         @Bindable var chat = model.chat
-        let ready = model.isLLMInstalled || chat.selfTestReply != nil
+        @Bindable var model = model
+        let ready = model.isChatLLMInstalled || chat.selfTestReply != nil
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .bottom, spacing: 8) {
                 TextField(L("Message"), text: $chat.draft, axis: .vertical)
@@ -407,7 +430,18 @@ struct ChatInputBar: View {
                         .disabled(!chat.canSend)
                 }
             }
-            Text(L("The LLM runs on this Mac. Settings change only after you press “Change”."))
+            // チャットの LLM と、頼んだ設定をすぐ変えるかのスイッチ (どちらも設定の画面と同じ値)
+            HStack(spacing: 8) {
+                ChatLLMMenu()
+                Spacer(minLength: 4)
+                Toggle(L("Apply requested settings right away"), isOn: $model.chatAutoApply)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .font(.caption)
+            }
+            Text(model.chatAutoApply
+                 ? L("The LLM runs on this Mac. When you ask, settings change right away. You can undo with “Undo”.")
+                 : L("The LLM runs on this Mac. Settings change only after you press “Change”."))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -415,6 +449,47 @@ struct ChatInputBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .onAppear { focused = ready }
+    }
+}
+
+/// チャットの窓の、チャットの LLM のピッカー (「監査・翻訳と同じ」・手元に在る LLM・「LLM を追加…」)。
+/// 名前は AppModel の 1 か所 (`chatLLMChoices`・`chatLLMName`) から。答えている間は押せない
+struct ChatLLMMenu: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+
+    /// 選択。「LLM を追加…」を選んだ時は、値を変えずに設定の LLM のタブを開く
+    private var selection: Binding<String> {
+        Binding(
+            get: { model.chatLLMModelID },
+            set: { value in
+                if value == AppModel.addLLMTag {
+                    model.settingsTab = .llm
+                    openSettings()
+                } else {
+                    model.chatLLMModelID = value
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        let choices = model.chatLLMChoices(allModels: false)
+        let name = model.chatLLMName
+        Picker(ModelRole.chat.title, selection: selection) {
+            ForEach(choices) { choice in
+                Text(choice.listName).tag(choice.id)
+            }
+            Divider()
+            Text(L("Add an LLM…")).tag(AppModel.addLLMTag)
+        }
+        .fixedSize()
+        .controlSize(.small)
+        .font(.caption)
+        .help(L("Chat LLM"))
+        .disabled(model.chat.isAnswering)
+        .onAppear { UILoadHooks.chatLLMMenuShown(name) }
+        .onChange(of: name) { _, new in UILoadHooks.chatLLMMenuShown(new) }
     }
 }
 

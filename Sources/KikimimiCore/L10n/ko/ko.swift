@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// 韓国語
-    static let ko: [String: String] = merged([koPart1, koPart2, koPart3, koPart4, koPart5, koChat, koSafeLaunch, koOutline, koEditTools, koOrganize, koAsk, koMinutes, koSpeakers, koMeeting, koVoice, koTarget])
+    static let ko: [String: String] = merged([koPart1, koPart2, koPart3, koPart4, koPart5, koChat, koSafeLaunch, koOutline, koEditTools, koOrganize, koAsk, koMinutes, koSpeakers, koMeeting, koVoice, koTarget, koModels, koAgent])
 
     private static let koPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "작업이 진행 중입니다 (문자 변환, 점검, 번역, 녹음 또는 다운로드). 끝난 뒤에 다시 열 수 있습니다.",
         "Spoken language": "말하는 언어",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "일본어와 영어가 오가는 녹음용입니다. 말이 이어지는 구간마다 일본어인지 영어인지 확인하여 그 언어로 문자 변환합니다. 확인 과정 때문에 “일본어” 설정보다 약 2~4배 걸립니다 (언어가 자주 바뀌거나 다른 언어의 짧은 발언이 많으면 더 걸립니다). 둘 중 한 언어만 나오는 녹음이라면 그 언어를 선택하세요.",
-        "Model": "모델",
         "%@ (recommended)": "%@ (권장)",
         "Prefer accuracy (beam search)": "정확도 우선 (빔 서치)",
         "Skip silence (VAD)": "무음 건너뛰기 (VAD)",

@@ -105,9 +105,10 @@ struct TranscriptionSettingsForm: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Picker(L("Model"), selection: $model.modelID) {
-                    ForEach(ModelCatalog.all) { spec in
-                        Text(spec.recommended ? L("%@ (recommended)", spec.displayName) : spec.displayName).tag(spec.id)
+                // 名前と一覧は、ツールバーと同じ所 (AppModel.transcriptionChoices) から
+                Picker(L("Transcription model"), selection: $model.modelID) {
+                    ForEach(model.transcriptionChoices) { choice in
+                        Text(choice.listName).tag(choice.id)
                     }
                 }
                 Toggle(L("Prefer accuracy (beam search)"), isOn: $model.preferAccuracy)
@@ -221,14 +222,30 @@ struct LLMSettingsForm: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Picker("LLM", selection: $model.llmModelID) {
-                    ForEach(LLMCatalog.all) { spec in
-                        Text(spec.recommended ? L("%@ (recommended)", spec.displayName) : spec.displayName).tag(spec.id)
-                    }
-                    ForEach(model.customLLMFiles, id: \.self) { name in
-                        Text(L("Your file: %@", name)).tag("file:" + name)
+                // 名前と一覧は、ツールバー・チャットの窓と同じ所 (AppModel.auditLLMSettingsChoices) から
+                Picker(L("Audit & translation LLM"), selection: $model.llmModelID) {
+                    ForEach(model.auditLLMSettingsChoices) { choice in
+                        Text(choice.listName).tag(choice.id)
                     }
                 }
+                // チャットの LLM (既定は「監査・翻訳と同じ」)。チャットの窓のピッカーと同じ値
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker(L("Chat LLM"), selection: $model.chatLLMModelID) {
+                        ForEach(model.chatLLMChoices(allModels: true)) { choice in
+                            Text(choice.listName).tag(choice.id)
+                        }
+                    }
+                    Text(L("Summaries, minutes and questions about results also use the audit & translation LLM."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(L("If chat uses a different model, chat waits during audit/translation and reloads each time it switches."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // チャットで頼んだ設定を、押さずにすぐ変える (チャットの窓のスイッチと同じ値。チャットからは変えない)
+                Toggle(L("Apply requested settings right away"), isOn: $model.chatAutoApply)
                 ForEach(LLMCatalog.all) { spec in
                     LLMModelRow(spec: spec)
                 }
@@ -336,7 +353,8 @@ struct ModelRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(spec.recommended ? L("%@ (recommended)", spec.displayName) : spec.displayName)
+                // 名前は「Whisper …」(ツールバー・設定のピッカーと同じ)
+                Text(spec.recommended ? L("%@ (recommended)", spec.productName) : spec.productName)
                 Text(L("%1$@ About %2$@", spec.summary, TimeFormat.bytes(Int64(spec.approxMB) * 1_000_000)))
                     .font(.caption)
                     .foregroundStyle(.secondary)

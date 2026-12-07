@@ -7,12 +7,13 @@ import KikimimiLLM
 extension AppModel {
     // MARK: チャット (LLM)
 
-    /// チャットの答えを、選んでいる LLM で出す。差分 (adapter) は渡さない (監査・翻訳を学んだ差分なので)。
+    /// チャットの答えを、チャットの LLM (`chatLLM`。既定は監査・翻訳と同じ) で出す。差分 (adapter) は渡さない (監査・翻訳を学んだ差分なので)。
     /// 監査・翻訳が同じモデルを差分なしで使っている最中なら、その合間 (かたまりの `generate` の手前) に先に通る。
-    /// 監査・翻訳が差分を使っている時・別のモデルの時は、今までどおり、それらが終わるまで待つ
-    func runChatLLM(shouldCancel: @escaping @Sendable () -> Bool,
-                    _ body: @escaping (LlamaEngine) throws -> String) async throws -> String {
-        try await llm.runInteractive(modelPath: currentLLM.url.path, shouldCancel: shouldCancel, body)
+    /// 監査・翻訳が差分を使っている時・チャットの LLM が別のモデルの時は、それらが終わるまで待ち、チャットのモデルを読み直す
+    /// (エンジンは 1 つのまま。監査・翻訳の次の仕事は、自分のモデルを読み直す)
+    func runChatLLM<T>(shouldCancel: @escaping @Sendable () -> Bool,
+                       _ body: @escaping (LlamaEngine) throws -> T) async throws -> T {
+        try await llm.runInteractive(modelPath: chatLLM.url.path, shouldCancel: shouldCancel, body)
     }
 
     /// チャットの窓を閉じた時: 監査・翻訳の仕事が無ければ、LLM を手放す (数 GB のメモリを空ける)
@@ -92,6 +93,22 @@ extension AppModel {
         case .initialPrompt: return text(\.initialPrompt)
         // 設定の画面と同じ: didSet が差分の有無を読み直す。入っていないモデルも選べる
         case .llmModelID: return text(\.llmModelID, accepts: { LLMCatalog.spec(id: $0) != nil })
+        // チャットの LLM: チャットの値の "same" は、保存する空の文 (「監査・翻訳と同じ」)。一覧のモデルの ID も選べる
+        // (取り込んだ GGUF は、手元に在る物だけ。チャットの一覧には出さないので、ふつうは来ない)
+        case .chatLLMModelID:
+            return ChatAccess(get: { ChatSettingsCatalog.chatValue(stored: self.chatLLMModelID, for: .chatLLMModelID) },
+                              set: { value in
+                                  let stored = ChatSettingsCatalog.storedValue(chat: value, for: .chatLLMModelID)
+                                  if stored.isEmpty || LLMCatalog.spec(id: stored) != nil {
+                                      self.chatLLMModelID = stored
+                                      return true
+                                  }
+                                  guard stored.hasPrefix("file:"), self.customLLMFiles.contains(String(stored.dropFirst(5))) else { return false }
+                                  self.chatLLMModelID = stored
+                                  return true
+                              })
+        // 頼んだ設定をすぐ変えるか: チャットからは決して触れない (ChatSettingsCatalog.excludedKeys にも入っている。applyChatSetting も断る)
+        case .chatAutoApply: return nil
         case .autoAudit: return toggle(\.autoAudit)
         case .auditContextCheck: return toggle(\.auditContextCheck)
         case .translationLanguage: return text(\.translationLanguage, accepts: { TranslationTarget.all.contains($0) })
@@ -132,7 +149,7 @@ extension AppModel {
         // 差分が 1 つも入っていない時は、「差分を使う」は働かない
         case .useAdapter: return hasAdapter || hasTranslationAdapter ? nil : .noAdapter
         case .uiLanguage, .languageCode, .modelID, .preferAccuracy, .useVAD, .filterHallucinations, .hideFillers,
-             .autoMixedLanguage, .livePreview, .initialPrompt, .llmModelID, .autoAudit, .auditContextCheck, .translationLanguage,
+             .autoMixedLanguage, .livePreview, .initialPrompt, .llmModelID, .chatLLMModelID, .chatAutoApply, .autoAudit, .auditContextCheck, .translationLanguage,
              .autoTranslate, .useLedger, .reuseTranslationMemory, .showBilingual, .showNotes, .showOutline, .notesWidth,
              .practice, .practiceDictation:
             return nil
@@ -148,11 +165,14 @@ extension AppModel {
         return ChatSettingsSnapshot(values: values)
     }
 
-    /// チャットの案を当てる (利用者が札の「変える」を押した時だけ呼ぶ)。当てたら true。
+    /// チャットの案を当てる (利用者が札の「変える」「元に戻す」を押した時と、頼んだ設定をすぐ変える時
+    /// (`ChatAutoApply.decide` が「当てる」と決めた時だけ) に呼ぶ)。当てたら true。
     /// 一覧に在る鍵だけを、値をもう 1 回確かめてから、設定の画面と同じ道 (このモデルの値を変える。didSet が保存する) で当てる。
-    /// リサーチの鍵と、一覧に無い鍵と、今は変えられない設定 (`unavailableReason(for:)`) は、必ず断る
+    /// リサーチの鍵と、一覧に無い鍵と、今は変えられない設定 (`unavailableReason(for:)`) は、必ず断る。
+    /// 頼んだ設定をすぐ変えるかの鍵 (`chatAutoApply`) も、一覧の外 (excludedKeys) に加えて、ここで名指しで断る
     func applyChatSetting(key: String, value raw: String) -> Bool {
-        guard key != ChatSettingsCatalog.researchKey, !ChatSettingsCatalog.excludedKeys.contains(key),
+        guard key != ChatSettingsCatalog.researchKey, key != SettingKey.chatAutoApply.rawValue,
+              !ChatSettingsCatalog.excludedKeys.contains(key),
               let item = chatCatalog.first(where: { $0.key == key }),
               let value = item.normalizedValue(raw),
               let setting = SettingKey(rawValue: key), unavailableReason(for: setting) == nil,

@@ -15,7 +15,6 @@ extension JA {
         "Move the selected result to the Trash (or press Delete in the list)": "選んでいる結果をゴミ箱に入れる (一覧では delete キーでも)",
         "Spoken language": "言語",
         "The spoken language. Choosing it, if you know it, makes the result more accurate. For recordings that switch between Japanese and English, choose “Japanese + English”.": "話されている言語。分かっているなら指定すると精度が上がります。日本語と英語が入れ替わる録音は「日本語＋英語」",
-        "Model": "モデル",
         "Ready": "準備完了",
         "The model is downloaded. Audio never leaves your Mac.": "モデルは取得済みです。音声は Mac の外に出ません",
         "Download model": "モデルをダウンロード",

@@ -21,6 +21,11 @@ public struct WhisperModelSpec: Hashable, Identifiable, Sendable {
 
     /// 画面に出す名前 (今の画面の言語)
     public var displayName: String { L10n.lookup(displayNameKey) }
+    /// 製品の名前を付けた名前 (「Whisper Large v3 Turbo」。ツールバー・設定・チャットの札は、どれもこれを出す)。
+    /// 「Whisper」は訳さない
+    public var productName: String { Self.productPrefix + displayName }
+    /// 名前の頭に付ける製品の名前 (訳さない)
+    public static let productPrefix = "Whisper "
     /// 画面に出す説明 (今の画面の言語)
     public var summary: String { L10n.lookup(summaryKey) }
 

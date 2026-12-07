@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// スペイン語
-    static let es: [String: String] = merged([esPart1, esPart2, esPart3, esPart4, esPart5, esChat, esSafeLaunch, esOutline, esEditTools, esOrganize, esAsk, esMinutes, esSpeakers, esMeeting, esVoice, esTarget])
+    static let es: [String: String] = merged([esPart1, esPart2, esPart3, esPart4, esPart5, esChat, esSafeLaunch, esOutline, esEditTools, esOrganize, esAsk, esMinutes, esSpeakers, esMeeting, esVoice, esTarget, esModels, esAgent])
 
     private static let esPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "Hay trabajo en curso (transcripción, auditoría, traducción, grabación o descarga). Podrás volver a abrir la app cuando termine.",
         "Spoken language": "Idioma hablado",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "Para grabaciones que alternan entre japonés e inglés. Se comprueba si cada tramo de voz está en japonés o en inglés y se transcribe en ese idioma. Por esa comprobación, tarda de 2 a 4 veces más que con el ajuste “Japonés” (más si el idioma cambia a menudo o hay muchas intervenciones cortas en el otro idioma). Para una grabación en uno solo de los dos, elige ese idioma.",
-        "Model": "Modelo",
         "%@ (recommended)": "%@ (recomendado)",
         "Prefer accuracy (beam search)": "Priorizar la precisión (búsqueda en haz)",
         "Skip silence (VAD)": "Omitir silencios (VAD)",

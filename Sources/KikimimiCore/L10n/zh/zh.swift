@@ -3,7 +3,7 @@
 // 鍵の足し方と決まりは docs/L10N.md。鍵の集合と置き換えの印は、試験 L10nTests が日本語の表と比べる。
 extension L10nTables {
     /// 中国語 (簡体字)
-    static let zh: [String: String] = merged([zhPart1, zhPart2, zhPart3, zhPart4, zhPart5, zhChat, zhSafeLaunch, zhOutline, zhEditTools, zhOrganize, zhAsk, zhMinutes, zhSpeakers, zhMeeting, zhVoice, zhTarget])
+    static let zh: [String: String] = merged([zhPart1, zhPart2, zhPart3, zhPart4, zhPart5, zhChat, zhSafeLaunch, zhOutline, zhEditTools, zhOrganize, zhAsk, zhMinutes, zhSpeakers, zhMeeting, zhVoice, zhTarget, zhModels, zhAgent])
 
     private static let zhPart1: [String: String] = [
         "Kikimimi": "Kikimimi",
@@ -382,7 +382,6 @@ extension L10nTables {
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "正在处理（转写、审核、翻译、录音或下载）。完成后可以重新打开。",
         "Spoken language": "语音语言",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "适用于在日语和英语之间切换的录音。会检查每一段语音是日语还是英语，并用相应语言转写。由于要做检查，耗时约为“日语”设置的 2–4 倍（语言切换频繁或有很多另一种语言的短句时更久）。只含其中一种语言的录音，请选择该语言。",
-        "Model": "模型",
         "%@ (recommended)": "%@（推荐）",
         "Prefer accuracy (beam search)": "优先准确度（束搜索）",
         "Skip silence (VAD)": "跳过静音（VAD）",
