@@ -22,5 +22,24 @@ run の ID は、push の後に `gh run list --repo tokoinx/Kikimimi --commit <�
 
 build のほかに、同じコミットで走った workflow の run (`links`・`finetune` など) の今の様子も、1 行ずつ出します (`other runs for the same commit:` の下。列は、workflow の名前・run の ID・status・conclusion)。この道具が終わるまで待つのは、渡した run の 1 つだけです。ほかの run が success で終わっていない時 (取り消し・失敗・走っている途中) は、終わりに `ATTENTION` の行をもう 1 つ出します。
 
-- `finetune` は、エンジン (`LlamaEngine.swift` など) を変えた push でだけ走り、ふだんは 2 時間半ほどかかります (2026-12-08 の回は、ランナーが遅く、3 時間を超えました。上限は 5 時間)。build より後に終わるので、`ATTENTION` が出たら、後で `gh run view <run の ID>` で結果を見ます。ランナーが付かないまま取り消された時 (段が 0) は、build の列と同じく、走らせ直します。
+- `finetune` は、エンジン (`LlamaEngine.swift` など) を変えた push でだけ走り、2 時間半から 3 時間ほどかかります (2026-11-28 の回は 2 時間 19 分、12-08 の回は 3 時間 7 分。12-02 に監査が遅くなり、評価の分が 35 分から 1 時間 38 分に伸びました。上限は 5 時間)。build より後に終わるので、`ATTENTION` が出たら、後で、下の `finetune-result.sh` で結果を見ます。ランナーが付かないまま取り消された時 (段が 0) は、build の列と同じく、走らせ直します。
 - 足した理由: 2026-12-08 に、エンジンを変えた push の `finetune` が、ランナーが付かないまま取り消されていたのを、build の結果だけを見ていて、半日見落としました。
+
+## finetune の中身を、前の回と比べる
+
+`finetune-result.sh` は、finetune (LoRA の通し) の run の出力から、候補の表・選ばれた候補・数の行・行ごとの結果を出し、前の回と比べます。読むだけです。
+
+```bash
+tools/ci-watch/finetune-result.sh
+```
+
+```bash
+tools/ci-watch/finetune-result.sh <run の ID> <比べる run の ID>
+```
+
+ID を書かない時は、いちばん新しい、終わった run を、その前の、いちばん新しい success の run と比べます。
+
+- なぜ要るか: finetune の合否は「差分ありが、差分なしより多く直し、正しい行を壊さない」だけを見ます。不要な提案が増えた・候補が正しい行を書き換えた・選ばれる候補が変わった・評価が遅くなった、は success のままです。
+- 前の回より悪い所が在れば、終わりに `ATTENTION` と、その数 (`base falseSuggestions 0 -> 4` など) を出します。評価の秒は、ランナーで揺れるので、1.5 倍を超えた時だけ出します。無ければ `nothing is worse than in run …` を出します。
+- finetune は、監査のコード (`Auditor.swift`・`AuditFill.swift`・`Homophones.swift`・`Phonetics.swift`) を変えた push では走りません。だから、監査の変更の影響は、次にエンジンを変えた push の回で、初めて出ます。`ATTENTION` が出たら、2 つのコミットの間の、監査の変更を見ます。
+- 足した理由: 2026-12-08 の回 (success) で、12-02 に監査へ足した「同じ音の語の穴埋め」の為に、Qwen3.5 0.8B の不要な提案が 0 件から 4〜6 件になり (選ばれた差分の 5 件は、どれも than と then の入れ替え)、425 回の候補が正しい行を 1 つ書き換えて退けられ、選ばれる候補が 425 回から 340 回に変わっていました。出力を前の回と並べて読むまで、気づきませんでした。
