@@ -149,8 +149,11 @@ extension LoadRun {
                 + ", microphones made \(microphones.count)")
 
         // (c2) Mac の音の時刻が、別の時計の物 (約 11 日先) でも、録音は何日ぶんにもならず、流した長さに近い
-        //      (時刻を信じず、届いた時から出した時刻を使う。RecordingStamp)
-        let skewed = FakeSystemAudioSource(samples: Self.tone(880, seconds: 1.5), startsAt: 0.3, stampOffset: 1_000_000)
+        //      (時計の差を 1 度だけ測り、後は時刻の間隔を信じる。RecordingStamp)
+        //      6 つめのバッファを、わざと 0.15 秒遅れて渡す。2026-12-08 の CI の混んだ Mac では、前の決まり
+        //      (バッファごとに届いた時を使う) で、遅れた分の無音が入って録音が伸び、ここが落ちた。音の中に無音が無い事を見る
+        let skewed = FakeSystemAudioSource(samples: Self.tone(880, seconds: 1.5), startsAt: 0.3, stampOffset: 1_000_000,
+                                           lateChunks: [5: 0.15])
         useFakes(microphone: mic440, system: skewed)
         await model.toggleRecording(.systemOnly)
         let skewedStarted = model.isRecording && model.recordingKind == .systemOnly
@@ -159,11 +162,14 @@ extension LoadRun {
         await settle()
         let skewedSamples = made.count == 3 ? (made.last?.samples ?? []) : []
         let skewedLength = Double(skewedSamples.count) / rate
-        let skewed880 = Self.strength(skewedSamples, 880, from: 0.6, to: 1.4)
+        let skewedHead = Double(Self.firstSound(skewedSamples) ?? 0) / rate
+        let skewedSilence = Self.longestSilence(skewedSamples)
+        let skewed880 = Self.strength(skewedSamples, 880, from: skewedHead + 0.3, to: skewedHead + 1.2)
         step("this Mac’s sound with time stamps on another clock (11 days ahead) still records about the time played",
-             skewedStarted && abs(skewedLength - 1.8) < 0.5 && skewed880 > 0.2 && microphones.isEmpty,
-             "started \(skewedStarted), length " + String(format: "%.2f s (expected 1.80 ± 0.50), 880 Hz at 0.6–1.4 s %.2f",
-                                                           skewedLength, skewed880)
+             skewedStarted && abs(skewedLength - 1.8) < 0.5 && skewedSilence < 160 && skewed880 > 0.25 && microphones.isEmpty,
+             "started \(skewedStarted), length " + String(format: "%.2f s (expected 1.80 ± 0.50)", skewedLength)
+                + ", one buffer handed over 150 ms late, longest silence inside the sound "
+                + String(format: "%.0f ms, 880 Hz at 0.3–1.2 s of the sound %.2f", Double(skewedSilence) / rate * 1000, skewed880)
                 + ", microphones made \(microphones.count)")
 
         // (d) 許可が無い: 始まらず (マイクだけでも始めない)、知らせと「システム設定を開く」が出る
@@ -247,6 +253,28 @@ extension LoadRun {
     static func tone(_ hertz: Double, seconds: Double) -> [Float] {
         let rate = LiveRecorder.sampleRate
         return (0..<Int(seconds * rate)).map { Float(0.3 * sin(2 * Double.pi * hertz * Double($0) / rate)) }
+    }
+
+    /// 初めの 0 でないサンプルの位置 (音が 1 つも無ければ nil)
+    static func firstSound(_ samples: [Float]) -> Int? {
+        samples.firstIndex { $0 != 0 }
+    }
+
+    /// 初めの 0 でないサンプルから終わりの 0 でないサンプルまでの間で、ちょうど 0 が続く最も長い数。
+    /// 音が 1 つも無ければ、全体の長さを返す (確かめが落ちる側に倒す)
+    static func longestSilence(_ samples: [Float]) -> Int {
+        guard let first = firstSound(samples), let last = samples.lastIndex(where: { $0 != 0 }) else { return samples.count }
+        var longest = 0
+        var run = 0
+        for i in first...last {
+            if samples[i] == 0 {
+                run += 1
+                longest = max(longest, run)
+            } else {
+                run = 0
+            }
+        }
+        return longest
     }
 
     /// samples の from〜to 秒の、hertz の音の強さ (Goertzel。正弦波なら、その振幅)

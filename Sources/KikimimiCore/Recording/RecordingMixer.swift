@@ -138,18 +138,38 @@ public struct RecordingMixer: Sendable {
     }
 }
 
-/// 届いたバッファの時刻を信じるかを決める。時刻が、届いた時の時計から大きく離れていたら
-/// (別の時計で数えた時刻かもしれない)、届いた時から出した時刻を使う。
-/// 信じたまま混ぜる係に渡すと、先の時刻なら、その間を 0 で埋めて (何時間・何日ぶん)、メモリを使い切る
-public enum RecordingStamp {
+/// 届いたバッファの時刻の読み方を、1 つの音 (マイク、または Mac の音) について覚える係。
+///
+/// - 時刻が、届いた時の時計から 10 秒以内: 同じ時計と見て、時刻をそのまま使う。
+/// - それより離れている (別の時計で数えた時刻): 時計の差 (届いた時 − 時刻) を 1 度だけ測り、後は「時刻 + 差」を使う。
+///   信じたまま混ぜる係に渡すと、先の時刻なら、その間を 0 で埋めて (何時間・何日ぶん)、メモリを使い切る。
+///   バッファごとに届いた時を使うと、届くのが 50 ms を超えて遅れるたびに、混ぜる係がその分の 0 を入れ、
+///   録音が伸びて音が切れる (早く届いた分は詰めないので、伸びる向きにしか動かない。2026-12-08 に CI で起きた)。
+///   時刻の間隔は、別の時計でも信じる (時計の進む速さは同じと見る)。
+/// - 「時刻 + 差」が、届いた時から 10 秒を超えて離れたら (時計が飛んだ)、差を測り直す。
+/// - 時刻が壊れている (nan・inf): 間隔も分からないので、届いた時から出す。
+/// 安全に使える糸は 1 本だけ (複数の糸から使う時は、使う側が鍵をかける)
+public struct RecordingStamp: Sendable {
     /// これより離れていたら、時刻を信じない (秒)
     public static let trust = 10.0
 
+    /// 別の時計との差 (届いた時 − 時刻)。同じ時計の間は nil
+    public private(set) var offset: Double?
+
+    public init() {}
+
     /// stamp = バッファの頭の時刻、now = 届いた時のホストの時計の秒、duration = バッファの長さ (秒)。
+    /// 返すのは、ホストの時計での、バッファの頭の時刻。
     /// 届いた時から出した頭の時刻は now - duration (バッファは、録り終えてから届く)
-    public static func resolve(stamp: Double, now: Double, duration: Double) -> Double {
+    public mutating func resolve(stamp: Double, now: Double, duration: Double) -> Double {
         let arrival = now - duration
-        if stamp.isFinite, abs(stamp - arrival) <= trust { return stamp }
+        guard stamp.isFinite else { return arrival }
+        if let offset, abs(stamp + offset - arrival) <= Self.trust { return stamp + offset }
+        if abs(stamp - arrival) <= Self.trust {
+            offset = nil
+            return stamp
+        }
+        offset = arrival - stamp
         return arrival
     }
 }

@@ -15,18 +15,24 @@ protocol RecordingSession: AnyObject {
 
 extension LiveRecorder: RecordingSession {}
 
-/// 混ぜる係に鍵をかけた物 (マイクの音の糸と、Mac の音の糸の両方から足す)
+/// 混ぜる係に鍵をかけた物 (マイクの音の糸と、Mac の音の糸の両方から足す)。
+/// 時刻の読み方 (RecordingStamp) も、音ごとに 1 つ、同じ鍵の中に持つ
 final class LockedMixer: @unchecked Sendable {
     private let lock = NSLock()
     private var mixer: RecordingMixer
+    private var stamps = [RecordingStamp](repeating: RecordingStamp(), count: RecordingMixer.Track.allCases.count)
 
     init(tracks: Set<RecordingMixer.Track>) {
         mixer = RecordingMixer(tracks: tracks)
     }
 
-    func append(_ samples: [Float], track: RecordingMixer.Track, at seconds: Double) {
+    /// stamp = バッファの頭の時刻、now = 届いた時のホストの時計の秒、origin = 録音を始めた時のホストの時計の秒。
+    /// 時刻は、その音の RecordingStamp で読んでから、録音の始めからの秒にして混ぜる
+    func append(_ samples: [Float], track: RecordingMixer.Track, stamp: Double, now: Double, origin: Double) {
         lock.lock()
-        mixer.append(samples, track: track, at: seconds)
+        let start = stamps[track.rawValue].resolve(stamp: stamp, now: now,
+                                                   duration: Double(samples.count) / RecordingMixer.sampleRate)
+        mixer.append(samples, track: track, at: start - origin)
         lock.unlock()
     }
 
@@ -50,7 +56,8 @@ final class LockedMixer: @unchecked Sendable {
 }
 
 /// 会議の録音の係: Mac の音を先に始め (許可が無ければ、マイクも始めない)、次にマイクを始める。
-/// 時刻は、録音を始めた時のホストの時計を 0 にして、混ぜる係に渡す (届いた時から大きく離れた時刻は信じない)
+/// 時刻は、録音を始めた時のホストの時計を 0 にして、混ぜる係に渡す
+/// (届いた時から大きく離れた時刻は、別の時計の物と見て、時計の差を 1 度だけ測って直す。RecordingStamp)
 @MainActor
 final class MeetingRecorder: RecordingSession {
     let kind: RecordingKind
@@ -83,10 +90,8 @@ final class MeetingRecorder: RecordingSession {
             Task { @MainActor in self?.setLevel(system: value) }
         }
         system.onSamples = { @Sendable samples, seconds in
-            // 時刻が別の時計の物なら、届いた時から出した時刻を使う (RecordingStamp)
-            let stamp = RecordingStamp.resolve(stamp: seconds, now: HostClock.now(),
-                                               duration: Double(samples.count) / RecordingMixer.sampleRate)
-            mixer.append(samples, track: .system, at: stamp - origin)
+            // 時刻が別の時計の物なら、時計の差を 1 度だけ測って、時刻の間隔はそのまま使う (RecordingStamp)
+            mixer.append(samples, track: .system, stamp: seconds, now: HostClock.now(), origin: origin)
             var sum: Float = 0
             for value in samples { sum += value * value }
             systemLevel((sum / Float(max(1, samples.count))).squareRoot())
@@ -98,9 +103,7 @@ final class MeetingRecorder: RecordingSession {
         guard let microphone else { return }
         microphone.keepsSamples = false
         microphone.onTimedSamples = { @Sendable samples, seconds in
-            let stamp = RecordingStamp.resolve(stamp: seconds, now: HostClock.now(),
-                                               duration: Double(samples.count) / RecordingMixer.sampleRate)
-            mixer.append(samples, track: .microphone, at: stamp - origin)
+            mixer.append(samples, track: .microphone, stamp: seconds, now: HostClock.now(), origin: origin)
         }
         microphone.onLevel = { [weak self] value in
             self?.setLevel(microphone: value)

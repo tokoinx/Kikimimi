@@ -41,7 +41,7 @@ enum SystemAudioProbe {
         private(set) var firstDifference: Double?
         private(set) var smallestDifference = Double.infinity
         private(set) var largestDifference = -Double.infinity
-        /// ずれが RecordingStamp.trust を超えたバッファの数 (会議の録音なら、届いた時の時刻を使う)
+        /// ずれが RecordingStamp.trust を超えたバッファの数 (会議の録音なら、時計の差を 1 度だけ測って直す)
         private(set) var untrusted = 0
 
         func add(_ values: [Float], at seconds: Double, now: Double) {
@@ -98,7 +98,8 @@ enum SystemAudioProbe {
               + clock
               + (interrupted.map { ", stopped partway: \($0.localizedDescription)" } ?? ""))
         if result.untrusted > 0 {
-            print("SYSTEM AUDIO PROBE: time stamps are on another clock (the recorder would use arrival times)"
+            print("SYSTEM AUDIO PROBE: time stamps are on another clock "
+                  + "(the recorder would measure the difference once and keep the spacing of the stamps)"
                   + " (\(result.untrusted) of \(result.buffers) buffers more than "
                   + String(format: "%.0f s", RecordingStamp.trust) + " away)")
         }
