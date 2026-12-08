@@ -351,12 +351,14 @@ jobs:
 
       # 「自動」の設定の通り道: 音から言語を決めて、その言語で文字にする (先頭の 16 秒 = 英語だけ)。
       # 言語の判定の記録が作られ、形が正しい事は、--selftest-whisper がいつも見る (正しくなければ 1 で終わる)。
-      # 決まった言語そのものは、まだ合否にしない (tiny での確率を、この出力の LANGUAGE ANALYSIS の行で見てから決める)
+      # 決まった言語も合否にする (--expect-language en): 英語 1 つに決まり、英語で文字にしていなければ 1 で終わる。
+      # tiny での確率は、合否にする前の run (48012327563、コミット b3b93e4) の 2 列とも en 0.99 (窓 1 つ。
+      # 窓 1 つで決める時のしきい値は 0.85)
       - name: Whisper self-test (自動, CPU)
         run: >-
           build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-whisper Tests/Fixtures/mixed-en-ja.wav
           --model build/whisper-models/ggml-tiny.bin --vad build/whisper-models/ggml-silero-v6.2.0.bin
-          --languages auto --cpu --to 16
+          --languages auto --cpu --to 16 --expect-language en
 
       # 確認用の実行 (--selftest-whisper) が動いているあいだに、ふつうに open しても起動できるか (参考)
       - name: Launch while a self-test is running
