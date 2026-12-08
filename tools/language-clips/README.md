@@ -82,7 +82,7 @@ build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-language "$TMPDIR/kikimimi
 
 ## 混ざりの確かめ (2 段) の測り
 
-「日本語と英語の混ざりの確かめ」(`Sources/KikimimiCore/MixedLanguage/MixedProbe.swift`) は、選んだ区切りの半分 (8 個以上) を先に判定し、全部が同じ 1 つの言語で、もう一方の言語の確率がどれも 0.05 未満なら、そこで止めます (2 段)。
+「日本語と英語の混ざりの確かめ」(`Sources/KikimimiCore/MixedLanguage/MixedProbe.swift`) は、選んだ区切りの半分 (8 個以上。1 つおきで、真ん中で 1 つずらした位置) を先に判定し、全部が同じ 1 つの言語で、もう一方の言語の確率がどれも 0.05 未満なら、そこで止めます (2 段)。
 その値 (半分・8 個・0.05) を決めた測りを、後で作り直せるようにする為の道具です。
 5 分の音声 20 個を作り、全部を判定した結果から、初めに見る数と気配のしきい値を変えた時に、決めが変わるかを数えます。
 
@@ -91,7 +91,7 @@ build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-language "$TMPDIR/kikimimi
 | ファイル | 役目 |
 |---|---|
 | `mixes.py` | `make.sh` の `ja.wav`・`en.wav` と `Tests/Fixtures/mixed-en-ja.wav` から、5 分の音声 20 個と `manifest.json` (本当の言語の時刻) を作る。出力フォルダがリポジトリの中なら、断って止まる |
-| `staging.py` | `--report` の json (区切りごとの確率) から、初めに見る数 (1/2・1/3・1/4。下限は `--floor`、既定 8) と気配のしきい値 (0.02〜0.25) を変えた時に、全部を見る決め方と結果が変わるかを数える |
+| `staging.py` | `--report` の json (区切りごとの確率) から、初めに見る数 (1/2・1/3・1/4。下限は `--floor`、既定 8) と気配のしきい値 (0.02〜0.25) を変えた時に、全部を見る決め方と結果が変わるかを数える。初めの段の位置は `--pattern` で選ぶ (既定 `split` = アプリの今の位置。1 つおきに、真ん中で 1 つずらす。`even` = 前の、全体に均等な位置)。`--self-test` で、`split` の位置がアプリの試験の表と同じかを確かめる (入力は要らない) |
 | `compare.py` | `--report` の json 2 つを、行ごとに比べる (決め・判定した区切りや窓の数・同じ区切りの確率) |
 
 ### 手順
@@ -103,18 +103,21 @@ tools/language-clips/make.sh "$TMPDIR/kikimimi-language-clips"
 /usr/bin/python3 -I tools/language-clips/mixes.py "$TMPDIR/kikimimi-language-clips/wav" Tests/Fixtures/mixed-en-ja.wav "$TMPDIR/kikimimi-language-mixes"
 make app
 build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-language "$TMPDIR/kikimimi-language-mixes" --model <ggml の Whisper モデル> --vad <silero のモデル> --probe-all --report "$TMPDIR/kikimimi-mixes-all.json"
+/usr/bin/python3 -I tools/language-clips/staging.py --self-test
 /usr/bin/python3 -I tools/language-clips/staging.py "$TMPDIR/kikimimi-mixes-all.json" "$TMPDIR/kikimimi-language-mixes/manifest.json"
 ```
 
 1. `make.sh`: 元の `ja.wav`・`en.wav` を作る (前から在る道具。上の「使い方」)。
 2. `mixes.py`: 5 分の音声 20 個 (合わせて 190 MB ほど) と `manifest.json` を作る。
 3. `make app` の後、全部を判定する形で測る (M1・Large v3 Turbo で 25 分ほど)。`--probe-all` を付けないと、初めの段で止まった音声は、判定した半分しか入らないので、`staging.py` で正しく数えられません。
-4. `staging.py`: 表を出す。区切りごとの判定も見る時は `--detail`、下限を変える時は `--floor N` を足す。
+4. `staging.py`: 初めに `--self-test` で、道具の位置がアプリと同じか (`SELF-TEST OK`) を見てから、表を出す。区切りごとの判定も見る時は `--detail`、下限を変える時は `--floor N`、前の均等な位置で数える時は `--pattern even` を足す (既定は `--pattern split` = アプリの今の位置。この時だけ、出力の 1 行目に `pattern: split …` が付く)。
 5. 決まりを変えた前と後を比べる時は、`--probe-all` を付けずに、前のアプリと後のアプリで `--report` を作り、次で比べる:
 
 ```sh
 /usr/bin/python3 -I tools/language-clips/compare.py <前の json> <後の json>
 ```
+
+Whisper を使う測り (`--selftest-language`・`--selftest-whisper`) は、1 度に 1 つだけ走らせてください。この Mac (M1・16 GB) で 2 つ同時に走らせた時は、どちらも、7 分ほど、ほとんど進みませんでした (5 分の音声の VAD が、2.4 秒から 424 秒に。2026-12-09)。
 
 ### 20 個の中身 (名前の読み方)
 
@@ -137,9 +140,32 @@ build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-language "$TMPDIR/kikimimi
 
 ### 2026-12-08 に測った値の要点
 
+- 前の位置 (全体に均等) で数えた値です。同じ表を出すには、`staging.py` に `--pattern even` を付けます。
 - Large v3 Turbo・M1。選んだ区切りは合わせて 373 個。
 - 全部を判定する決めは「混ざっている」11 個・「混ざっていない」9 個。
 - 初めに半分 (下限 8)・気配 0.05 では、決めた位置で 20 個とも決めが変わらず、位置をずらした全部の選び方でも、見落としは 11 個のうち 1 個 (17 通りのうち 2 通り)。
 - 細かい事は `docs/DECISION-ENGINE.md` の 5.1 の終わりに在ります。
 
 2026-12-09 に、`mixes.py` で作り直した 20 個と `manifest.json` の `shasum -a 256` が、12-08 に測った物と 21 個とも同じ事を確かめました (同じ Mac・同じ元の `ja.wav`・`en.wav` で、2 回)。
+
+### 2026-12-09 に数えた値の要点 (3 つのモデル。初めの段の位置の直し)
+
+同じ 20 個を、軽量版の 2 つのモデルでも、全部を判定して測りました (`--probe-all`)。下は、`staging.py` の終わりの表の、`1/2 0.05` (初めに半分・気配 0.05) の行の値です。
+
+| モデル | `--pattern` | 位置をずらすと見落とす「混ざっている」音声 | 決めた位置で、決めが変わる数 | 判定の数 (決めた位置) |
+|---|---|---|---|---|
+| Large v3 Turbo | `even` (前の位置) | 0.118 (11 個のうち) | 0 | 337 / 373 |
+| Large v3 Turbo | `split` (今の位置) | 0.000 (11 個のうち) | 0 | 337 / 373 |
+| Large v3 Turbo 軽量版 | `even` | 0.118 (12 個のうち) | 0 | 337 / 373 |
+| Large v3 Turbo 軽量版 | `split` | 0.000 (12 個のうち) | 0 | 329 / 373 |
+| Large v3 軽量版 | `even` | 0.618 (11 個のうち) | 0 | 337 / 373 |
+| Large v3 軽量版 | `split` | 0.000 (11 個のうち) | 0 | 337 / 373 |
+
+- 「位置をずらすと見落とす」の数は、音声ごとの「見落とす選び方の割合」を足した物です (0.118 = 1 個の音声で、17 通りのうち 2 通り)。位置をずらした選び方は、同じ形のまま、位置だけをずらした物です (`split` は、両方の半分を同じだけずらす。24 個なら 3 通り)。
+- 前の位置では、Large v3 軽量版で、1 文ずつ交互の `s-alt11` が、2 通りのうち 1 通りで見落としになりました (気配の在る区切り 6 個が、全部、偶数番目だった為)。これを受けて、アプリの位置を、今の形 (1 つおきで、真ん中で 1 つずらす) に直しました。
+- 軽量版の 2 つは、全部を判定した確率から数えただけです (段を踏む形のアプリは、Large v3 Turbo でだけ走らせました)。
+
+### この 20 個の限り
+
+- どれも、同じ文のくり返しです。言語の判定だけの診断 (`--selftest-language`) は、文字にしないので、関わりません。
+- 通しの文字起こし (`--selftest-whisper`) の測りには、向かない物が在ります。アプリの「同じ文の繰り返しを取り除く」(2〜3 文の組が 3 周以上続くと、初めの 1 周だけ残す) が、本物の発話を消す為です。`r-en` (同じ 3 文のくり返し) では、32 行のうち 5 行しか残らず、それを「VAD が音を落とした」と見て、VAD なしでのやり直しが走りました (秒は 2 回分になり、結果は 19 行)。通しで測る時は、出力の `VAD: sound was dropped …` の行と、途中で出た行の数・結果の行の数を見比べてください。12-08 に通しで測った 6 個 (この 20 個のうちの 5 個と、長い音声から切った 5 分の 1 個) のうち、やり直しが走ったのは `r-en` だけでした。

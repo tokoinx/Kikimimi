@@ -12,10 +12,13 @@ import Foundation
 /// どちらかの言語と確かに判定される区切りが少ないので、確かでない区切りも混ざっている証として数える。
 /// 混ざっていれば「日本語＋英語」で文字にし、混ざっていなければ、今までどおり 1 つの言語で文字にする。
 ///
-/// 判定は段を踏む (`Staging`)。選んだ区切りのうち、初めに半分 (8 個以上) を、全体に均等に判定する。
+/// 判定は段を踏む (`Staging`)。選んだ区切りのうち、初めに半分 (8 個以上) を、全体から 1 つおきに判定する。
+/// ただし真ん中で 1 つずらす (24 個なら、1 始まりで 2・4・…・12 番目と 13・15・…・23 番目)。日本語と英語を交互に話す録音では、
+/// 気配が 1 つおきに並ぶ事が在り、ずらさないと、気配の無い側だけを見て止まる事が在る為 (`firstStageIndices`)。
 /// その全部が同じ 1 つの言語で、もう一方の言語の確率がどれも 0.05 未満なら、そこで止めて「混ざっていない」とする。
 /// そうでなければ、残りも判定し、全部の判定から上と同じ決め方で決める。選んだ区切りが 8 個以下なら、全部を判定する。
-/// 理由 (2026-12-08、M1・Large v3 Turbo で測った): 区切り 1 個の判定は約 1.6 秒で、日本語だけの 5 分の録音では
+/// 理由 (2026-12-08、M1・Large v3 Turbo で測った。下の数は、真ん中でずらす前の、均等な位置で数えた物):
+/// 区切り 1 個の判定は約 1.6 秒で、日本語だけの 5 分の録音では
 /// 文字起こし 71.8 秒のうち 36.3 秒がこの確かめだった。5 分の音声 20 個 (読み上げの声と、朗読の切り貼り) の
 /// 区切りごとの確率で数えると、半分なら、決めた位置では 20 個とも結果が変わらず、位置をずらした全部の選び方でも、
 /// 見落としは、混ざり 11 個のうち 1 個 (17 通りのうち 2 通り) だった。3 分の 1 では 3 個で見落としが出て、
@@ -23,6 +26,10 @@ import Foundation
 /// 0.023 以下 (本物の日本語の講演。読み上げと朗読では 0.001 以下) なので、気配のしきい値は、その 2 倍ほどの 0.05。
 /// 見落とし: 混ざりの証の区切りが、初めの段に 1 個も入らなければ見落とす。位置が偶然なら、24 個中ちょうど 3 個の時に
 /// 10.9%、4 個で 4.7%、6 個で 0.7%。8 個以下で段を踏まないのは、数が少ないと見落としが大きいため (8 個中 2 個で 21%)。
+/// 真ん中でずらした理由 (2026-12-09。同じ 20 個を、Large v3 Turbo・その軽量版・Large v3 軽量版で数えた): 均等な位置では、
+/// 1 文ずつ交互の音声 1 個が、Large v3 軽量版で、位置の取り方 2 通りのうち 1 通りで見落としになった。ずらした位置では、
+/// 3 つのモデルとも、決めた位置でも、位置をずらした全部の選び方でも、見落としは 0 個だった (初めに見る数は同じ)。
+/// 片方の半分の、見ない側にしか気配が無い時は、今も見落とす (上の 10.9% などの値は、位置の取り方に依らない)。
 public enum MixedProbe {
     private typealias R = MixedLanguageRules
 
@@ -187,12 +194,36 @@ public enum MixedProbe {
         return min(selected, max(staging.firstMin, wanted))
     }
 
-    /// 初めの段で判定する区切りの番号 (選んだ区切りの中の番号。小さい順。probeChunks と同じ式で均等に)
+    /// 初めの段で判定する区切りの番号 (選んだ区切りの中の番号。小さい順)。
+    /// 選んだ数を、判定する数で等しく分けた間ごとに 1 個。前の半分は間の後ろ寄り (3/4 の所)、後ろの半分は間の前寄り (1/4 の所) を選ぶ。
+    /// 24 個なら、1 始まりで 2・4・…・12 番目と 13・15・…・23 番目 (0 始まりで 1, 3, …, 11, 12, 14, …, 22)。
+    /// 真ん中で 1 つずらすのは、日本語と英語を 1 文ずつ交互に話す録音で、気配が 1 つおきに並んだ時に、気配の無い側だけを見て止まらない為
+    /// (全体に 1 つおきなら、前か後ろの半分で当たる。片方の半分の、見ない側にしか無い時は、見落とす)。
+    /// ずらしても、選ばれない区切りが 2 個続く所は出来ない (標準の設定で)。計算は整数だけで行う
     public static func firstStageIndices(selected: Int, staging: Staging) -> [Int] {
         let count = firstStageCount(selected: selected, staging: staging)
         guard count < selected else { return Array(0..<max(0, selected)) }
         guard count > 0 else { return [] }
-        return (0..<count).map { i in
+        let half = count / 2
+        var indices: [Int] = []
+        for i in 0..<count {
+            let quarters = 4 * i + (i < half ? 3 : 1)
+            var index = min(selected - 1, quarters * selected / (4 * count))
+            if let last = indices.last, index <= last {
+                index = last + 1
+            }
+            indices.append(index)
+        }
+        // 念の為の守り (理屈の上では起きない): 選んだ数をはみ出したら、前の均等な並びにする
+        if let last = indices.last, last >= selected {
+            return evenIndices(selected: selected, count: count)
+        }
+        return indices
+    }
+
+    /// 選んだ数から、count 個を全体に均等に選ぶ (probeChunks と同じ式。前の初めの段の位置)
+    private static func evenIndices(selected: Int, count: Int) -> [Int] {
+        (0..<count).map { i in
             min(selected - 1, Int((Double(i) + 0.5) * Double(selected) / Double(count)))
         }
     }
@@ -254,7 +285,7 @@ public enum MixedProbe {
             return decide([], probeableChunks: picked.probeable, preferred: preferred)
         }
         let selected = picked.selected
-        // 初めの段: 選んだ区切りから均等に、時刻の順に判定する
+        // 初めの段: 選んだ区切りから 1 つおきに (真ん中で 1 つずらして)、時刻の順に判定する
         let firstIndices = firstStageIndices(selected: selected.count, staging: staging)
         var found: [Int: Probe] = [:]
         for index in firstIndices {

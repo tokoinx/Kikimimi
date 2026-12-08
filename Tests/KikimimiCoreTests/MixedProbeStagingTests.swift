@@ -88,8 +88,8 @@ final class MixedProbeStagingTests: XCTestCase {
         (0..<count).map { changes[$0] ?? base }
     }
 
-    /// 初めの段の番号 (24 個のとき): 1, 3, 5, …, 23
-    private let firstOf24 = Array(stride(from: 1, through: 23, by: 2))
+    /// 初めの段の番号 (24 個のとき): 前の半分は 1, 3, …, 11、後ろの半分は 1 つずらして 12, 14, …, 22
+    private let firstOf24 = [1, 3, 5, 7, 9, 11, 12, 14, 16, 18, 20, 22]
 
     // MARK: - a, b: 数と番号
 
@@ -107,17 +107,74 @@ final class MixedProbeStagingTests: XCTestCase {
         XCTAssertEqual(MixedProbe.firstStageCount(selected: 24, staging: .init(firstShare: .nan, firstMin: 3)), 24)
     }
 
+    /// 標準の設定 (半分・下限 8) での初めの段の番号 (9…24 個)。
+    /// tools/language-clips/staging.py の --self-test の表と同じ物。片方を変えたら、もう片方も変える
+    private static let standardFirstStage: [Int: [Int]] = [
+        9: [0, 1, 3, 4, 5, 6, 7, 8],
+        10: [0, 2, 3, 4, 5, 6, 7, 9],
+        11: [1, 2, 3, 5, 6, 7, 8, 9],
+        12: [1, 2, 4, 5, 6, 7, 9, 10],
+        13: [1, 2, 4, 6, 7, 8, 10, 11],
+        14: [1, 3, 4, 6, 7, 9, 10, 12],
+        15: [1, 3, 5, 7, 8, 9, 11, 13],
+        16: [1, 3, 5, 7, 8, 10, 12, 14],
+        17: [1, 3, 5, 7, 8, 9, 11, 13, 15],
+        18: [1, 3, 5, 7, 8, 10, 12, 14, 16],
+        19: [1, 3, 5, 7, 9, 10, 11, 13, 15, 17],
+        20: [1, 3, 5, 7, 9, 10, 12, 14, 16, 18],
+        21: [1, 3, 5, 7, 9, 10, 11, 13, 15, 17, 19],
+        22: [1, 3, 5, 7, 9, 10, 12, 14, 16, 18, 20],
+        23: [1, 3, 5, 7, 9, 11, 12, 13, 15, 17, 19, 21],
+        24: [1, 3, 5, 7, 9, 11, 12, 14, 16, 18, 20, 22]
+    ]
+
+    /// 数が firstStageCount と同じ・小さい順で重なりが無い・0 以上 selected 未満
+    private func checkShape(_ indices: [Int], selected: Int, staging: MixedProbe.Staging,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        let note = "selected \(selected), staging \(staging)"
+        XCTAssertEqual(indices.count, MixedProbe.firstStageCount(selected: selected, staging: staging), note,
+                       file: file, line: line)
+        XCTAssertTrue(zip(indices, indices.dropFirst()).allSatisfy { $0 < $1 }, note, file: file, line: line)
+        XCTAssertTrue(indices.allSatisfy { (0..<selected).contains($0) }, note, file: file, line: line)
+    }
+
     func testFirstStageIndices() {
-        for selected in 1...24 {
-            let indices = MixedProbe.firstStageIndices(selected: selected, staging: .standard)
-            XCTAssertEqual(indices.count, MixedProbe.firstStageCount(selected: selected, staging: .standard), "selected \(selected)")
-            XCTAssertEqual(indices, indices.sorted(), "selected \(selected)")
-            XCTAssertEqual(Set(indices).count, indices.count, "selected \(selected)")
-            XCTAssertTrue(indices.allSatisfy { (0..<selected).contains($0) }, "selected \(selected)")
-            XCTAssertEqual(MixedProbe.firstStageIndices(selected: selected, staging: .all), Array(0..<selected))
+        // 決めた表とぴったり同じ
+        for (selected, expected) in Self.standardFirstStage {
+            XCTAssertEqual(MixedProbe.firstStageIndices(selected: selected, staging: .standard), expected,
+                           "selected \(selected)")
         }
         XCTAssertEqual(MixedProbe.firstStageIndices(selected: 24, staging: .standard), firstOf24)
-        XCTAssertEqual(MixedProbe.firstStageIndices(selected: 6, staging: .standard), Array(0..<6))
+        // 8 個以下は全部
+        for selected in 0...8 {
+            XCTAssertEqual(MixedProbe.firstStageIndices(selected: selected, staging: .standard), Array(0..<selected))
+        }
+        for selected in 0...24 {
+            XCTAssertEqual(MixedProbe.firstStageIndices(selected: selected, staging: .all), Array(0..<selected))
+        }
+        // 標準の設定: 形と、選ばれない区切りが 2 個続かない事と、偶数番・奇数番の両方を見る事
+        for selected in 0...200 {
+            let indices = MixedProbe.firstStageIndices(selected: selected, staging: .standard)
+            checkShape(indices, selected: selected, staging: .standard)
+            guard selected >= 9 else { continue }
+            let picked = Set(indices)
+            for i in 0..<(selected - 1) {
+                XCTAssertTrue(picked.contains(i) || picked.contains(i + 1),
+                              "selected \(selected): \(i) と \(i + 1) が両方とも外れている")
+            }
+            XCTAssertTrue(indices.contains { $0 % 2 == 0 }, "selected \(selected): 偶数番が無い")
+            XCTAssertTrue(indices.contains { $0 % 2 == 1 }, "selected \(selected): 奇数番が無い")
+        }
+        // ほかの設定でも形は保つ
+        for share in [0.1, 0.25, 1.0 / 3, 0.6, 0.75, 0.9] {
+            for minimum in [0, 1, 4, 12] {
+                let staging = MixedProbe.Staging(firstShare: share, firstMin: minimum)
+                for selected in 0...200 {
+                    checkShape(MixedProbe.firstStageIndices(selected: selected, staging: staging),
+                               selected: selected, staging: staging)
+                }
+            }
+        }
     }
 
     // MARK: - c: 1 つの言語の録音は、初めの段で止まる
@@ -172,6 +229,41 @@ final class MixedProbeStagingTests: XCTestCase {
         XCTAssertTrue(r.stoppedEarly)
         XCTAssertEqual(r.probes.count, 12)
         XCTAssertEqual(engine.calls, firstOf24)
+    }
+
+    /// **分かっている見落とし (もう 1 つ)。** 英語が 0・2・4・6・8・10 (前の半分の、初めの段で見ない側だけ) に在ると、
+    /// 段を踏まなければ「混ざっている」のに、段を踏むと初めの段で止まって「混ざっていない」になる。
+    /// 片方の半分の、見ない側にしか気配が無い時は、真ん中でずらした今の位置でも見落とす
+    func testKnownMissWhenEvidenceIsOnlyOnTheUnseenSideOfOneHalf() throws {
+        let english = Dictionary(uniqueKeysWithValues: [0, 2, 4, 6, 8, 10].map { ($0, Self.english) })
+        let answers = table(english)
+        XCTAssertEqual(try run(answers, staging: .all).result.decision, .mixed)
+        let (r, engine) = try run(answers)
+        XCTAssertEqual(r.decision, .notMixed)
+        XCTAssertTrue(r.stoppedEarly)
+        XCTAssertEqual(r.probes.count, 12)
+        XCTAssertEqual(engine.calls, firstOf24)
+    }
+
+    /// 1 つおきに並ぶ気配 (日本語と英語を 1 文ずつ交互に話す録音) は、偶数番に在っても奇数番に在っても、
+    /// 初めの段のどちらかの半分で見つかり、止まらずに全部を判定する。
+    /// 前の位置 (1, 3, …, 23) では、気配が偶数番だけに在る時に、初めの段で止まっていた
+    func testSignsAtEveryOtherChunkAreFoundAtEitherParity() throws {
+        for start in [0, 1] {
+            let positions = Array(stride(from: start, to: 24, by: 2))
+            // 弱い気配 (もう一方の言語の確率 0.10)
+            let weak = Dictionary(uniqueKeysWithValues: positions.map { ($0, Answer.ja(0.90)) })
+            let (r, engine) = try run(table(weak))
+            XCTAssertFalse(r.stoppedEarly, "start \(start)")
+            XCTAssertEqual(r.probes.count, 24, "start \(start)")
+            XCTAssertEqual(engine.calls.count, 24, "start \(start)")
+            // 英語なら、混ざっている
+            let english = Dictionary(uniqueKeysWithValues: positions.map { ($0, Self.english) })
+            let (mixed, mixedEngine) = try run(table(english))
+            XCTAssertEqual(mixed.decision, .mixed, "start \(start)")
+            XCTAssertFalse(mixed.stoppedEarly, "start \(start)")
+            XCTAssertEqual(mixedEngine.calls.count, 24, "start \(start)")
+        }
     }
 
     // MARK: - f: 弱い気配
@@ -273,7 +365,7 @@ final class MixedProbeStagingTests: XCTestCase {
         XCTAssertEqual(r.probes.map(\.start), r.probes.map(\.start).sorted())
         XCTAssertEqual(Set(r.probes.map(\.start)).count, 24)
         // エンジンは、初めの段を時刻の順に、次に残りを時刻の順に呼ぶ
-        XCTAssertEqual(engine.calls, firstOf24 + Array(stride(from: 0, through: 22, by: 2)))
+        XCTAssertEqual(engine.calls, firstOf24 + (0..<24).filter { !firstOf24.contains($0) })
     }
 
     // MARK: - l: 中止

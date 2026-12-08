@@ -7,8 +7,17 @@
 #   (--probe-all を付けないと、初めの段で止まった音声は、判定した半分しか入らないので、正しく数えられない)
 # manifest.json (mixes.py が作る) を渡すと、本当の言語の時刻から、少ない側の言語を含む区切りの数も出す。
 # 使い方: /usr/bin/python3 -I tools/language-clips/staging.py <--report の json> [<manifest.json>] [--detail] [--floor N]
+#             [--pattern even|split]
+#         /usr/bin/python3 -I tools/language-clips/staging.py --self-test
 #   --detail   区切りごとの判定 (言語と確率。manifest が在れば、区切りの中の英語の割合) も出す
 #   --floor N  初めに見る数の下限 (既定 8 = アプリの MixedProbe.Staging.standard の firstMin)
+#   --pattern  初めの段の位置の取り方 (既定 split)
+#              split = アプリの今の位置 (MixedProbe.firstStageIndices)。1 つおきに、真ん中で 1 つずらす
+#                      (前の半分は間の 3/4 の所、後ろの半分は間の 1/4 の所。整数だけで計算する)
+#              even  = 前の位置 (全体に均等)。2026-12-08 に測った表は、これで作り直せる (標準出力は前と同じ)
+#   --self-test  split の決めた位置が、決めた表 (9…24 個。下限 8・半分) と同じかを確かめる。入力は要らない。
+#              表は Tests/KikimimiCoreTests/MixedProbeStagingTests.swift の standardFirstStage と同じ物。
+#              片方を変えたら、もう片方も変える
 import json
 import math
 import os
@@ -18,9 +27,34 @@ TAUS = [0.02, 0.05, 0.10, 0.25]
 SHARES = [(1, 2), (1, 3), (1, 4)]
 FLOOR = 8
 
+PATTERN = "split"
+
 USAGE = ("使い方: /usr/bin/python3 -I tools/language-clips/staging.py"
-         " <--report の json> [<manifest.json>] [--detail] [--floor N]\n"
-         "  --report の json は、--probe-all を付けて、全部を判定した物にする\n")
+         " <--report の json> [<manifest.json>] [--detail] [--floor N] [--pattern even|split]\n"
+         "       /usr/bin/python3 -I tools/language-clips/staging.py --self-test\n"
+         "  --report の json は、--probe-all を付けて、全部を判定した物にする\n"
+         "  --pattern は初めの段の位置 (既定 split = アプリの今の位置。even = 前の均等な位置)\n")
+
+# split の決めた位置の表 (下限 8・半分。選んだ数 → 初めの段の番号)。
+# Tests/KikimimiCoreTests/MixedProbeStagingTests.swift の standardFirstStage と同じ物。片方を変えたら、もう片方も変える
+SELF_TEST_TABLE = {
+    9: [0, 1, 3, 4, 5, 6, 7, 8],
+    10: [0, 2, 3, 4, 5, 6, 7, 9],
+    11: [1, 2, 3, 5, 6, 7, 8, 9],
+    12: [1, 2, 4, 5, 6, 7, 9, 10],
+    13: [1, 2, 4, 6, 7, 8, 10, 11],
+    14: [1, 3, 4, 6, 7, 9, 10, 12],
+    15: [1, 3, 5, 7, 8, 9, 11, 13],
+    16: [1, 3, 5, 7, 8, 10, 12, 14],
+    17: [1, 3, 5, 7, 8, 9, 11, 13, 15],
+    18: [1, 3, 5, 7, 8, 10, 12, 14, 16],
+    19: [1, 3, 5, 7, 9, 10, 11, 13, 15, 17],
+    20: [1, 3, 5, 7, 9, 10, 12, 14, 16, 18],
+    21: [1, 3, 5, 7, 9, 10, 11, 13, 15, 17, 19],
+    22: [1, 3, 5, 7, 9, 10, 12, 14, 16, 18, 20],
+    23: [1, 3, 5, 7, 9, 11, 12, 13, 15, 17, 19, 21],
+    24: [1, 3, 5, 7, 9, 11, 12, 14, 16, 18, 20, 22],
+}
 
 
 def lang_of(p):
@@ -67,6 +101,78 @@ def phases(k, n1):
     return out
 
 
+def split_from(k, n1, front, back):
+    """split の並びを作る。i 番目の位置は (front(i) か back(i)) * k // 分母 で、分母は呼ぶ側が決める (下の 2 つ)。
+    ここでは 0 未満を 0、k-1 を超えたら k-1 にし、前の番号以下なら 前 + 1 にする。k 以上になったら None"""
+    half = n1 // 2
+    out = []
+    for i in range(n1):
+        index = front(i) if i < half else back(i)
+        index = max(0, min(k - 1, index))
+        if out and index <= out[-1]:
+            index = out[-1] + 1
+        out.append(index)
+    if out and out[-1] >= k:
+        return None
+    return tuple(out)
+
+
+def first_stage_split(k, n1):
+    """アプリの今の位置 (MixedProbe.firstStageIndices と同じ整数の式)。
+    間 (k / n1) ごとに 1 個。前の半分は間の 3/4 の所、後ろの半分は間の 1/4 の所"""
+    if n1 >= k:
+        return tuple(range(k))
+    if n1 <= 0:
+        return ()
+    s = split_from(k, n1,
+                   lambda i: (4 * i + 3) * k // (4 * n1),
+                   lambda i: (4 * i + 1) * k // (4 * n1))
+    if s is None:
+        # アプリの守りと同じ: はみ出したら前の均等な位置 (理屈の上では起きない)
+        return tuple(min(k - 1, int((j + 0.5) * k / float(n1))) for j in range(n1))
+    return s
+
+
+def phases_split(k, n1):
+    """split の位置をずらした時の、初めの段の選び方の全部 (同じ物は 1 つに)。先頭は決めた位置。
+    両方の半分の寄り (3/4 と 1/4) に、同じだけ (t + 0.5)/40 - 0.5 を足す (t = 0…39)。k 以上になった物は捨てる"""
+    out = [first_stage_split(k, n1)]
+    if n1 >= k or n1 <= 0:
+        return out
+    for t in range(40):
+        s = split_from(k, n1,
+                       lambda i: ((80 * i + 21 + 2 * t) * k) // (80 * n1),
+                       lambda i: ((80 * i - 19 + 2 * t) * k) // (80 * n1))
+        if s is not None and s not in out:
+            out.append(s)
+    return out
+
+
+def stage_sets(k, n1):
+    """--pattern に合わせた、初めの段の選び方の全部。先頭は決めた位置"""
+    if PATTERN == "split":
+        return phases_split(k, n1)
+    return phases(k, n1)
+
+
+def self_test():
+    """split の決めた位置が、決めた表と同じかを確かめる"""
+    global FLOOR
+    FLOOR = 8
+    bad = []
+    for k in sorted(SELF_TEST_TABLE):
+        got = list(first_stage_split(k, first_count(k, (1, 2))))
+        if got != SELF_TEST_TABLE[k]:
+            bad.append("%d: 表 %s / 計算 %s" % (k, SELF_TEST_TABLE[k], got))
+    if bad:
+        print("SELF-TEST NG")
+        for line in bad:
+            print("  " + line)
+        return 1
+    print("SELF-TEST OK")
+    return 0
+
+
 def english_share(p, truth):
     ja = en = 0.0
     for a, b, lang in truth:
@@ -80,10 +186,12 @@ def english_share(p, truth):
 
 
 def parse_args(argv):
-    """返す: (位置の引数, --detail か)。下限 (--floor) は、FLOOR に入れる。分からない時は None"""
-    global FLOOR
+    """返す: (位置の引数, --detail か)。下限 (--floor) は FLOOR に、位置の取り方 (--pattern) は PATTERN に入れる。
+    分からない時は None"""
+    global FLOOR, PATTERN
     detail = False
     floor = FLOOR
+    pattern = PATTERN
     args = []
     i = 1
     while i < len(argv):
@@ -103,6 +211,15 @@ def parse_args(argv):
                 sys.stderr.write("--floor は 1 以上にします: %d\n" % floor)
                 return None
             i += 1
+        elif a == "--pattern":
+            if i + 1 >= len(argv):
+                sys.stderr.write("--pattern の後に even か split が要ります\n")
+                return None
+            pattern = argv[i + 1]
+            if pattern not in ("even", "split"):
+                sys.stderr.write("--pattern は even か split にします: %s\n" % pattern)
+                return None
+            i += 1
         elif a.startswith("-"):
             sys.stderr.write("知らない指定: %s\n" % a)
             return None
@@ -116,10 +233,13 @@ def parse_args(argv):
             sys.stderr.write("ファイルが在りません: %s\n" % path)
             return None
     FLOOR = floor
+    PATTERN = pattern
     return args, detail
 
 
 def main(argv):
+    if len(argv) == 2 and argv[1] == "--self-test":
+        return self_test()
     parsed = parse_args(argv)
     if parsed is None:
         sys.stderr.write(USAGE)
@@ -128,6 +248,8 @@ def main(argv):
     report = json.load(open(args[0]))
     manifest = json.load(open(args[1])) if len(args) > 1 else {}
     rows = [r for r in report["rows"] if r["setting"] == "auto" and r["path"] == "probe" and r.get("probe")]
+    if PATTERN == "split":
+        print("pattern: split (first stage = every other chunk, shifted by one at the middle)")
     print("file | K/probeable | now | evidence/detected | majority | signs>=" + "/".join("%.2f" % t for t in TAUS)
           + " | minority chunks (truth) | first stage: n1 stop? (stop share over phases) for tau " + ", ".join("%.2f" % t for t in TAUS))
     totals = {}
@@ -165,7 +287,7 @@ def main(argv):
         cells = []
         for share in SHARES:
             n1 = first_count(k, share)
-            sets = phases(k, n1)
+            sets = stage_sets(k, n1)
             parts = []
             for t in TAUS:
                 stops = [settled(probes, s, t) for s in sets]
