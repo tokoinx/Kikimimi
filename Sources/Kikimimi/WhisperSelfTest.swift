@@ -6,7 +6,7 @@ import Darwin
 #endif
 
 /// `Kikimimi --selftest-whisper <音声> [--model <bin>] [--vad <bin>] [--languages ja,en] [--from 秒] [--to 秒]
-///  [--no-vad] [--cpu] [--greedy] [--hint 語彙] [--auto-mixed] [--auto-vad-off] [--report <json>] [--expect <json>]`
+///  [--no-vad] [--cpu] [--greedy] [--hint 語彙] [--auto-mixed] [--probe-all] [--auto-vad-off] [--report <json>] [--expect <json>]`
 ///
 /// 画面を出さずに文字起こしをして、区切りごとの言語の判定・文字にした範囲・点検と直し・区間ごとの言語・時間・メモリを表示する
 /// (「日本語＋英語」の動作確認・CI 用)。モデルと VAD は、指定が無ければアプリが取得したもの。
@@ -16,6 +16,7 @@ import Darwin
 /// --expect-language <コード> は、その言語 1 つに決まり、その言語で文字にした事も確かめる。
 /// --auto-mixed は、1 つの言語 (--languages ja / en / auto) のときに、アプリの「自動で日本語＋英語にする」と同じく、
 /// 文字にする前に日本語と英語が混ざっているかを確かめる (結果と数を表示する)。
+/// --probe-all は、その確かめで段を踏まず、選んだ区切りを全部判定する (段を踏む前の動きと比べる為)。
 /// --no-vad は、VAD を使わない (取得済みの VAD が在っても)。--auto-vad-off は、アプリの「音が続いているのに文字が少ない時は、
 /// 無音を飛ばさずにやり直す」と同じく、VAD を使った結果が音を落としたらしければ VAD なしでやり直し、文字の多いほうを採る。
 enum WhisperSelfTest {
@@ -97,7 +98,7 @@ enum WhisperSelfTest {
         }
         guard let audioPath = value("--selftest-whisper"), FileManager.default.fileExists(atPath: audioPath) else {
             log("usage: Kikimimi --selftest-whisper <audio> [--model <ggml.bin>] [--vad <silero.bin>] [--no-vad] [--languages ja,en]"
-                + " [--from s] [--to s] [--cpu] [--greedy] [--hint words] [--auto-mixed] [--auto-vad-off]"
+                + " [--from s] [--to s] [--cpu] [--greedy] [--hint words] [--auto-mixed] [--probe-all] [--auto-vad-off]"
                 + " [--report out.json] [--expect expect.json] [--expect-language code]")
             return 2
         }
@@ -153,9 +154,11 @@ enum WhisperSelfTest {
             clock = Date()
             var context: WhisperContext? = try WhisperContext(modelPath: modelPath, useGPU: useGPU)
             log(String(format: "loaded in %.1f s", Date().timeIntervalSince(clock)))
-            let options = WhisperOptions(language: language, languageCandidates: candidates,
+            var options = WhisperOptions(language: language, languageCandidates: candidates,
                                          useBeamSearch: !args.contains("--greedy"), vadModelPath: vadPath,
                                          initialPrompt: value("--hint"), autoMixedLanguage: autoMixed)
+            // --probe-all: 混ざりの確かめで、選んだ区切りを全部判定する (段を踏む前の動きと比べる為)
+            if args.contains("--probe-all") { options.mixedProbeStaging = .all }
             var peak = footprintMB() ?? 0
             var nextReport = 0.05
             clock = Date()
@@ -438,7 +441,9 @@ enum WhisperSelfTest {
             log(String(format: "  probe %.2f-%.2f speech %.1f s: %@", c.start + offset, c.end + offset, c.speech, detected)
                 + (c.trusted ? "" : " (untrusted)"))
         }
-        log("probe: \(p.decision.rawValue), \(p.probes.count) of \(p.probeableChunks) chunks checked,"
+        // 初めの段で止まった時だけ、選んだ区切りの数を足す (止まらなかった時の行は前と同じ)
+        let stage = p.stoppedEarly ? " (first stage only: \(p.probes.count) of \(p.selectedChunks ?? 0) selected)" : ""
+        log("probe: \(p.decision.rawValue), \(p.probes.count) of \(p.probeableChunks) chunks checked\(stage),"
             + " majority \(p.majority ?? "-"), other language in \(p.evidence) of \(p.detectedCount),"
             + " trusted ja \(p.trusted["ja"] ?? 0) en \(p.trusted["en"] ?? 0), untrusted \(p.untrustedCount)"
             + (p.isMixed ? " -> \(p.candidates.joined(separator: "+"))" : ""))

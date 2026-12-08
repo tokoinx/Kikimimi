@@ -92,11 +92,14 @@ final class MixedProbeTests: XCTestCase {
     // MARK: - 1 つの言語の録音
 
     func testJapaneseOnlyIsNotMixed() throws {
+        // 選んだ 24 個のうち、初めの段の 12 個がどれも確かな日本語なので、そこで止まる (段を踏む形)
         let r = try probe(Array(repeating: (27.0, "ja"), count: 40))
         XCTAssertEqual(r.decision, .notMixed)
-        XCTAssertEqual(r.probes.count, MixedProbe.maxProbes)
+        XCTAssertEqual(r.probes.count, 12)
+        XCTAssertEqual(r.selectedChunks, MixedProbe.maxProbes)
+        XCTAssertTrue(r.stoppedEarly)
         XCTAssertEqual(r.probeableChunks, 40)
-        XCTAssertEqual(r.trusted["ja"], MixedProbe.maxProbes)
+        XCTAssertEqual(r.trusted["ja"], 12)
         XCTAssertNil(r.trusted["en"])
         XCTAssertEqual(r.majority, "ja")
         XCTAssertEqual(r.evidence, 0)
@@ -104,10 +107,13 @@ final class MixedProbeTests: XCTestCase {
     }
 
     func testEnglishOnlyIsNotMixed() throws {
+        // 選んだ 10 個のうち、初めの段の 8 個 (下限) がどれも確かな英語なので、そこで止まる (段を踏む形)
         let r = try probe(Array(repeating: (27.0, "en"), count: 10), preferred: "en")
         XCTAssertEqual(r.decision, .notMixed)
-        XCTAssertEqual(r.probes.count, 10)
-        XCTAssertEqual(r.trusted["en"], 10)
+        XCTAssertEqual(r.probes.count, 8)
+        XCTAssertEqual(r.selectedChunks, 10)
+        XCTAssertTrue(r.stoppedEarly)
+        XCTAssertEqual(r.trusted["en"], 8)
         XCTAssertEqual(r.majority, "en")
         XCTAssertEqual(r.evidence, 0)
     }

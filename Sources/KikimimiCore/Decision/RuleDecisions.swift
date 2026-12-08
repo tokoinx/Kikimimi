@@ -26,12 +26,15 @@ extension MixedProbe.Result {
         // 日本語でも英語でもないと見て、証に数えなかった区切り (3.4)
         let others = probes.filter { $0.other != nil }.count
         if others > 0 { reasons.append("OTHER_LANGUAGE_CHUNKS") }
+        // 初めの段だけで止めた (選んだ区切りの全部は判定しなかった)
+        if stoppedEarly { reasons.append("FIRST_STAGE_ONLY") }
         let scores = [
             DecisionScore(id: "evidence", value: Double(evidence)),
             DecisionScore(id: "detected", value: Double(detectedCount)),
             DecisionScore(id: "probes", value: Double(probes.count)),
             DecisionScore(id: "probeable", value: Double(probeableChunks)),
-            DecisionScore(id: "otherLanguage", value: Double(others))
+            DecisionScore(id: "otherLanguage", value: Double(others)),
+            DecisionScore(id: "selected", value: Double(selectedChunks ?? probes.count))
         ]
         return DecisionResult(kind: .mixedLanguage, status: status,
                               selected: status == .selected ? candidates : [],

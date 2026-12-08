@@ -2,16 +2,19 @@ import Foundation
 import KikimimiCore
 import KikimimiWhisper
 
-/// `Kikimimi --selftest-language <フォルダー> [--model <bin>] [--vad <bin>] [--report <json>] [--strict] [--short-speech <秒>]`
+/// `Kikimimi --selftest-language <フォルダー> [--model <bin>] [--vad <bin>] [--report <json>] [--strict] [--short-speech <秒>]
+///  [--probe-all]`
 ///
 /// フォルダーの音声 (wav・aiff・m4a・mp3) を名前の順に 1 つずつ読み、文字起こしはせずに **言語の判定だけ** を行う。
 /// 判定は、アプリの文字起こしと同じ関数 (`WhisperContext.analyzeLanguage` → `planLanguage`) を通る。
 /// 1 つのファイルにつき、道を 4 つ測る (1 行ずつ):
-/// - (a) 設定 auto・混ざりの自動判定あり (`setting=auto path=probe`。混ざりの確かめの区切り、最大 24)
+/// - (a) 設定 auto・混ざりの自動判定あり (`setting=auto path=probe`。混ざりの確かめで判定した区切り、最大 24。
+///   初めの段で止まれば、その数)
 /// - (b) 設定 ja・混ざりの自動判定あり (`setting=ja path=probe`。固定の言語: 食い違いを見る)
 /// - (c) 設定 auto・混ざりの自動判定なし (`setting=auto path=windows`。発話 3 秒以上の区切りから 3 つまで)
 /// - (d) 設定 ko (固定)・混ざりの自動判定なし (`setting=ko path=windows`。段を踏む判定。expect とは比べない)
 /// `--short-speech <秒>` は、短い録音で判定に時間を足さない長さ (`shortRecordingSpeech`) を上書きする (0 なら、いつも判定する)。
+/// `--probe-all` は、混ざりの確かめで段を踏まず、選んだ区切りを全部判定する (段を踏む前の動きと比べる為)。
 /// フォルダーに `expect.json` が在れば、(a) と (c) を比べて行の頭に `ok ` / `NG ` を付け、道ごとに集計を出す。
 /// 既定のモデルと VAD は `--selftest-whisper` と同じ決め方。
 /// 終了コード: 読めないファイル・モデルが無い時だけ 1。期待と合わない物が在っても 0 (測りなので)。
@@ -88,7 +91,8 @@ enum LanguageSelfTest {
         var isDirectory: ObjCBool = false
         guard let folder = value("--selftest-language"),
               FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else {
-            log("usage: Kikimimi --selftest-language <folder> [--model <ggml.bin>] [--vad <silero.bin>] [--report out.json] [--strict]")
+            log("usage: Kikimimi --selftest-language <folder> [--model <ggml.bin>] [--vad <silero.bin>] [--report out.json] [--strict]"
+                + " [--short-speech s] [--probe-all]")
             return 1
         }
         let store = ModelStore()
@@ -110,6 +114,9 @@ enum LanguageSelfTest {
             rules.shortRecordingSpeech = seconds
         }
         log("LANGUAGE RULES: shortRecordingSpeech=\(rules.shortRecordingSpeech)")
+        // --probe-all: 混ざりの確かめで、選んだ区切りを全部判定する (段を踏む前の動きと比べる為)
+        let probeAll = args.contains("--probe-all")
+        if probeAll { log("LANGUAGE PROBE: all selected chunks (--probe-all)") }
 
         let folderURL = URL(fileURLWithPath: folder, isDirectory: true)
         let names: [String]
@@ -154,6 +161,7 @@ enum LanguageSelfTest {
             for (k, path) in paths.enumerated() {
                 var options = WhisperOptions(language: path.setting, vadModelPath: vadPath, autoMixedLanguage: path.autoMixed)
                 options.languageRules = rules
+                if probeAll { options.mixedProbeStaging = .all }
                 let check: LanguageCheck
                 do {
                     check = try context.analyzeLanguage(samples: samples, options: options)

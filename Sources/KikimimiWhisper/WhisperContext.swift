@@ -27,6 +27,8 @@ public struct WhisperOptions: Sendable {
     public var autoMixedLanguage: Bool
     /// 話している言語の決め方のしきい値と時間の予算 (アプリは `.standard`。診断が上書きする)
     public var languageRules: SpokenLanguageRules = .standard
+    /// 混ざりの確かめの段の踏み方 (アプリは `.standard`。診断の --probe-all は `.all` = 選んだ区切りを全部判定する)
+    public var mixedProbeStaging: MixedProbe.Staging = .standard
 
     public init(language: String = "auto",
                 languageCandidates: [String] = [],
@@ -233,8 +235,8 @@ public final class WhisperContext: @unchecked Sendable {
 
     /// 言語を判定し、文字にする道と言語を決める (`lock` を持って呼ぶ)。道ごとのつなぎ方:
     /// - 「日本語＋英語」: 判定は文字にし終えた後 (`transcribe` の中)。文字起こしは変えない
-    /// - 日本語・英語・自動で、混ざりの自動判定あり (`probesMixedLanguage`): 混ざりの確かめの区切り (最大 24) の
-    ///   全部の確率から決める。自動の設定で 1 つに決まったら、その言語で文字にする (whisper の「先頭 30 秒で 1 回」の
+    /// - 日本語・英語・自動で、混ざりの自動判定あり (`probesMixedLanguage`): 混ざりの確かめで判定した区切り
+    ///   (最大 24。初めの段で止まれば、その数) の全部の確率から決める。自動の設定で 1 つに決まったら、その言語で文字にする (whisper の「先頭 30 秒で 1 回」の
     ///   判定の代わり)。固定の言語の設定は変えない (食い違いは記録だけ)
     /// - ほか: VAD が在る時だけ、時間の予算 (`analyzeChunks`) に従って区切りから判定して決める (自動なら、上と同じく渡す)。
     ///   VAD が無い時は判定しない (今の動きのまま)。固定の設定で短い録音は、VAD も判定も走らせない。
@@ -263,7 +265,7 @@ public final class WhisperContext: @unchecked Sendable {
             let probe: MixedProbe.Result
             do {
                 probe = try MixedProbe.run(samples: samples, engine: engine, preferred: options.language,
-                                           shouldCancel: shouldCancel)
+                                           staging: options.mixedProbeStaging, shouldCancel: shouldCancel)
             } catch MixedPipelineError.cancelled {
                 throw WhisperError.cancelled
             }
