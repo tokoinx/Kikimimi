@@ -25,6 +25,7 @@ enum L10nTables {
         ("JA+Models", JA.models),
         ("JA+Agent", JA.agent),
         ("JA+Actions", JA.actions),
+        ("JA+SpokenLanguage", JA.spokenLanguage),
     ]
 
     /// 言語ごとの表 (鍵 = 英語、値 = その言語の訳)。英語の表は無い (鍵をそのまま出す)

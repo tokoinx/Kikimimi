@@ -25,6 +25,8 @@ public struct WhisperOptions: Sendable {
     /// 1 つの言語 ("ja" / "en" / "auto") で文字にする前に、日本語と英語が混ざっているかを確かめ、
     /// 混ざっていれば「日本語＋英語」で文字にする (VAD を使うときだけ。`MixedProbe`)
     public var autoMixedLanguage: Bool
+    /// 話している言語の決め方のしきい値と時間の予算 (アプリは `.standard`。診断が上書きする)
+    public var languageRules: SpokenLanguageRules = .standard
 
     public init(language: String = "auto",
                 languageCandidates: [String] = [],
@@ -70,6 +72,9 @@ public struct WhisperOptions: Sendable {
     case checkingLanguages
     /// 確かめ終わった (混ざっていれば、このあと「日本語＋英語」で文字にする)
     case checkedLanguages(MixedProbe.Result)
+    /// 音から話している言語を判定した (`used` は、これから文字にする言語)。
+    /// 「日本語＋英語」の設定では、文字にし終えた後に届く (判定は、文字にする途中の判定の覚えから作るため)
+    case analyzedLanguage(LanguageAnalysis)
 }
 
 public struct WhisperOutput: Sendable {
@@ -79,14 +84,28 @@ public struct WhisperOutput: Sendable {
     public var report: MixedReport?
     /// 日本語と英語が混ざっているかを確かめた結果 (確かめなかったら nil)。混ざっていたら「日本語＋英語」で文字にしてある
     public var probe: MixedProbe.Result?
+    /// 音から話している言語を判定した記録 (多言語のモデルでない時・音声が空の時は nil)
+    public var languageAnalysis: LanguageAnalysis?
 
     public init(segments: [TranscriptSegment], language: String?, report: MixedReport? = nil,
-                probe: MixedProbe.Result? = nil) {
+                probe: MixedProbe.Result? = nil, languageAnalysis: LanguageAnalysis? = nil) {
         self.segments = segments
         self.language = language
         self.report = report
         self.probe = probe
+        self.languageAnalysis = languageAnalysis
     }
+}
+
+/// 文字にする前の、言語の判定の結果 (`WhisperContext.analyzeLanguage` が返す。文字起こしと同じ関数で作る)
+public struct LanguageCheck: Sendable {
+    /// 判定の記録 (`used` は、文字起こしを走らせたら実際に使う言語)。判定しない道 (多言語のモデルでない・
+    /// 音声が空・「日本語＋英語」の設定) では nil
+    public var analysis: LanguageAnalysis?
+    /// 日本語と英語が混ざっているかを確かめた結果 (確かめなかったら nil)
+    public var probe: MixedProbe.Result?
+    /// VAD に掛かった時間 (ミリ秒。VAD を使わなかったら 0)
+    public var vadMs: Int
 }
 
 public enum WhisperError: LocalizedError, Equatable {
@@ -137,6 +156,9 @@ public final class WhisperContext: @unchecked Sendable {
     /// まだ使えるか (false なら読み込み直す)
     public var isUsable: Bool { !isBroken }
 
+    /// 多言語のモデルか (英語だけのモデルなら false。言語の判定はしない)
+    public var isMultilingual: Bool { whisper_is_multilingual(ctx) != 0 }
+
     private var isBroken: Bool {
         brokenLock.lock()
         defer { brokenLock.unlock() }
@@ -153,52 +175,258 @@ public final class WhisperContext: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard !isBroken else { throw WhisperError.failed(-7) }
-        let multilingual = whisper_is_multilingual(ctx) != 0
-        if options.isMixed, multilingual {
-            return try runMixed(samples: samples, options: options, onProgress: onProgress,
-                                onSegment: onSegment, shouldCancel: shouldCancel)
-        }
-        if options.probesMixedLanguage, multilingual, !samples.isEmpty {
-            return try runProbed(samples: samples, options: options, onProgress: onProgress, onSegment: onSegment,
-                                 onStage: onStage, shouldCancel: shouldCancel)
-        }
-        return try run(samples: samples, options: options, onProgress: onProgress,
-                       onSegment: onSegment, shouldCancel: shouldCancel)
-    }
-
-    /// 日本語と英語が混ざっているかを確かめてから文字にする。混ざっていれば「日本語＋英語」(候補は利用者の言語が先)、
-    /// 混ざっていなければ、確かめなかったときと同じく 1 つの言語で文字にする。
-    /// 確かめたときの VAD と判定は、「日本語＋英語」で使い回す (結果は、初めから「日本語＋英語」を選んだときと同じ)
-    private func runProbed(samples: [Float],
-                           options: WhisperOptions,
-                           onProgress: @escaping (Double) -> Void,
-                           onSegment: @escaping (TranscriptSegment) -> Void,
-                           onStage: @escaping (TranscriptionStage) -> Void,
-                           shouldCancel: @escaping () -> Bool) throws -> WhisperOutput {
-        let engine = ReusingMixedEngine(WhisperEngine(context: self, options: options, shouldCancel: shouldCancel))
-        onStage(.checkingLanguages)
-        let probe: MixedProbe.Result
-        do {
-            probe = try MixedProbe.run(samples: samples, engine: engine, preferred: options.language,
-                                       shouldCancel: shouldCancel)
-        } catch MixedPipelineError.cancelled {
-            throw WhisperError.cancelled
-        }
-        if shouldCancel() { throw WhisperError.cancelled }
-        onStage(.checkedLanguages(probe))
+        // 言語を判定して、文字にする道と言語を決める (--selftest-language の analyzeLanguage と同じ関数)
+        let plan = try planLanguage(samples: samples, options: options, onStage: onStage, shouldCancel: shouldCancel)
         var output: WhisperOutput
-        if probe.isMixed {
-            var mixed = options
-            mixed.languageCandidates = probe.candidates
-            mixed.language = probe.candidates[0]
-            output = try runMixed(samples: samples, options: mixed, engine: engine, onProgress: onProgress,
+        switch plan.route {
+        case .pair(let engine):
+            output = try runMixed(samples: samples, options: options, engine: engine, onProgress: onProgress,
                                   onSegment: onSegment, shouldCancel: shouldCancel)
-        } else {
-            output = try run(samples: samples, options: options, onProgress: onProgress,
+            // 「日本語＋英語」: 文字にする途中で判定した範囲の、全部の言語の確率から決める (文字起こしは変えない)
+            let setting = options.languageCandidates.joined(separator: "+")
+            var analysis = languageAnalysis(engine, windows: engine.windows(max: SpokenLanguageDecision.maxStoredWindows),
+                                            setting: setting, speechSeconds: engine.speechSeconds,
+                                            rules: options.languageRules)
+            analysis.used = setting
+            onStage(.analyzedLanguage(analysis))
+            output.languageAnalysis = analysis
+        case .mixed(let mixedOptions, let engine):
+            // 日本語と英語が混ざっていた: 「日本語＋英語」(候補は利用者の言語が先)。確かめたときの VAD と判定は使い回す
+            // (結果は、初めから「日本語＋英語」を選んだときと同じ)
+            output = try runMixed(samples: samples, options: mixedOptions, engine: engine, onProgress: onProgress,
+                                  onSegment: onSegment, shouldCancel: shouldCancel)
+        case .single(let runOptions):
+            output = try run(samples: samples, options: runOptions, onProgress: onProgress,
                              onSegment: onSegment, shouldCancel: shouldCancel)
         }
-        output.probe = probe
+        if let probe = plan.check.probe { output.probe = probe }
+        if output.languageAnalysis == nil { output.languageAnalysis = plan.check.analysis }
         return output
+    }
+
+    /// 文字にせずに、言語の判定だけをする (診断 `--selftest-language` 用)。
+    /// 文字起こし (`transcribe`) と同じ `planLanguage` を通るので、判定と「使う言語」の決め方は、アプリと同じ
+    public func analyzeLanguage(samples: [Float], options: WhisperOptions,
+                                shouldCancel: @escaping () -> Bool = { false }) throws -> LanguageCheck {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !isBroken else { throw WhisperError.failed(-7) }
+        return try planLanguage(samples: samples, options: options, onStage: { _ in }, shouldCancel: shouldCancel).check
+    }
+
+    // MARK: - 言語の判定と、文字にする道
+
+    /// 判定の結果と、文字にする道
+    private struct LanguagePlan {
+        enum Route {
+            /// 「日本語＋英語」の設定 (判定は、文字にし終えた後に、このエンジンの覚えから作る)
+            case pair(WhisperEngine)
+            /// 混ざりの確かめで、日本語と英語が混ざっていた (「日本語＋英語」で文字にする)
+            case mixed(WhisperOptions, ReusingMixedEngine<WhisperEngine>)
+            /// 1 つの言語で文字にする (自動の設定で 1 つに決まったら、その言語が入っている)
+            case single(WhisperOptions)
+        }
+
+        var check: LanguageCheck
+        var route: Route
+    }
+
+    /// 言語を判定し、文字にする道と言語を決める (`lock` を持って呼ぶ)。道ごとのつなぎ方:
+    /// - 「日本語＋英語」: 判定は文字にし終えた後 (`transcribe` の中)。文字起こしは変えない
+    /// - 日本語・英語・自動で、混ざりの自動判定あり (`probesMixedLanguage`): 混ざりの確かめの区切り (最大 24) の
+    ///   全部の確率から決める。自動の設定で 1 つに決まったら、その言語で文字にする (whisper の「先頭 30 秒で 1 回」の
+    ///   判定の代わり)。固定の言語の設定は変えない (食い違いは記録だけ)
+    /// - ほか: VAD が在る時だけ、時間の予算 (`analyzeChunks`) に従って区切りから判定して決める (自動なら、上と同じく渡す)。
+    ///   VAD が無い時は判定しない (今の動きのまま)。固定の設定で短い録音は、VAD も判定も走らせない。
+    ///   長い録音 (sampledVADMinDuration 超え) は、全体の VAD の代わりに 3 つの範囲だけを VAD に掛ける
+    /// 混ざりの確かめで判定した区切りが在れば、それを窓にする (時間を足さない)。判定しなかった時は `analyzeChunks`
+    /// 発話が無い (noSpeech) 時も、文字起こしは今までどおり走らせる
+    private func planLanguage(samples: [Float], options: WhisperOptions,
+                              onStage: @escaping (TranscriptionStage) -> Void,
+                              shouldCancel: @escaping () -> Bool) throws -> LanguagePlan {
+        let multilingual = whisper_is_multilingual(ctx) != 0
+        if options.isMixed, multilingual {
+            return LanguagePlan(check: LanguageCheck(analysis: nil, probe: nil, vadMs: 0),
+                                route: .pair(WhisperEngine(context: self, options: options, shouldCancel: shouldCancel)))
+        }
+        guard multilingual, !samples.isEmpty else {
+            return LanguagePlan(check: LanguageCheck(analysis: nil, probe: nil, vadMs: 0), route: .single(options))
+        }
+        let setting = options.language.isEmpty ? "auto" : options.language
+        let policy = SpokenLanguageDecision.policy(for: setting)
+        let rules = options.languageRules
+        let base = WhisperEngine(context: self, options: options, shouldCancel: shouldCancel)
+
+        if options.probesMixedLanguage {
+            let engine = ReusingMixedEngine(base)
+            onStage(.checkingLanguages)
+            let probe: MixedProbe.Result
+            do {
+                probe = try MixedProbe.run(samples: samples, engine: engine, preferred: options.language,
+                                           shouldCancel: shouldCancel)
+            } catch MixedPipelineError.cancelled {
+                throw WhisperError.cancelled
+            }
+            if shouldCancel() { throw WhisperError.cancelled }
+            onStage(.checkedLanguages(probe))
+            var analysis: LanguageAnalysis
+            let probeWindows = base.windows(max: SpokenLanguageDecision.maxStoredWindows)
+            if !probeWindows.isEmpty {
+                // 確かめの区切りの判定を、そのまま窓にする (時間は足さない)
+                analysis = languageAnalysis(base, windows: probeWindows, setting: setting, speechSeconds: base.speechSeconds,
+                                            rules: rules)
+            } else if let map = base.map {
+                // 短い録音で確かめなかった (区切りが 4 つ未満): VAD は済んでいるので、時間の予算に従って区切りから判定する
+                analysis = try analyzeChunks(base, chunks: SpeechChunker.chunks(map), preselected: false,
+                                             speechSeconds: base.speechSeconds, setting: setting, samples: samples,
+                                             rules: rules, shouldCancel: shouldCancel)
+            } else {
+                analysis = .notChecked(setting: setting, reason: "NO_VAD", provider: lidProvider)
+            }
+            let route: LanguagePlan.Route
+            if probe.isMixed {
+                var mixed = options
+                mixed.languageCandidates = probe.candidates
+                mixed.language = probe.candidates[0]
+                analysis.used = probe.candidates.joined(separator: "+")
+                route = .mixed(mixed, engine)
+            } else {
+                var runOptions = options
+                runOptions.language = SpokenLanguageDecision.languageToUse(analysis, setting: setting)
+                analysis.used = runOptions.language
+                route = .single(runOptions)
+            }
+            onStage(.analyzedLanguage(analysis))
+            return LanguagePlan(check: LanguageCheck(analysis: analysis, probe: probe, vadMs: base.vadMs), route: route)
+        }
+
+        // ほか: VAD が在る時だけ判定する。時間の予算:
+        // 固定の設定で短い録音は、VAD も判定も走らせない。長い録音は、全体の VAD の代わりに 3 つの範囲だけを VAD に掛ける
+        var analysis: LanguageAnalysis
+        let hasVAD = options.vadModelPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        let duration = Double(samples.count) / Double(MixedLanguageRules.sampleRate)
+        if !hasVAD {
+            analysis = .notChecked(setting: setting, reason: "NO_VAD", provider: lidProvider)
+        } else if policy != .auto, duration < rules.shortRecordingSpeech {
+            analysis = .notChecked(setting: setting, reason: "TOO_SHORT", provider: lidProvider)
+        } else if duration <= rules.sampledVADMinDuration {
+            let map: SpeechMap?
+            do {
+                map = try base.speechMap(of: samples)
+            } catch {
+                // VAD が動かない: 判定しない (文字起こしは今までどおり。VAD の失敗は whisper_full が知らせる)
+                map = nil
+                if shouldCancel() { throw WhisperError.cancelled }
+            }
+            if let map {
+                analysis = try analyzeChunks(base, chunks: SpeechChunker.chunks(map), preselected: false,
+                                             speechSeconds: base.speechSeconds, setting: setting, samples: samples,
+                                             rules: rules, shouldCancel: shouldCancel)
+            } else {
+                analysis = .notChecked(setting: setting, reason: "VAD_FAILED", provider: lidProvider)
+            }
+        } else {
+            // 長い録音: 3 つの範囲を切り出して VAD に掛け、範囲ごとに発話がいちばん長い区切り (3 秒以上) を 1 つ選ぶ。
+            // 発話の合計は分からない (nil)
+            var picked: [SpeechChunk] = []
+            var failed = false
+            for region in SpokenLanguageDecision.sampleRegions(duration: duration, rules: rules) {
+                if shouldCancel() { throw WhisperError.cancelled }
+                let rate = Double(MixedLanguageRules.sampleRate)
+                let a = max(0, Int(region.lowerBound * rate)), b = min(samples.count, Int(region.upperBound * rate))
+                guard a < b else { continue }
+                do {
+                    guard let map = try base.speechMap(of: Array(samples[a..<b])) else { continue }
+                    let usable = SpeechChunker.chunks(map).filter { $0.speechSeconds >= rules.minWindowSpeech }
+                    if let best = SpokenLanguageDecision.longest(usable) {
+                        picked.append(SpokenLanguageDecision.shifted(best, by: a))
+                    }
+                } catch {
+                    if shouldCancel() { throw WhisperError.cancelled }
+                    failed = true
+                    break
+                }
+            }
+            if failed {
+                analysis = .notChecked(setting: setting, reason: "VAD_FAILED", provider: lidProvider)
+            } else {
+                analysis = try analyzeChunks(base, chunks: picked, preselected: true, speechSeconds: nil, setting: setting,
+                                             samples: samples, rules: rules, shouldCancel: shouldCancel)
+            }
+        }
+        var runOptions = options
+        runOptions.language = SpokenLanguageDecision.languageToUse(analysis, setting: setting)
+        analysis.used = runOptions.language
+        onStage(.analyzedLanguage(analysis))
+        return LanguagePlan(check: LanguageCheck(analysis: analysis, probe: nil, vadMs: base.vadMs),
+                            route: .single(runOptions))
+    }
+
+    /// 区切りから、時間の予算に従って窓を選んで判定し、決める (混ざりの確かめが判定しなかった時と、「ほか」の道)。
+    /// - 固定の設定: 発話の合計が shortRecordingSpeech 未満なら判定しない (TOO_SHORT)。それ以上 (または合計が分からない
+    ///   長い録音) なら maxWindows まで選び、段を踏む: 発話がいちばん長い 1 つだけ判定し、設定の言語と違うらしい時だけ残りも
+    /// - 自動の設定: 発話の合計が shortRecordingSpeech 未満なら窓 1 つ (whisper が自分でする 1 回の判定の代わり)、
+    ///   それ以上 (または合計が分からない) なら maxWindows まで
+    /// preselected が true なら、chunks はもう選んである (長い録音の 3 つの範囲から)
+    private func analyzeChunks(_ engine: WhisperEngine, chunks: [SpeechChunk], preselected: Bool, speechSeconds: Double?,
+                               setting: String, samples: [Float], rules: SpokenLanguageRules,
+                               shouldCancel: () -> Bool) throws -> LanguageAnalysis {
+        let policy = SpokenLanguageDecision.policy(for: setting)
+        // 発話が無い (VAD が済んでいて、合計が分かる時): 設定の種類に依らず「発話なし」と残す (判定は走らせない)。
+        // 固定の設定の「短い録音 (TOO_SHORT)」より先に見る (発話が無い事は、VAD だけで分かるので)
+        if let speechSeconds, speechSeconds < rules.minSpeechTotal {
+            return languageAnalysis(engine, windows: [], setting: setting, speechSeconds: speechSeconds, rules: rules)
+        }
+        let long = speechSeconds.map { $0 >= rules.shortRecordingSpeech } ?? true
+        var measured: [Range<Int>: LanguageWindow] = [:]
+        func measure(_ chunk: SpeechChunk) throws -> LanguageWindow {
+            if shouldCancel() { throw WhisperError.cancelled }
+            let rate = Double(MixedLanguageRules.sampleRate)
+            let top = try engine.languageScores(samples, range: chunk.range)
+                .map { Array($0.prefix(SpokenLanguageDecision.maxScores)) } ?? []
+            let window = LanguageWindow(start: Double(chunk.range.lowerBound) / rate,
+                                        end: Double(chunk.range.upperBound) / rate,
+                                        speech: chunk.speechSeconds, top: top)
+            measured[chunk.range] = window
+            return window
+        }
+        let chosen: [SpeechChunk]
+        if policy == .auto {
+            chosen = preselected ? chunks
+                : SpokenLanguageDecision.pickWindows(chunks, max: long ? rules.maxWindows : 1, rules: rules)
+            for chunk in chosen { _ = try measure(chunk) }
+        } else {
+            guard long else {
+                var skipped = LanguageAnalysis.notChecked(setting: setting, reason: "TOO_SHORT", provider: lidProvider)
+                skipped.speechSeconds = speechSeconds
+                return skipped
+            }
+            chosen = preselected ? chunks : SpokenLanguageDecision.pickWindows(chunks, max: rules.maxWindows, rules: rules)
+            if let first = SpokenLanguageDecision.longest(chosen) {
+                let window = try measure(first)
+                if SpokenLanguageDecision.needsMoreWindows(first: window.top, setting: setting, policy: policy, rules: rules) {
+                    for chunk in chosen where chunk.range != first.range { _ = try measure(chunk) }
+                }
+            }
+        }
+        if shouldCancel() { throw WhisperError.cancelled }
+        let windows = chosen.compactMap { measured[$0.range] }.sorted { $0.start < $1.start }
+        return languageAnalysis(engine, windows: windows, setting: setting, speechSeconds: speechSeconds, rules: rules)
+    }
+
+    /// 窓から決めて、提供者と時間を入れる (used は呼ぶ側が入れる)
+    private func languageAnalysis(_ engine: WhisperEngine, windows: [LanguageWindow], setting: String,
+                                  speechSeconds: Double?, rules: SpokenLanguageRules) -> LanguageAnalysis {
+        var analysis = SpokenLanguageDecision.decide(windows: windows, policy: SpokenLanguageDecision.policy(for: setting),
+                                                     setting: setting, speechSeconds: speechSeconds, rules: rules)
+        analysis.provider = lidProvider
+        analysis.elapsedMs = engine.detectMs
+        return analysis
+    }
+
+    /// 言語の判定の提供者 ("whisper-lid:<モデルのファイル名 (拡張子なし)>")
+    private var lidProvider: String {
+        "whisper-lid:" + ((modelPath as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
     /// 他の推論が走っていれば待たずに nil を返す (ライブプレビュー用)。
@@ -454,16 +682,6 @@ public final class WhisperContext: @unchecked Sendable {
 
     // MARK: - 区切りごとに言語を判定して文字にする (「日本語＋英語」)
 
-    private func runMixed(samples: [Float],
-                          options: WhisperOptions,
-                          onProgress: @escaping (Double) -> Void,
-                          onSegment: @escaping (TranscriptSegment) -> Void,
-                          shouldCancel: @escaping () -> Bool) throws -> WhisperOutput {
-        let engine = WhisperEngine(context: self, options: options, shouldCancel: shouldCancel)
-        return try runMixed(samples: samples, options: options, engine: engine, onProgress: onProgress,
-                            onSegment: onSegment, shouldCancel: shouldCancel)
-    }
-
     private func runMixed<Engine: MixedEngine>(samples: [Float],
                                                options: WhisperOptions,
                                                engine: Engine,
@@ -520,6 +738,35 @@ public final class WhisperContext: @unchecked Sendable {
 
     /// range の言語の確率 (candidates の順)。whisper の言語判定 (エンコーダーを 1 回通す)
     func detectLanguage(_ samples: [Float], range: Range<Int>, candidates: [String], threads: Int) -> [Float]? {
+        languageProbabilities(samples, range: range, threads: threads).map { Self.pick($0, candidates: candidates) }
+    }
+
+    /// range の、全部の言語の確率 (高い順。上位 8 まで。0.001 未満は捨てる)。whisper の言語判定 (エンコーダーを 1 回通す)
+    func languageScores(_ samples: [Float], range: Range<Int>, threads: Int) -> [LanguageScore]? {
+        languageProbabilities(samples, range: range, threads: threads).map(Self.topScores)
+    }
+
+    /// 全部の言語の確率 (言語の番号の順) から、candidates の順の確率を取り出す (知らないコードは 0)
+    static func pick(_ probs: [Float], candidates: [String]) -> [Float] {
+        candidates.map { code in
+            let id = Int(whisper_lang_id(code))
+            return id >= 0 && id < probs.count ? probs[id] : 0
+        }
+    }
+
+    /// 全部の言語の確率 (言語の番号の順) から、高い順に上位 8 まで (0.001 未満は捨てる)。コードは whisper_lang_str
+    static func topScores(_ probs: [Float]) -> [LanguageScore] {
+        var all: [(code: String, probability: Double)] = []
+        for (id, p) in probs.enumerated() {
+            guard let cCode = whisper_lang_str(Int32(id)) else { continue }
+            all.append((String(cString: cCode), Double(p)))
+        }
+        return SpokenLanguageDecision.topScores(all)
+    }
+
+    /// range の、全部の言語の確率 (言語の番号の順)。判定できなければ nil。
+    /// 判定のあとに、状態の logits の 1 行目を 0 に戻す (下の注釈)
+    func languageProbabilities(_ samples: [Float], range: Range<Int>, threads: Int) -> [Float]? {
         guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= samples.count else { return nil }
         let n = Int32(max(1, threads))
         let rc = samples.withUnsafeBufferPointer { buffer -> Int32 in
@@ -536,10 +783,7 @@ public final class WhisperContext: @unchecked Sendable {
         if let logits = whisper_get_logits(ctx) {
             logits.update(repeating: 0, count: Int(whisper_n_vocab(ctx)))
         }
-        return candidates.map { code in
-            let id = Int(whisper_lang_id(code))
-            return id >= 0 && id < probs.count ? probs[id] : 0
-        }
+        return probs
     }
 
     /// range を language で文字にする (今の「日本語」と同じ設定。VAD は range の中で whisper が行う)。時刻は音声全体の秒

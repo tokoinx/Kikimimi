@@ -27,6 +27,10 @@ public enum MixedProbe {
     public static let minEvidenceChunks = 2
     /// 「もう一方の言語がある区切り」の、判定できた区切りに占める割合の下限
     public static let minEvidenceShare = 0.10
+    /// エンジンが全部の言語の確率を返せる時、日本語と英語の確率の合計がこれより小さい区切りは、
+    /// 日本語でも英語でもない (韓国語など) と見て「判定できなかった」として扱う (混ざりの証に数えない)。
+    /// 候補の中だけで割合に直すと、ほかの言語の音声でも「日本語 0.7・英語 0.3」のように見えてしまうため
+    public static let minCandidateShare = 0.5
 
     /// 確かめた結果
     public enum Decision: String, Codable, Hashable, Sendable {
@@ -48,6 +52,8 @@ public enum MixedProbe {
         public var detected: String?
         public var confidence: Double?
         public var trusted: Bool
+        /// 日本語でも英語でもないと見た時の、候補の外の 1 位の言語 (診断用。この区切りは証に数えない)
+        public var other: String? = nil
 
         /// language の確率 (日本語と英語の 2 つで判定するので、判定されなかった側は 1 − 確からしさ)。判定できなかったら nil
         public func probability(of language: String) -> Double? {
@@ -156,11 +162,20 @@ public enum MixedProbe {
         var probes: [Probe] = []
         for chunk in picked.selected {
             try checkCancel()
-            let guess = try engine.detectLanguage(samples, range: chunk.range, candidates: languages)
+            // 全部の言語の確率が分かれば、日本語でも英語でもない区切りを除く (分からないエンジンでは今までどおり)
+            var other: String?
+            if let scores = try engine.languageScores(samples, range: chunk.range) {
+                let share = scores.filter { languages.contains($0.code) }.reduce(0) { $0 + $1.probability }
+                if share < minCandidateShare {
+                    other = scores.first { !languages.contains($0.code) }?.code ?? "?"
+                }
+            }
+            let guess = other != nil ? nil : try engine.detectLanguage(samples, range: chunk.range, candidates: languages)
                 .flatMap { LanguageGuess(probabilities: $0, candidates: languages) }
             probes.append(Probe(start: R.seconds(chunk.range.lowerBound), end: R.seconds(chunk.range.upperBound),
                                 speech: chunk.speechSeconds, detected: guess?.language, confidence: guess?.confidence,
-                                trusted: LanguagePlanner.isTrusted(guess, speechSeconds: chunk.speechSeconds)))
+                                trusted: LanguagePlanner.isTrusted(guess, speechSeconds: chunk.speechSeconds),
+                                other: other))
         }
         try checkCancel()
         return decide(probes, probeableChunks: picked.probeable, preferred: preferred)
@@ -197,5 +212,10 @@ public final class ReusingMixedEngine<Base: MixedEngine>: MixedEngine {
                        onProgress: (Double) -> Void, onSegment: (DecodedSegment) -> Void) throws -> [DecodedSegment] {
         try base.decode(samples, range: range, language: language, hint: hint, useVAD: useVAD,
                         onProgress: onProgress, onSegment: onSegment)
+    }
+
+    /// 全部の言語の確率は、元のエンジンに任せる (元のエンジンが範囲ごとに覚える)
+    public func languageScores(_ samples: [Float], range: Range<Int>) throws -> [LanguageScore]? {
+        try base.languageScores(samples, range: range)
     }
 }

@@ -1,0 +1,165 @@
+{
+ "ja.wav": {
+  "outcome": "single",
+  "languages": [
+   "ja"
+  ]
+ },
+ "en.wav": {
+  "outcome": "single",
+  "languages": [
+   "en"
+  ]
+ },
+ "zh.wav": {
+  "outcome": "single",
+  "languages": [
+   "zh"
+  ]
+ },
+ "ko.wav": {
+  "outcome": "single",
+  "languages": [
+   "ko"
+  ]
+ },
+ "es.wav": {
+  "outcome": "single",
+  "languages": [
+   "es"
+  ]
+ },
+ "fr.wav": {
+  "outcome": "single",
+  "languages": [
+   "fr"
+  ]
+ },
+ "de.wav": {
+  "outcome": "single",
+  "languages": [
+   "de"
+  ]
+ },
+ "it.wav": {
+  "outcome": "single",
+  "languages": [
+   "it"
+  ]
+ },
+ "pt.wav": {
+  "outcome": "single",
+  "languages": [
+   "pt"
+  ]
+ },
+ "ru.wav": {
+  "outcome": "single",
+  "languages": [
+   "ru"
+  ]
+ },
+ "vi.wav": {
+  "outcome": "single",
+  "languages": [
+   "vi"
+  ]
+ },
+ "th.wav": {
+  "outcome": "single",
+  "languages": [
+   "th"
+  ]
+ },
+ "id.wav": {
+  "outcome": "single",
+  "languages": [
+   "id"
+  ]
+ },
+ "nl.wav": {
+  "outcome": "single",
+  "languages": [
+   "nl"
+  ]
+ },
+ "hi.wav": {
+  "outcome": "single",
+  "languages": [
+   "hi"
+  ]
+ },
+ "ar.wav": {
+  "outcome": "single",
+  "languages": [
+   "ar"
+  ]
+ },
+ "mix-enintro-ja.wav": {
+  "outcome": "mixed",
+  "languages": [
+   "ja",
+   "en"
+  ],
+  "also": [
+   {
+    "outcome": "single",
+    "languages": [
+     "ja"
+    ]
+   }
+  ],
+  "note": "英語の前置き 12 秒 + 日本語 40 秒。mixed か、ja の single でも可"
+ },
+ "mix-ko-en.wav": {
+  "outcome": "mixed",
+  "languages": [
+   "en",
+   "ko"
+  ]
+ },
+ "mix-ja-ko.wav": {
+  "outcome": "mixed",
+  "languages": [
+   "ja",
+   "ko"
+  ]
+ },
+ "mix-zh-ja-zh.wav": {
+  "outcome": "mixed",
+  "languages": [
+   "zh",
+   "ja"
+  ]
+ },
+ "silence30.wav": {
+  "outcome": "noSpeech"
+ },
+ "noise30.wav": {
+  "outcome": "noSpeech"
+ },
+ "tone30.wav": {
+  "outcome": "noSpeech"
+ },
+ "music30.wav": {
+  "outcome": "noSpeech"
+ },
+ "silence20-ko.wav": {
+  "outcome": "single",
+  "languages": [
+   "ko"
+  ]
+ },
+ "music20-ko.wav": {
+  "outcome": "single",
+  "languages": [
+   "ko"
+  ]
+ },
+ "short-ko-4s.wav": {
+  "outcome": "single",
+  "languages": [
+   "ko"
+  ]
+ }
+}

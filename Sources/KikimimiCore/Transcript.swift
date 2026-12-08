@@ -58,12 +58,16 @@ public struct Transcript: Codable, Hashable, Sendable {
     public var speakers: [SpeakerMark]?
     /// 話者の名前 (番号の場所。空の文字は既定の名前「話者 1」…)。空の時は nil (書かない)
     public var speakerNames: [String]?
+    /// 音から決めた、話している言語の記録 (`Decision/SpokenLanguageDecision.swift`)。判定しなかった結果は nil。
+    /// この項目の無い古い document.json も読める
+    public var languageAnalysis: LanguageAnalysis?
 
     public init(sourceName: String, segments: [TranscriptSegment] = [], language: String? = nil,
                 model: String? = nil, duration: TimeInterval = 0, elapsed: TimeInterval = 0,
                 audit: AuditReport? = nil, translationModel: String? = nil, translationLanguage: String? = nil,
                 translationReview: [TranslationNote]? = nil, lineEdits: [LineEdit]? = nil, marks: [LineMark]? = nil,
-                speakers: [SpeakerMark]? = nil, speakerNames: [String]? = nil) {
+                speakers: [SpeakerMark]? = nil, speakerNames: [String]? = nil,
+                languageAnalysis: LanguageAnalysis? = nil) {
         self.sourceName = sourceName
         self.segments = segments
         self.language = language
@@ -78,6 +82,7 @@ public struct Transcript: Codable, Hashable, Sendable {
         self.marks = marks
         self.speakers = speakers
         self.speakerNames = speakerNames
+        self.languageAnalysis = languageAnalysis
     }
 
     /// 読む時の決まり: 前から在る項目は、自動で作られる読み方と同じ。話者の 2 つの項目だけは、壊れていても
@@ -101,6 +106,8 @@ public struct Transcript: Codable, Hashable, Sendable {
         speakers = (try? c.decodeIfPresent([SpeakerMark].self, forKey: .speakers)) ?? nil
         speakerNames = (try? c.decodeIfPresent([String].self, forKey: .speakerNames)) ?? nil
         if speakers != nil || speakerNames != nil { pruneSpeakers() }
+        // 言語の判定の記録は診断の記録なので、壊れていても結果を読めなくしない (読めない時は無い物とする)
+        languageAnalysis = (try? c.decodeIfPresent(LanguageAnalysis.self, forKey: .languageAnalysis)) ?? nil
     }
 
     /// 本文 (1 区間 1 行)

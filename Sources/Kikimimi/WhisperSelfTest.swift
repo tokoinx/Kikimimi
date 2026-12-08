@@ -12,6 +12,8 @@ import Darwin
 /// (「日本語＋英語」の動作確認・CI 用)。モデルと VAD は、指定が無ければアプリが取得したもの。
 /// --expect の JSON (`{"intervals": [{"start": 0, "end": 10, "language": "en"}], "maxSegmentSeconds": 30}`) を
 /// 満たさなければ 1 で終わる。
+/// 言語の判定の記録は、いつも確かめる (多言語のモデルなのに無い・形が正しくない時は 1)。
+/// --expect-language <コード> は、その言語 1 つに決まり、その言語で文字にした事も確かめる。
 /// --auto-mixed は、1 つの言語 (--languages ja / en / auto) のときに、アプリの「自動で日本語＋英語にする」と同じく、
 /// 文字にする前に日本語と英語が混ざっているかを確かめる (結果と数を表示する)。
 /// --no-vad は、VAD を使わない (取得済みの VAD が在っても)。--auto-vad-off は、アプリの「音が続いているのに文字が少ない時は、
@@ -56,6 +58,8 @@ enum WhisperSelfTest {
         var vadRetry: VADRetry?
         /// 途中の区間が届いた様子 (アプリが LiveSegmentBuffer へ渡すのと同じ onSegment で数える)
         var liveArrivals: LiveArrivals?
+        /// 音から決めた、話している言語の記録 (窓の時刻はファイルの始めから)
+        var languageAnalysis: LanguageAnalysis?
     }
 
     /// 途中の区間が、どれだけまとまって届いたか (知らせるだけ。OK・FAILED には使わない)
@@ -94,14 +98,11 @@ enum WhisperSelfTest {
         guard let audioPath = value("--selftest-whisper"), FileManager.default.fileExists(atPath: audioPath) else {
             log("usage: Kikimimi --selftest-whisper <audio> [--model <ggml.bin>] [--vad <silero.bin>] [--no-vad] [--languages ja,en]"
                 + " [--from s] [--to s] [--cpu] [--greedy] [--hint words] [--auto-mixed] [--auto-vad-off]"
-                + " [--report out.json] [--expect expect.json]")
+                + " [--report out.json] [--expect expect.json] [--expect-language code]")
             return 2
         }
         let store = ModelStore()
-        // 読む口は、一覧に無いモデルを既定のモデルに直す
-        let savedID = SettingsReader().string(.modelID) ?? ModelCatalog.defaultModelID
-        let spec = ModelCatalog.spec(id: savedID) ?? ModelCatalog.spec(id: ModelCatalog.defaultModelID) ?? ModelCatalog.all[0]
-        let modelPath = value("--model") ?? (store.isInstalled(spec) ? store.url(for: spec).path : nil)
+        let modelPath = value("--model") ?? defaultModelPath(store)
         guard let modelPath, FileManager.default.fileExists(atPath: modelPath) else {
             log("SELFTEST FAILED: no speech model. Download one in the app, or pass --model <ggml.bin>")
             return 2
@@ -193,6 +194,10 @@ enum WhisperSelfTest {
                             log("checking whether Japanese and English are mixed …")
                         case .checkedLanguages(let probe):
                             printProbe(probe, offset: offset)
+                        case .analyzedLanguage(let analysis):
+                            log("spoken language: \(analysis.outcome.rawValue)"
+                                + " \(analysis.languages.isEmpty ? "-" : analysis.languages.joined(separator: ","))"
+                                + ", transcribing as \(analysis.used ?? "-")")
                         }
                     })
                     return (output, usesVAD)
@@ -242,6 +247,12 @@ enum WhisperSelfTest {
                        + " longest gap %.1f s", liveArrivals.count, liveArrivals.spanSeconds, liveArrivals.mostWithin025,
                        liveArrivals.mostWithin05, liveArrivals.mostWithin1, liveArrivals.mostWithin3,
                        liveArrivals.longestGapSeconds) + (restarts > 0 ? "; restarts \(restarts)" : ""))
+            // 音から決めた言語 (アプリが結果に残す物と同じ)
+            log("LANGUAGE ANALYSIS: " + (output.languageAnalysis.map { "setting=\($0.setting) " + $0.summaryFields
+                + " provider=\($0.provider)" } ?? "none (not a multilingual model, or empty audio)"))
+            // 判定の来歴 (アプリと同じ関数で残す。対象の札は "selftest-1")
+            TranscriptionTrace.record(result, target: "selftest-1")
+            for line in TranscriptionTrace.lines() { log(line) }
 
             if let path = value("--report") {
                 let out = Output(audio: audioPath, model: modelPath, languages: codes, from: offset, audioSeconds: audioSeconds,
@@ -253,20 +264,24 @@ enum WhisperSelfTest {
                                  report: output.report.map { shifted($0, by: offset) },
                                  probe: output.probe.map { shifted($0, by: offset) },
                                  vadRetry: autoVADOff ? vadRetryOutput(result.vadRetry) : nil,
-                                 liveArrivals: liveArrivals)
+                                 liveArrivals: liveArrivals,
+                                 languageAnalysis: output.languageAnalysis.map { shifted($0, by: offset) })
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
                 try encoder.encode(out).write(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
                 log("report: \(path)")
             }
+            // 言語の判定の記録: 多言語のモデルなら必ず在り、形が正しい事。--expect-language の時は、その言語に決まった事
+            var failures = languageFailures(output.languageAnalysis, multilingual: context?.isMultilingual ?? true,
+                                            expected: value("--expect-language"))
             if let path = value("--expect") {
                 let data = try Data(contentsOf: URL(fileURLWithPath: path))
                 let expectation = try JSONDecoder().decode(Expectation.self, from: data)
-                let failures = check(output.segments, offset: offset, against: expectation, candidates: candidates)
-                guard failures.isEmpty else {
-                    for f in failures { log("SELFTEST FAILED: \(f)") }
-                    return 1
-                }
+                failures += check(output.segments, offset: offset, against: expectation, candidates: candidates)
+            }
+            guard failures.isEmpty else {
+                for f in failures { log("SELFTEST FAILED: \(f)") }
+                return 1
             }
             log("SELFTEST OK")
             return 0
@@ -274,6 +289,36 @@ enum WhisperSelfTest {
             log("SELFTEST FAILED: \(error.localizedDescription)")
             return 1
         }
+    }
+
+    /// 言語の判定の記録の確かめ (合わない物の説明を返す)。
+    /// 多言語のモデルなのに記録が無い・記録の形が正しくない (DecisionValidator) 時と、expected (--expect-language) が在るのに
+    /// 1 つに決まっていない・その言語でない・その言語で文字にしていない時
+    static func languageFailures(_ analysis: LanguageAnalysis?, multilingual: Bool, expected: String?) -> [String] {
+        guard let analysis else {
+            if multilingual { return ["no language analysis from a multilingual model"] }
+            return expected.map { ["no language analysis (expected \($0))"] } ?? []
+        }
+        var failures: [String] = []
+        let problems = DecisionValidator.check(analysis.decision, candidates: nil)
+        if !problems.isEmpty {
+            failures.append("language analysis is not well formed: " + problems.map(DecisionValidator.code).joined(separator: ","))
+        }
+        if let expected {
+            if analysis.outcome != .single || analysis.languages != [expected] || analysis.used != expected {
+                failures.append("spoken language is \(analysis.outcome.rawValue) \(analysis.languages.joined(separator: ","))"
+                                + " (transcribed as \(analysis.used ?? "-")), expected \(expected)")
+            }
+        }
+        return failures
+    }
+
+    /// 指定が無い時のモデル: 利用者の設定のモデル (取得済みなら)。一覧に無いモデルは既定のモデルに直す
+    /// (`--selftest-language` も同じ決め方)
+    static func defaultModelPath(_ store: ModelStore) -> String? {
+        let savedID = SettingsReader().string(.modelID) ?? ModelCatalog.defaultModelID
+        let spec = ModelCatalog.spec(id: savedID) ?? ModelCatalog.spec(id: ModelCatalog.defaultModelID) ?? ModelCatalog.all[0]
+        return store.isInstalled(spec) ? store.url(for: spec).path : nil
     }
 
     /// --report に書く、自動のやり直しの様子
@@ -375,9 +420,21 @@ enum WhisperSelfTest {
         return p
     }
 
+    /// 言語の判定の窓の時刻に offset (--from) を足す
+    static func shifted(_ analysis: LanguageAnalysis, by offset: Double) -> LanguageAnalysis {
+        guard offset != 0 else { return analysis }
+        var a = analysis
+        for i in a.windows.indices {
+            a.windows[i].start += offset
+            a.windows[i].end += offset
+        }
+        return a
+    }
+
     private static func printProbe(_ p: MixedProbe.Result, offset: Double) {
         for c in p.probes {
-            let detected = c.detected.map { d in String(format: "%@ %.3f", d, c.confidence ?? 0) } ?? "not detected"
+            let detected = c.detected.map { d in String(format: "%@ %.3f", d, c.confidence ?? 0) }
+                ?? c.other.map { "not Japanese or English (\($0))" } ?? "not detected"
             log(String(format: "  probe %.2f-%.2f speech %.1f s: %@", c.start + offset, c.end + offset, c.speech, detected)
                 + (c.trusted ? "" : " (untrusted)"))
         }
@@ -437,7 +494,7 @@ enum WhisperSelfTest {
     }
 
     /// 音声ファイルを 16 kHz モノラルにする (アプリと同じ AVFoundation の読み込み)
-    private static func decode(_ url: URL, from: Double, to: Double?) throws -> [Float] {
+    static func decode(_ url: URL, from: Double, to: Double?) throws -> [Float] {
         final class Result: @unchecked Sendable {
             var samples: [Float] = []
             var error: Error?

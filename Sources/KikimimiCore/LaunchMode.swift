@@ -28,6 +28,7 @@ public enum LaunchMode: Equatable, Sendable {
     /// 知っている確認の名前 (起動の入り口と、各確認が見ている物と同じ。LaunchModeTests がソースを読んで、ずれていないかを見る)
     public static let selfTestArguments: [String] = [
         "--selftest-chat",
+        "--selftest-language",
         "--selftest-launch",
         "--selftest-llm",
         "--selftest-llm-queue",

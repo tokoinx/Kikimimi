@@ -114,7 +114,7 @@ final class SpeakerMarkTests: XCTestCase {
     /// Transcript の読み方は手で書いている (`init(from:)`)。項目を足して読み方に足し忘れると、その項目は黙って消える。
     /// 項目の数で見張り、全部の項目を入れた結果が、書いて読んでそのまま戻る事を見る
     func testTranscriptFieldCountMatchesDecoder() throws {
-        XCTAssertEqual(Mirror(reflecting: Transcript(sourceName: "a")).children.count, 14,
+        XCTAssertEqual(Mirror(reflecting: Transcript(sourceName: "a")).children.count, 15,
                        "Transcript に項目を足したら、init(from:) にも足して、この数を直す")
         var t = transcript()
         let ids = t.segments.map(\.id)
@@ -128,6 +128,8 @@ final class SpeakerMarkTests: XCTestCase {
         t.marks = [LineMark(segmentID: ids[2], color: .green, date: date)]
         t.setSpeakers([ids[0]: 0, ids[3]: 1])
         t.renameSpeaker(1, to: "Bo")
+        t.languageAnalysis = LanguageAnalysis(policy: .auto, setting: "auto", outcome: .single, languages: ["en"],
+                                              scores: [LanguageScore(code: "en", probability: 0.98)], used: "en")
         let mirror = Mirror(reflecting: t)
         for child in mirror.children {
             if let optional = child.value as? any OptionalProtocolForTest {

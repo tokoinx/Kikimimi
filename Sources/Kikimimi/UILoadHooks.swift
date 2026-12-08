@@ -120,6 +120,14 @@ enum UILoadHooks {
     static var modelBar: ModelBarSeen?
     /// チャットの窓の、チャットの LLM のピッカーの、最後に描いた時の字 (確認の最中だけ入れる)
     static var chatLLMMenuName: String?
+    /// 「話している言語が設定と違うようです」の知らせを、最後に描いた時の字 (確認の最中だけ入れる。消えたら nil。
+    /// LANGUAGE CHECK が見る。SwiftUI の字は窓から読めないので、ここで見る)
+    static var spokenLanguageNotice: SpokenLanguageNoticeSeen?
+    /// 言語の詳しい表示 (ポップオーバー) を、最後に描いた時の中身 (確認の最中だけ入れる。LANGUAGE CHECK が見る)
+    static var languageDetails: LanguageDetailsSeen?
+    /// 結果の画面の (i) のボタンが入れる口: ポップオーバーを出す (true)・閉じる (false)。
+    /// 本物のボタンを押せなかった時に、LANGUAGE CHECK が使う
+    static var setLanguageDetailsShown: (@MainActor (Bool) -> Void)?
 
     /// ツールバーのモデルのピッカーを描いた (ModelBar から)
     static func modelBarShown(_ seen: ModelBarSeen) {
@@ -233,6 +241,34 @@ struct TranslateControlsSeen: Equatable {
     let enabled: Bool
     /// ボタンの列の下の、訳す所が無い理由の 1 行 (出していなければ nil)
     let reason: String?
+}
+
+/// 「話している言語が設定と違うようです」の知らせの、描いた時の様子 (確認用)
+struct SpokenLanguageNoticeSeen: Equatable {
+    /// どの結果か
+    let jobID: UUID
+    /// 上の太い文
+    let title: String
+    /// 下の小さい文
+    let detail: String
+    /// ボタンの字 (出していなければ nil)
+    let button: String?
+}
+
+/// 言語の詳しい表示の、描いた時の中身 (確認用)
+struct LanguageDetailsSeen: Equatable {
+    /// 1 行目 (決め方)
+    let headline: String
+    /// 設定の行
+    let setting: String
+    /// 点の表の行の数
+    let scoreRows: Int
+    /// 窓の表の行の数 (出した分)
+    let windowRows: Int
+    /// 「ほか N 個」の行 (出していなければ nil)
+    let more: String?
+    /// 終わりの 1 行 (モデルの名前と時間。出していなければ nil)
+    let footer: String?
 }
 
 /// ツールバーのモデルのピッカーを描いた時の様子 (確認用)

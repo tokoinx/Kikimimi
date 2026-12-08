@@ -10,6 +10,13 @@ public protocol MixedEngine: AnyObject {
     /// onProgress は 0...1 (この範囲の中の進み具合)、onSegment は文字にできた区間を順に受け取る
     func decode(_ samples: [Float], range: Range<Int>, language: String, hint: String?, useVAD: Bool,
                 onProgress: (Double) -> Void, onSegment: (DecodedSegment) -> Void) throws -> [DecodedSegment]
+    /// range の、全部の言語の確率 (高い順。上位 8 まで)。全部の言語を返せないエンジンは nil (既定)
+    func languageScores(_ samples: [Float], range: Range<Int>) throws -> [LanguageScore]?
+}
+
+extension MixedEngine {
+    /// 既定: 全部の言語の確率は返せない (候補の確率だけを返すエンジン。試験のにせ物など)
+    public func languageScores(_ samples: [Float], range: Range<Int>) throws -> [LanguageScore]? { nil }
 }
 
 public enum MixedPipelineError: Error, Equatable {

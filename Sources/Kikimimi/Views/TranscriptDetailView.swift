@@ -65,6 +65,15 @@ struct TranscriptDetailView: View {
 
             PostProcessBar(job: job)
 
+            // 音から決めた言語が設定と違うようだという知らせ (知らせの並びの始め)。文字起こしの最中にも出すので、
+            // 結果 (transcript) の有る無しによらない所に置く。判定は 1 度だけ入るので、この body を何度も動かさない
+            let mismatchNotice = spokenLanguageMismatch
+            if let mismatchNotice {
+                SpokenLanguageNotice(job: job, analysis: mismatchNotice.analysis, detected: mismatchNotice.detected)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+            }
+
             if let transcript = job.transcript, let summary {
                 let stats = summary.stats
                 let bilingual = model.isBilingual(stats, in: job)
@@ -78,7 +87,9 @@ struct TranscriptDetailView: View {
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
                 }
-                if job.status == .done, job.languageCode == "ja", job.url != nil, !job.mixedSuggestionDismissed,
+                // 音から言語が違うと分かった知らせを出している間は、字を見て「日本語＋英語」を勧める知らせは出さない (音の方が確か)
+                if mismatchNotice == nil,
+                   job.status == .done, job.languageCode == "ja", job.url != nil, !job.mixedSuggestionDismissed,
                    job.allowsAutoMixed, summary.spokenLanguages.isEmpty,
                    isMainlyNotJapanese(transcript, stats: stats, target: target) {
                     MixedLanguageSuggestion(job: job)
@@ -204,6 +215,21 @@ struct TranscriptDetailView: View {
                 }
                 stat(L("Segments"), "\(t.segments.count)")
             }
+            // 言語の判定の記録が在る結果 (文字起こしの最中も) は、小さい (i) のボタン。押すと詳しい中身を出す
+            // (言語の名前は窓の題の下の行に出ているので、その代わりに、この帯の終わりに置く)
+            if let analysis = job.languageAnalysis {
+                LanguageDetailsButton(analysis: analysis)
+            }
+        }
+    }
+
+    /// 知らせを出す、音の言語の食い違い (食い違いが在り、閉じておらず、文字起こしの最中か終わった結果の時だけ)
+    private var spokenLanguageMismatch: (analysis: LanguageAnalysis, detected: String)? {
+        guard let analysis = job.languageAnalysis, let detected = analysis.mismatch, !detected.isEmpty,
+              !job.languageMismatchNoticeDismissed else { return nil }
+        switch job.status {
+        case .queued, .running, .done: return (analysis, detected)
+        case .failed, .cancelled: return nil
         }
     }
 

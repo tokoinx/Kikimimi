@@ -1,0 +1,64 @@
+import Foundation
+
+// 今の決まり (混ざりの確かめ・VAD なしのやり直し) の結果を、判定の共通の型に写す。
+// **決まりの動きは変えない (写して残すだけ)。**
+
+extension MixedProbe.Result {
+    /// 共通の型への写し (provider は "rule:mixed-probe")。
+    /// (`decision` は、もう確かめた結果 (MixedProbe.Decision) の名前なので、別の名前にしてある)
+    public var decisionResult: DecisionResult {
+        let status: DecisionResult.Status
+        var reasons: [String]
+        switch decision {
+        case .mixed:
+            status = .selected
+            reasons = ["OTHER_LANGUAGE_EVIDENCE"]
+        case .notMixed:
+            status = .none
+            reasons = [detectedCount == 0 ? "NO_JA_EN_DETECTED" : "NOT_MIXED"]
+        case .skippedNoVAD:
+            status = .unsupported
+            reasons = ["NO_VAD"]
+        case .skippedTooShort:
+            status = .unsupported
+            reasons = ["TOO_SHORT"]
+        }
+        // 日本語でも英語でもないと見て、証に数えなかった区切り (3.4)
+        let others = probes.filter { $0.other != nil }.count
+        if others > 0 { reasons.append("OTHER_LANGUAGE_CHUNKS") }
+        let scores = [
+            DecisionScore(id: "evidence", value: Double(evidence)),
+            DecisionScore(id: "detected", value: Double(detectedCount)),
+            DecisionScore(id: "probes", value: Double(probes.count)),
+            DecisionScore(id: "probeable", value: Double(probeableChunks)),
+            DecisionScore(id: "otherLanguage", value: Double(others))
+        ]
+        return DecisionResult(kind: .mixedLanguage, status: status,
+                              selected: status == .selected ? candidates : [],
+                              scores: scores, scoreKind: .rule, reasons: reasons, provider: "rule:mixed-probe")
+    }
+
+    /// 来歴に残す「次にした事」の符号
+    public var nextStep: String {
+        isMixed ? "TRANSCRIBE_AS:" + candidates.joined(separator: "+") : "KEEP_SETTING"
+    }
+}
+
+extension VADDropCheck {
+    /// VAD なしでやり直した時の判定を、共通の型に写す (provider は "rule:vad-drop")。
+    /// selected は採った方 ("withoutVAD" か "withVAD")
+    public static func decision(assessment: Assessment, usedRetry: Bool, retryFailed: Bool) -> DecisionResult {
+        var reasons = assessment.looksDropped ? ["LOOKS_DROPPED"] : ["NOT_DROPPED"]
+        if retryFailed { reasons.append("RETRY_FAILED") }
+        return DecisionResult(kind: .vadRetry, status: .selected, selected: [usedRetry ? "withoutVAD" : "withVAD"],
+                              scores: [DecisionScore(id: "totalSeconds", value: assessment.totalSeconds),
+                                       DecisionScore(id: "keptSeconds", value: assessment.keptSeconds),
+                                       DecisionScore(id: "loudDroppedSeconds", value: assessment.loudDroppedSeconds)],
+                              scoreKind: .rule, reasons: reasons, provider: "rule:vad-drop")
+    }
+
+    /// 来歴に残す「次にした事」の符号
+    public static func nextStep(usedRetry: Bool) -> String {
+        usedRetry ? "USE_RETRY" : "KEEP_FIRST"
+    }
+}

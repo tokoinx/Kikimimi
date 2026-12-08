@@ -1,0 +1,17 @@
+{
+ "ko-60min.wav": {
+  "outcome": "single",
+  "languages": ["ko"],
+  "note": "韓国語だけを 60 分 (ko.wav のくり返し)。全体の VAD の時間を測る"
+ },
+ "ja30-ko30.wav": {
+  "outcome": "mixed",
+  "languages": ["ja", "ko"],
+  "note": "日本語 30 分 + 韓国語 30 分"
+ },
+ "enintro60-ja-28min.wav": {
+  "outcome": "single",
+  "languages": ["ja"],
+  "note": "英語の前置き 60 秒 + 日本語 27 分。whisper の自動判定 (先頭の 30 秒) は英語と決めてしまう場面"
+ }
+}

@@ -148,6 +148,11 @@ final class TranscriptionService: @unchecked Sendable {
         if let probe = first.output.probe, probe.isMixed, !probe.candidates.isEmpty {
             plain.languageCandidates = probe.candidates
             plain.language = probe.candidates[0]
+        } else if let analysis = first.output.languageAnalysis, analysis.policy == .auto, plain.languageCandidates.isEmpty,
+                  let used = analysis.used, used != plain.language, !used.contains("+") {
+            // 自動の設定で、初めの回が音から言語を決めて (VAD を使う時だけ判定できる) その言語で文字にしていたら、
+            // やり直しも同じ言語にする (VAD を外すと判定できないので、外す前に決めた言語を使う)
+            plain.language = used
         }
         let firstLetters = VADDropCheck.letterCount(of: first.output.segments)
         onRetry(assessment)
@@ -161,6 +166,8 @@ final class TranscriptionService: @unchecked Sendable {
             guard usesRetry else { return TranscriptionResult(output: first.output, vadRetry: report) }
             // 混ざっているかを確かめた結果は、初めの実行の物を残す (アプリが「日本語＋英語」の印を付けるため)
             if retry.probe == nil { retry.probe = first.output.probe }
+            // 言語の判定の記録も、初めの回の物を残す (やり直しは VAD が無いので、判定できない)
+            if let analysis = first.output.languageAnalysis { retry.languageAnalysis = analysis }
             return TranscriptionResult(output: retry, vadRetry: report)
         } catch {
             if shouldCancel() || (error as? WhisperError) == .cancelled { throw WhisperError.cancelled }

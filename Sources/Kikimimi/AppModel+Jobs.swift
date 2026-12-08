@@ -322,12 +322,18 @@ extension AppModel {
                             if probe.isMixed {
                                 job.message = L("Japanese and English are mixed. Transcribing as “Japanese + English”…")
                             }
+                        case .analyzedLanguage(let analysis):
+                            // 文字起こしの最中にも、判定の記録を持つ (食い違いの知らせを、走っている間にも出せるように)
+                            job.languageAnalysis = analysis
                         }
                     }
                 },
                 shouldCancel: { flag.isSet }
             )
             let output = result.output
+            // 判定 (言語・混ざり・VAD なしのやり直し) を来歴に 1 度だけ残す。対象の札は結果の id の頭 8 字
+            // (名前・本文・音は入れない。診断も同じ関数を通す)
+            TranscriptionTrace.record(result, target: String(job.id.uuidString.prefix(8)))
             // 自動で VAD なしでやり直し、その結果を採った: 印を残す (結果の画面に案内を出す)
             job.vadSkippedAutomatically = result.vadRetry?.usedRetry == true
             // 日本語と英語が混ざっていたので「日本語＋英語」で文字にした: このジョブは「日本語＋英語」として扱う
@@ -345,8 +351,10 @@ extension AppModel {
                 language: output.language,
                 model: spec.id,
                 duration: duration,
-                elapsed: Date().timeIntervalSince(started)
+                elapsed: Date().timeIntervalSince(started),
+                languageAnalysis: output.languageAnalysis
             )
+            job.languageAnalysis = output.languageAnalysis
             job.status = .done
             job.progress = 1
             job.message = L("Done")

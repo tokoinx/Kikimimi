@@ -44,6 +44,10 @@ enum KikimimiMain {
         if args.contains("--selftest-whisper") {
             exit(WhisperSelfTest.run(arguments: args))
         }
+        // 音から話している言語を判定するだけ (文字にしない。画面は出さない。設定は読むだけ)
+        if args.contains("--selftest-language") {
+            exit(LanguageSelfTest.run(arguments: args))
+        }
         if args.contains("--eval-llm") {
             exit(LLMEvalRunner.run(arguments: args))
         }

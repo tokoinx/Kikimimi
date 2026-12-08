@@ -51,8 +51,15 @@ final class Job: Identifiable {
             // 確認用の起動が、結果への代入の回数を数える (すべて置き換えるが 1 回で済むか。ふだんは Bool を 1 つ見るだけ)
             if UILoadHooks.isActive { UILoadHooks.transcriptAssignments += 1 }
             if transcript != oldValue { onChange?(self, .document) }
+            // 結果が言語の判定の記録を持っていれば、それに合わせる (終わった時・ライブラリから読んだ時)
+            if let analysis = transcript?.languageAnalysis, analysis != languageAnalysis { languageAnalysis = analysis }
         }
     }
+    /// 音から決めた、話している言語の記録。文字起こしの最中は、判定の段 (`.analyzedLanguage`) で入る。
+    /// 終わったら `transcript.languageAnalysis` と同じ (保存は transcript の側。これは保存しない)
+    var languageAnalysis: LanguageAnalysis?
+    /// 「設定の言語と違う言語のようです」の知らせを閉じた (この起動のあいだだけ。保存しない)
+    var languageMismatchNoticeDismissed = false
     var error: String?
     let isRecording: Bool
     let cancelFlag = CancelFlag()

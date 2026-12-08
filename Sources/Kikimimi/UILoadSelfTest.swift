@@ -59,6 +59,8 @@ import KikimimiCore
 /// 終わりに、チャットの答えの動作の確認 (ACTIONS CHECK。UILoadActionsCheck.swift) も行う: 要約・訳・質問・ダウンロード・
 /// 開く・探す・書き出す・名前を変える札が、頼み方と危うさのとおりに走るか待つかを、LLM・ネットワーク・保存の窓を使わずに見る。
 /// 失敗はチャットの組 (終了コード 9) に入れる。
+/// オンライン会議の音の確認のあとに、話している言語の確認 (LANGUAGE CHECK。UILoadLanguageCheck.swift。絵 63) も行う:
+/// 言語の判定の記録を持つ確認用の結果で、設定の言語と違うようだという知らせと、(i) の詳しい表示を見る。
 ///
 /// `--load-only` を付けると、重さの測りと絵だけを行い、機能の確認 (保存〜ACTIONS) を飛ばす (重さだけを早く見る時)。
 ///
@@ -139,6 +141,8 @@ enum UILoadSelfTest {
         let agent = 40.0
         // チャットの動作の確認の段 (ACTIONS CHECK。LLM の代わりの答えで 20 回ほど送り、要約・翻訳・質問を LLM の代わりで。絵 53〜55。十数秒) のぶんも足す (actions)
         let actions = 60.0
+        // 話している言語の確認の段 (LANGUAGE CHECK。確認用の結果を 4 つ選び、ポップオーバーを 2 回出す。絵 63。数秒) のぶんも足す (language)
+        let language = 30.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)
         let experiment = LoadRun.experimentEnabled ? 100.0 : 0.0
@@ -147,7 +151,7 @@ enum UILoadSelfTest {
         // 本物の LLM の確認の段 (REAL CHAT CHECK。先読み 300 秒 + 問 10 回ほど、それぞれ 240〜360 秒まで) のぶんも足す (realChat)
         let realChat = chatModel != nil && !loadOnly ? 3600.0 : 0.0
         let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers + meeting + voice + target + models + agent
-            + actions + realChat
+            + actions + realChat + language
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
@@ -310,6 +314,10 @@ enum UILoadSelfTest {
         // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library)
         let meetingCheck = await load.meetingCheck(screenshots: screenshots)
         lines += meetingCheck.lines
+        // 話している言語の確認 (LANGUAGE CHECK。UILoadLanguageCheck.swift。絵 63): 言語の判定の記録を持つ結果で、
+        // 食い違いの知らせと、(i) の詳しい表示を見る。失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library)
+        let languageCheck = await load.languageCheck(screenshots: screenshots)
+        lines += languageCheck.lines
 
         // 4. 音声があれば、1 行を本当に再生して、行の終わりで止まるかを見る
         var lineFailed = false
@@ -352,7 +360,7 @@ enum UILoadSelfTest {
         if library.failed || adapterMessageFailed || auditFlow.failed || retranslate.failed || targetCheck.failed || modelsCheck.failed
             || librarySearch.failed || filler.failed
             || outline.failed || editTools.failed || organize.failed || ask.failed
-            || minutesCheck.failed || speakersCheck.failed || meetingCheck.failed {
+            || minutesCheck.failed || speakersCheck.failed || meetingCheck.failed || languageCheck.failed {
             failed.insert(.library)
         }
         if practiceFailed { failed.insert(.practice) }
