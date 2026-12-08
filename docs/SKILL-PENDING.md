@@ -1,13 +1,13 @@
-# Skill `kikimimi-verify` に、まだ入れていない直し (続き 39 の分)
+# Skill `kikimimi-verify` に、まだ入れていない直し (続き 39 と、続き 41 の分)
 
-書いた日: 2026-12-08
+書いた日: 2026-12-08 (続き 41 の分 = 終わりの「置き換え 7」を、同じ日に足した)
 
-`.claude/skills/kikimimi-verify/SKILL.md` は、続き 39 (チャットを「頼まれた事を行う」エージェントに) の値に、まだ直していません。
+`.claude/skills/kikimimi-verify/SKILL.md` は、続き 39 (チャットを「頼まれた事を行う」エージェントに) と、続き 41 (言語の確かめ) の値に、まだ直していません。
 エージェントのセッションから `.claude/` の下へ書こうとすると、フックが拒みます (回り道はしていません)。
 直す所と文を、ここに置きます。入れ方は 2 つです: 利用者が自分でエディタで入れる。または、書き込みを許してから、エージェントに「`docs/SKILL-PENDING.md` を Skill に入れて」と頼む。
 入れ終わったら、このファイルは消し、`docs/HANDOFF.md` の 2 か所 (「利用者が決める事」と「続けるのに要る参照」) の指しも消します。
 
-- 置き換え 1〜6 を、上から順に当てます。「前」の文は、2026-12-08 の時点の Skill に、どれも 1 回だけ在る事を確かめてあります (行の番号は、その時の物)。
+- 置き換え 1〜6 を、上から順に当てます。「前」の文は、2026-12-08 の時点の Skill に、どれも 1 回だけ在る事を確かめてあります (行の番号は、その時の物)。置き換え 7 (続き 41 の分) は、1〜6 を当てた後の文に足します。
 - 数は、2026-12-07 23:05〜12-08 00:06 に、最後の木で走らせた出力から写しました (M1・16 GB)。
 - 「完了」の条件 (`CLAUDE.md` の 4 つの OK と終了コード 0) は、変えません。
 
@@ -106,4 +106,29 @@
 ```
 - 本物のモデルのエンジンの試験 (2026-12-07 続き 39 に足した。`Tests/KikimimiLLMTests`。頭の覚えの使い回しと先読み): `KIKIMIMI_LLM_TEST_MODEL="$HOME/Library/Application Support/Kikimimi/Models/LLM/qwen3.5-4b.gguf" swift test --filter KikimimiLLMTests`。環境変数が無い時は、中身が走らずに通る (ふだんの `swift test` と CI では、件数に入るが何もしない)。`LlamaEngine.swift`・`LLMCacheReuse.swift`・`LLMService.swift` を変えた時は、手元で走らせ、件数と失敗の数を報告する (2026-12-07: 14 件 = `LlamaCacheReuseTests` 8・`LlamaPrimeTests` 6。本物の 4B で 6 分ほど)。モデルは読むだけ。使い回しの決め方だけを、モデルなしで見る試験は `LLMCacheReuseTests` (7 件。ふだんの `swift test` と CI で走る)。
 - 8000 行のアプリの確認 (参考。失敗にしない。2026-12-07 から `--load-only` で、重さだけを測る)。
+```
+
+---
+
+## 置き換え 7 (続き 41 の分。2026-12-08。置き換え 1〜6 を当てた後の文に、3 か所足す)
+
+数は、2026-12-08 15:39〜15:47 に、最後の木で走らせた出力から写しました (M1・16 GB)。
+
+### 7a (3 章。置き換え 2 で足した段落の終わり「…絵は 62 枚 (56〜62 が足される)。」の後に、段落を足す)
+
+```
+2026-12-08 (続き 41) から、`LANGUAGE CHECK OK` (言語の確かめの知らせと、(i) の表示。`UILoadLanguageCheck.swift`) も出る。Whisper は使わず、にせ物の判定の記録を結果に入れて、窓の中身を見る。段ごとに `LANGUAGE CHECK: <段の名前>: ok (…)` か `FAILED (…)` の 1 行 (6 行)。見る事: 食い違い (設定は日本語・音は韓国語) の結果で、知らせに 2 つの言語の名前と「韓国語で文字にし直す」が出る / (i) の表示に、見出し「音から決めた言語: 韓国語」・点の行 5・確かめた所の行 12・「ほか 2 件」が出る / 閉じると、その結果の知らせが消える / メニューに無い言語 (オランダ語) では、ボタンが「自動判定で文字にし直す」になる / 確かめていない短い録音は、知らせが出ず、(i) に「確かめていません (短い録音)」と出て、点の行が無い / 文字起こしの最中は「止めて、韓国語で文字にし直す」になる。(i) と × のボタンは、確認用の起動からは見つからない (SwiftUI のボタンは、題も accessibility の名前も空に見える) ので、ボタンと同じ動きの口 (`UILoadHooks`) で開け閉めし、行に `(the button was not found)` と出る (本物の押しは、人の手で見る)。落ちると `LANGUAGE CHECK FAILED: <段の名前>` で、終了コードは、保存の確認と同じ 7。OK の行は、全部で 23 個 (`… CHECK OK` の 22 行と `UI LOAD OK`)。絵は 56 枚 (`63-language-analysis.png` が足される)。`--chat-model` を付けた時は、OK の行 24 個・絵 63 枚。
+```
+
+### 7b (5 章。絵の表。置き換え 4 で足した `56-real-chat-preparing.png` 〜 の行の後に、行を足す)
+
+```
+| `63-language-analysis.png` | 結果の画面。上に、言語の食い違いの知らせ (「この音声は韓国語のようです。「日本語」として文字にしました。」と、設定は変えていない事の 1 行)。その上に重ねて、(i) の表示: 見出し「音から決めた言語: 韓国語」、「設定: 日本語」「文字にした言語: 日本語」、言語ごとの点の行 (5 行。「モデルの生の確率 (確かめた自信の値ではありません)」の題)、「確かめた音の所」の行 (12 行と「ほか 2 件」)、下にモデルの名前とかかった時間 (ms)。文が切れていない事を見る。表示が、知らせのボタンに重なって写るのは、ふつう (表示は、(i) のボタンから出る) |
+```
+
+### 7c (6 章。置き換え 6 で足した「本物のモデルのエンジンの試験」の行の前に、行を足す)
+
+```
+- 言語の判定だけを測る (2026-12-08 続き 41 に足した。`LanguageSelfTest.swift`。文字起こしはしない。窓は開かず、音も鳴らない): `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-language <音声のフォルダ> [--model <bin>] [--vad <bin>] [--report <json>] [--strict] [--short-speech <秒>]`。**いつ使うか: 言語の決まり (`SpokenLanguageDecision`・`SpokenLanguageRules`)・窓の選び方・`WhisperContext` の言語の道 (`planLanguage`・`analyzeChunks`)・混ざりの確かめ (`MixedProbe`) を変えた時。** フォルダの音声 (wav・aiff・m4a・mp3) を名前の順に読み、1 つにつき 4 行: (a) `setting=auto path=probe` (混ざりの自動判定あり)・(b) `setting=ja path=probe` (固定。食い違いを見る)・(c) `setting=auto path=windows` (混ざりの自動判定なし)・(d) `setting=ko path=windows` (固定。段を踏む判定)。フォルダに `expect.json` (`{"<ファイル名>": {"outcome": "single", "languages": ["ko"], "also": [...]}}`) が在れば、(a) と (c) の行の頭に `ok ` か `NG ` が付き、終わりに `LANGUAGE SUMMARY: path=probe|windows files N, decided N (correct N), uncertain N, noSpeech N, mismatched-with-expect N, median N ms` の 2 行が出る。`--short-speech 0` は、短い録音でも判定する (決まりそのものを見る時に使う)。終了コード: 0 = 測れた (期待と合わなくても 0。測りなので)・1 = モデルが無い・読めないファイルが在る・2 = `--strict` を付けていて、期待と合わない行が在る。測りの音声は、リポジトリに無い (読み上げ `say` の音声は、macOS の使用許諾で公開できない。手元で作る)。27 個で 2 分 23 秒、`--short-speech 0` で 6 分 19 秒 (1 回ずつ。M1、Large v3 Turbo)。
+- `--selftest-whisper` は、同じ日から、終わりに `LANGUAGE ANALYSIS: setting=… policy=… outcome=… languages=… used=… mismatch=… windows=… speech=… top=… reasons=… ms=… provider=…` の 1 行と、`DECISION: kind=… status=… selected=… provider=… ms=… next=… target=…` の行を出す。多言語のモデルなのに判定の記録が無い時と、記録の形が正しくない時は、`SELFTEST FAILED` で 1 (いつも見る)。`--expect-language <コード>` を付けると、その言語 1 つに決まっていない時と、その言語で文字にしていない時も `SELFTEST FAILED`。
 ```
