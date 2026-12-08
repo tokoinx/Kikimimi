@@ -17,3 +17,10 @@ run の ID は、push の後に `gh run list --repo tokoinx/Kikimimi --commit <�
 - 起きた例: 2026-11-26 の 12:35〜15:45 (UTC) に 3 回 (main の a4df723 で 2 回、枝の 314724e で 1 回)。同じ時間帯に、始まるまで 5〜10 分待った列も在りました (ふだんは 3 秒ほど)。Xcode の版には関係なく、GitHub の障害の履歴にも知らせは在りませんでした。
 
 列が `failure` の時は、走らせ直しません。ログを読んで、原因を見ます。
+
+## 同じコミットの、ほかの run
+
+build のほかに、同じコミットで走った workflow の run (`links`・`finetune` など) の今の様子も、1 行ずつ出します (`other runs for the same commit:` の下。列は、workflow の名前・run の ID・status・conclusion)。この道具が終わるまで待つのは、渡した run の 1 つだけです。ほかの run が success で終わっていない時 (取り消し・失敗・走っている途中) は、終わりに `ATTENTION` の行をもう 1 つ出します。
+
+- `finetune` は、エンジン (`LlamaEngine.swift` など) を変えた push でだけ走り、ふだんは 2 時間半ほどかかります (2026-12-08 の回は、ランナーが遅く、3 時間を超えました。上限は 5 時間)。build より後に終わるので、`ATTENTION` が出たら、後で `gh run view <run の ID>` で結果を見ます。ランナーが付かないまま取り消された時 (段が 0) は、build の列と同じく、走らせ直します。
+- 足した理由: 2026-12-08 に、エンジンを変えた push の `finetune` が、ランナーが付かないまま取り消されていたのを、build の結果だけを見ていて、半日見落としました。

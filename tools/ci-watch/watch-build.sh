@@ -18,6 +18,11 @@
 # 道具 (tools/monkey) の MONKEY OK・FAILED・0 で終わらなかった場面と種・REAL SETTINGS DIFF の行、
 # 飛ばした場面と種 (SKIPPED・NOT TRIED)・時間で打ち切られた段 (has timed out)・残っていたアプリ (LEFTOVER APP) の行。
 # 終わりの「ATTENTION」の 1 行は、結果が success でも、試していない物・打ち切られた物が在る時に出る。
+#
+# 同じコミットで走った、ほかの workflow の run (links・finetune など) の今の様子も、1 行ずつ出す。
+# この台本が終わるまで待つのは、渡された run の 1 つだけ。ほかの run が「取り消し」「失敗」「走っている途中」でも、
+# build の結果だけを見ていると気づかない (2026-12-08: エンジンを変えた push で、finetune が、ランナーが付かないまま
+# 取り消されていたのを、半日見落とした)。success で終わっていない run が在れば、終わりに「ATTENTION」をもう 1 行出す。
 # gh (GitHub CLI) が要る。
 
 RUN="$1"
@@ -41,6 +46,22 @@ gh run view "$RUN" --repo "$REPO" --json jobs \
   --jq '.jobs[] | [.name, (.conclusion // "-"), ("steps " + ((.steps | length) | tostring)), (.startedAt // "-"), (.completedAt // "-")] | @tsv'
 gh run view "$RUN" --repo "$REPO" --json conclusion,attempt \
   --jq '"conclusion " + .conclusion + ", attempt " + (.attempt | tostring)'
+
+# 同じコミットの、ほかの run (読むだけ)。列は「workflow の名前・run の ID・status・conclusion」
+SHA=$(gh run view "$RUN" --repo "$REPO" --json headSha --jq .headSha 2> /dev/null)
+OTHERS=""
+if [ -n "$SHA" ]; then
+  OTHERS=$(gh run list --repo "$REPO" --commit "$SHA" --limit 30 --json databaseId,workflowName,status,conclusion \
+    --jq '.[] | [.workflowName, (.databaseId | tostring), .status, (if (.conclusion // "") == "" then "-" else .conclusion end)] | @tsv' \
+    2> /dev/null | awk -F'\t' -v run="$RUN" '$2 != run')
+fi
+if [ -n "$OTHERS" ]; then
+  echo "other runs for the same commit:"
+  printf '%s\n' "$OTHERS" | sed 's/^/  /'
+else
+  echo "other runs for the same commit: none"
+fi
+OTHERS_NOT_OK=$(printf '%s\n' "$OTHERS" | awk -F'\t' 'NF >= 4 && !($3 == "completed" && $4 == "success")' | wc -l | tr -d ' ')
 
 CONCLUSION=$(gh run view "$RUN" --repo "$REPO" --json conclusion --jq .conclusion)
 if [ "$CONCLUSION" != "success" ]; then
@@ -71,5 +92,8 @@ grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI L
 ATTENTION=$(grep -a -E ": SKIPPED \(|NOT TRIED:|has timed out|LEFTOVER APP: (Kikimimi was|could not)|REAL SETTINGS DIFF: [1-9]" "$LOG" | grep -a -v -c -E 'echo')
 if [ "$ATTENTION" != "0" ]; then
   echo "ATTENTION: $ATTENTION line(s) say that something was skipped, cut off by a time limit, left running, or changed the real settings. The conclusion does not cover them: read those lines above."
+fi
+if [ "$OTHERS_NOT_OK" != "0" ]; then
+  echo "ATTENTION: $OTHERS_NOT_OK other run(s) for the same commit did not end in success, or are still running: see \"other runs for the same commit\" above. This script waited only for run $RUN."
 fi
 rm -f "$LOG"
