@@ -162,7 +162,7 @@ extension LoadRun {
     }
 
     /// 頼んだ横幅と実際の横幅の行。実際が 1 pt を超えて広ければ、失敗の行も足す
-    private func narrowWidthLines(of window: NSWindow, for name: String) -> [String] {
+    func narrowWidthLines(of window: NSWindow, for name: String) -> [String] {
         let asked = Self.narrowWidth
         let got = window.frame.width
         var lines = ["UI LOAD: narrow window: asked \(Int(asked)), got \(Int(got.rounded())) (\(name).png)"]

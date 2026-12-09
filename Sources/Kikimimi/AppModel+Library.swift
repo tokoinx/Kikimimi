@@ -93,6 +93,9 @@ extension AppModel {
             job.languageCode = document.languageCode
             job.autoMixedFrom = document.autoMixedFrom
             job.vadSkippedAutomatically = document.vadSkippedAutomatically
+            // 文字にならなかった所の知らせは、閉じるまで出す (閉じたかどうかも、保存した物のまま)
+            job.untranscribedSpeech = document.untranscribedSpeech
+            job.untranscribedNoticeDismissed = document.untranscribedNoticeDismissed
             job.versions = document.versions
             job.notes = document.notes
             job.postNote = document.postNote
@@ -188,7 +191,9 @@ extension AppModel {
                              // 「録音のあいだ一時停止しています」は、その時だけの知らせなので、保存しない
                              postNote: job.postNoteIsPause ? nil : job.postNote,
                              outline: job.outline, folder: job.folder, tags: job.tags.isEmpty ? nil : job.tags,
-                             answers: job.answers.isEmpty ? nil : job.answers, minutes: job.minutes)
+                             answers: job.answers.isEmpty ? nil : job.answers, minutes: job.minutes,
+                             untranscribedSpeech: job.untranscribedSpeech,
+                             untranscribedNoticeDismissed: job.untranscribedNoticeDismissed)
     }
 
     /// 1 秒ほどあとに document.json を書く。待っているあいだの変化は、その 1 回にまとめる

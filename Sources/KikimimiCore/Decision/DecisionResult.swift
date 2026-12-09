@@ -12,6 +12,8 @@ public enum DecisionKind: String, Codable, Sendable {
     case mixedLanguage
     /// VAD が音を落としたので、VAD なしでやり直すか (VADDropCheck)
     case vadRetry
+    /// 話し声が在るのに文字にならなかった所が多いので、知らせるか (UntranscribedSpeech)
+    case untranscribedSpeech
 }
 
 /// 点の種類。種類の違う点は混ぜない。どれも「% の自信」として画面に出さない

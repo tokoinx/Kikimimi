@@ -1,6 +1,6 @@
 import Foundation
 
-// 今の決まり (混ざりの確かめ・VAD なしのやり直し) の結果を、判定の共通の型に写す。
+// 今の決まり (混ざりの確かめ・VAD なしのやり直し・文字にならなかった所) の結果を、判定の共通の型に写す。
 // **決まりの動きは変えない (写して残すだけ)。**
 
 extension MixedProbe.Result {
@@ -63,5 +63,41 @@ extension VADDropCheck {
     /// 来歴に残す「次にした事」の符号
     public static func nextStep(usedRetry: Bool) -> String {
         usedRetry ? "USE_RETRY" : "KEEP_FIRST"
+    }
+}
+
+extension UntranscribedSpeech {
+    /// 文字にならなかった所を数えた結果を、共通の型に写す (provider は "rule:untranscribed-speech")。
+    /// 知らせる時は selected が ["notice"]。数えられなかった時 (assessment が nil) は unsupported で、理由は notAssessedReason
+    public static func decision(assessment: Assessment?, notAssessedReason: String?, elapsedMs: Int) -> DecisionResult {
+        guard let a = assessment else {
+            return DecisionResult(kind: .untranscribedSpeech, status: .unsupported, scoreKind: .rule,
+                                  reasons: [notAssessedReason ?? "NOT_ASSESSED"], provider: "rule:untranscribed-speech",
+                                  elapsedMs: elapsedMs)
+        }
+        let scores = [
+            DecisionScore(id: "speechSeconds", value: a.speechSeconds),
+            DecisionScore(id: "uncoveredSeconds", value: a.uncoveredSeconds),
+            DecisionScore(id: "holeSeconds", value: a.holeSeconds),
+            DecisionScore(id: "holeCount", value: Double(a.holes.count)),
+            DecisionScore(id: "limitSeconds", value: a.limitSeconds)
+        ]
+        let status: DecisionResult.Status
+        let reason: String
+        if a.shouldNotify {
+            status = .selected
+            reason = "HOLES_OVER_LIMIT"
+        } else {
+            status = .none
+            reason = a.holes.isEmpty ? "NO_HOLES" : "HOLES_UNDER_LIMIT"
+        }
+        return DecisionResult(kind: .untranscribedSpeech, status: status, selected: a.shouldNotify ? ["notice"] : [],
+                              scores: scores, scoreKind: .rule, reasons: [reason], provider: "rule:untranscribed-speech",
+                              elapsedMs: elapsedMs)
+    }
+
+    /// 来歴に残す「次にした事」の符号
+    public static func nextStep(assessment: Assessment?) -> String {
+        assessment?.shouldNotify == true ? "NOTICE_UNTRANSCRIBED" : "NO_NOTICE"
     }
 }

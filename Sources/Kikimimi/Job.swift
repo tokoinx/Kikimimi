@@ -88,6 +88,14 @@ final class Job: Identifiable {
     }
     /// 「無音を飛ばさずに文字起こししました」の案内を閉じた
     var vadSkippedNoticeDismissed = false
+    /// 話し声が在るのに文字にならなかった所 (知らせる時だけ在る。文字起こしが終わった時に入る)。変わったら保存する (版には入れない)
+    var untranscribedSpeech: UntranscribedSpeech.Record? {
+        didSet { if untranscribedSpeech != oldValue { onChange?(self, .document) } }
+    }
+    /// 上の知らせを閉じた。保存する (ライブラリから読んだ時も、閉じたままにする)
+    var untranscribedNoticeDismissed = false {
+        didSet { if untranscribedNoticeDismissed != oldValue { onChange?(self, .document) } }
+    }
     /// 「設定の訳す先と違う言語に訳してあります」の案内を閉じた (この起動のあいだだけ。保存しない)
     var translationLanguageNoticeDismissed = false
 

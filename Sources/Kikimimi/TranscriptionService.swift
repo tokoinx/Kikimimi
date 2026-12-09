@@ -16,11 +16,25 @@ struct VADRetryReport: Sendable {
     var retryError: String?
 }
 
+/// 文字起こしの後に、話し声が在るのに文字にならなかった所を数えた様子 (UntranscribedSpeech)
+struct UntranscribedCheck: Sendable {
+    /// 数えた結果 (数えられなかった時は nil)
+    var assessment: UntranscribedSpeech.Assessment?
+    /// 数えられなかった理由 ("NO_VAD_MODEL"・"VAD_FAILED"・"CANCELLED")
+    var notAssessedReason: String?
+    /// 数えるのに掛かった時間 (ミリ秒。その場で VAD に掛けた時は、その時間も入れる)
+    var elapsedMs: Int
+    /// 文字起こしの中で求めた VAD の結果を使い回した (false なら、その場で VAD に掛けた。数えなかった時も false)
+    var reusedMap: Bool
+}
+
 /// 文字起こしの結果と、自動のやり直しの様子
 struct TranscriptionResult: Sendable {
     var output: WhisperOutput
     /// 自動で VAD なしでやり直した時だけ入る
     var vadRetry: VADRetryReport?
+    /// 文字にならなかった所を数えた様子 (結果は変えない)
+    var untranscribed: UntranscribedCheck
 }
 
 /// whisper.cpp の推論を専用のスレッドで回す。読み込んだモデルは使い回す。
@@ -61,6 +75,13 @@ final class TranscriptionService: @unchecked Sendable {
         contextHasVADMap = (vad == true)
         lock.unlock()
         return loaded
+    }
+
+    /// 今のコンテキスト (読み込まない。無ければ nil)
+    private func currentContext() -> WhisperContext? {
+        lock.lock()
+        defer { lock.unlock() }
+        return context
     }
 
     /// 読み込んだモデルを手放す (メモリの少ない Mac で、LLM を動かす前に空ける)
@@ -109,6 +130,11 @@ final class TranscriptionService: @unchecked Sendable {
                                          onProgress: onProgress, onSegment: onSegment, onRestart: onRestart,
                                          onStage: onStage, shouldCancel: shouldCancel)
                         },
+                        wholeSpeechMap: { mapOptions in
+                            // 今のコンテキスト (文字起こしに使った物) の VAD を使う。whisper のモデルは読み込み直さない
+                            guard let ctx = self.currentContext() else { throw WhisperError.failed(-1) }
+                            return try ctx.wholeSpeechMap(samples, options: mapOptions)
+                        },
                         onRetry: onVADRetry,
                         shouldCancel: shouldCancel
                     )
@@ -128,18 +154,67 @@ final class TranscriptionService: @unchecked Sendable {
     ///   - autoVADOff: false なら、やり直さない (1 回だけ文字起こしする)
     ///   - transcribe: 1 回の文字起こし。結果と、VAD を本当に使ったか (VAD が動かず VAD なしになった時は false) を返す
     ///   - onRetry: やり直しを始める直前に呼ぶ
+    ///   - wholeSpeechMap: 音の全体の VAD の結果をその場で求める (文字起こしの中で求めていなかった時だけ呼ぶ)
+    /// 採った結果が決まった後に 1 度だけ、話し声が在るのに文字にならなかった所を数える (`checkUntranscribed`。結果は変えない)
     static func transcribeCheckingVAD(samples: [Float],
                                       options: WhisperOptions,
                                       autoVADOff: Bool,
                                       transcribe: (WhisperOptions) throws -> (output: WhisperOutput, usedVAD: Bool),
+                                      wholeSpeechMap: (WhisperOptions) throws -> SpeechMap?,
                                       onRetry: (VADDropCheck.Assessment) -> Void,
                                       shouldCancel: () -> Bool) throws -> TranscriptionResult {
+        let chosen = try chooseOutput(samples: samples, options: options, autoVADOff: autoVADOff, transcribe: transcribe,
+                                      onRetry: onRetry, shouldCancel: shouldCancel)
+        let untranscribed = checkUntranscribed(output: chosen.output, options: options, wholeSpeechMap: wholeSpeechMap,
+                                               shouldCancel: shouldCancel)
+        return TranscriptionResult(output: chosen.output, vadRetry: chosen.vadRetry, untranscribed: untranscribed)
+    }
+
+    /// 話し声が在るのに文字にならなかった所を数える。**失敗しても投げない** (文字起こしは済んでいるので、数えなかったと残すだけ)。
+    /// 話し声は、文字起こしの中で求めた音の全体の VAD の結果 (output.speechMap) を使い回す。無ければ、元の設定に VAD のモデルが
+    /// 在る時だけ、その場で VAD に掛ける。行は、採った結果の区間 (画面に出る物)
+    static func checkUntranscribed(output: WhisperOutput, options: WhisperOptions,
+                                   wholeSpeechMap: (WhisperOptions) throws -> SpeechMap?,
+                                   shouldCancel: () -> Bool) -> UntranscribedCheck {
+        let started = DispatchTime.now()
+        func elapsed() -> Int { Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000) }
+        func notAssessed(_ reason: String) -> UntranscribedCheck {
+            UntranscribedCheck(assessment: nil, notAssessedReason: reason, elapsedMs: elapsed(), reusedMap: false)
+        }
+        let map: SpeechMap
+        let reused: Bool
+        if let known = output.speechMap {
+            map = known
+            reused = true
+        } else {
+            guard options.vadModelPath != nil else { return notAssessed("NO_VAD_MODEL") }
+            if shouldCancel() { return notAssessed("CANCELLED") }
+            do {
+                guard let found = try wholeSpeechMap(options) else { return notAssessed("NO_VAD_MODEL") }
+                map = found
+            } catch {
+                return notAssessed(shouldCancel() ? "CANCELLED" : "VAD_FAILED")
+            }
+            if shouldCancel() { return notAssessed("CANCELLED") }
+            reused = false
+        }
+        let assessment = UntranscribedSpeech.assess(map: map, segments: output.segments)
+        return UntranscribedCheck(assessment: assessment, notAssessedReason: nil, elapsedMs: elapsed(), reusedMap: reused)
+    }
+
+    /// 1 回目を文字にし、VAD が音を落としたらしければ VAD なしでやり直して、採る結果を決める (transcribeCheckingVAD の前半)
+    private static func chooseOutput(samples: [Float],
+                                     options: WhisperOptions,
+                                     autoVADOff: Bool,
+                                     transcribe: (WhisperOptions) throws -> (output: WhisperOutput, usedVAD: Bool),
+                                     onRetry: (VADDropCheck.Assessment) -> Void,
+                                     shouldCancel: () -> Bool) throws -> (output: WhisperOutput, vadRetry: VADRetryReport?) {
         let first = try transcribe(options)
-        guard autoVADOff, first.usedVAD else { return TranscriptionResult(output: first.output, vadRetry: nil) }
+        guard autoVADOff, first.usedVAD else { return (first.output, nil) }
         if shouldCancel() { throw WhisperError.cancelled }
         let ranges = first.output.segments.map { min($0.start, $0.end)...max($0.start, $0.end) }
         let assessment = VADDropCheck.assess(samples: samples, sampleRate: MixedLanguageRules.sampleRate, segments: ranges)
-        guard assessment.looksDropped else { return TranscriptionResult(output: first.output, vadRetry: nil) }
+        guard assessment.looksDropped else { return (first.output, nil) }
 
         // 同じ指定のまま、VAD だけを外す。日本語と英語が混ざっていると確かめて「日本語＋英語」で文字にしていたら、
         // やり直しも「日本語＋英語」にする (混ざっているかを確かめるのは VAD を使う時だけなので、外すと確かめられない)
@@ -163,17 +238,19 @@ final class TranscriptionService: @unchecked Sendable {
             let usesRetry = VADDropCheck.prefersRetry(first: first.output.segments, retry: retry.segments)
             let report = VADRetryReport(assessment: assessment, firstLetters: firstLetters, retryLetters: retryLetters,
                                         usedRetry: usesRetry, retryError: nil)
-            guard usesRetry else { return TranscriptionResult(output: first.output, vadRetry: report) }
+            guard usesRetry else { return (first.output, report) }
             // 混ざっているかを確かめた結果は、初めの実行の物を残す (アプリが「日本語＋英語」の印を付けるため)
             if retry.probe == nil { retry.probe = first.output.probe }
             // 言語の判定の記録も、初めの回の物を残す (やり直しは VAD が無いので、判定できない)
             if let analysis = first.output.languageAnalysis { retry.languageAnalysis = analysis }
-            return TranscriptionResult(output: retry, vadRetry: report)
+            // 音の全体の VAD の結果も、初めの回の物を残す (同じ音。文字にならなかった所を数えるのに使う)
+            if retry.speechMap == nil { retry.speechMap = first.output.speechMap }
+            return (retry, report)
         } catch {
             if shouldCancel() || (error as? WhisperError) == .cancelled { throw WhisperError.cancelled }
             let report = VADRetryReport(assessment: assessment, firstLetters: firstLetters, retryLetters: nil,
                                         usedRetry: false, retryError: error.localizedDescription)
-            return TranscriptionResult(output: first.output, vadRetry: report)
+            return (first.output, report)
         }
     }
 

@@ -61,6 +61,22 @@ enum WhisperSelfTest {
         var liveArrivals: LiveArrivals?
         /// 音から決めた、話している言語の記録 (窓の時刻はファイルの始めから)
         var languageAnalysis: LanguageAnalysis?
+        /// 話し声が在るのに文字にならなかった所 (所の時刻は segments と同じく、ファイルの始めから)
+        var untranscribed: Untranscribed
+    }
+
+    /// --report に書く、文字にならなかった所を数えた様子 (数えなかった時は notAssessedReason だけ)
+    struct Untranscribed: Encodable {
+        var speechSeconds: Double?
+        var uncoveredSeconds: Double?
+        var holeSeconds: Double?
+        var limitSeconds: Double?
+        var notify: Bool?
+        var reusedMap: Bool
+        var elapsedMs: Int
+        /// 数えた所の全部
+        var holes: [UntranscribedSpeech.Hole]?
+        var notAssessedReason: String?
     }
 
     /// 途中の区間が、どれだけまとまって届いたか (知らせるだけ。OK・FAILED には使わない)
@@ -205,6 +221,11 @@ enum WhisperSelfTest {
                     })
                     return (output, usesVAD)
                 },
+                wholeSpeechMap: { mapOptions in
+                    // 今のコンテキストの VAD を使う (whisper のモデルは読み込み直さない)
+                    guard let ctx = context else { throw WhisperError.modelLoadFailed(modelPath) }
+                    return try ctx.wholeSpeechMap(samples, options: mapOptions)
+                },
                 onRetry: { a in
                     log(String(format: "VAD: sound was dropped (%.1f s kept of %.1f s, %.1f s of loud sound dropped),"
                                + " running again without VAD", a.keptSeconds, a.totalSeconds, a.loudDroppedSeconds))
@@ -253,6 +274,8 @@ enum WhisperSelfTest {
             // 音から決めた言語 (アプリが結果に残す物と同じ)
             log("LANGUAGE ANALYSIS: " + (output.languageAnalysis.map { "setting=\($0.setting) " + $0.summaryFields
                 + " provider=\($0.provider)" } ?? "none (not a multilingual model, or empty audio)"))
+            // 話し声が在るのに文字にならなかった所 (アプリと同じ関数で数えた物。時刻は結果の行と同じくファイルの始めから)
+            log(untranscribedLine(result.untranscribed, rows: output.segments.count, offset: offset))
             // 判定の来歴 (アプリと同じ関数で残す。対象の札は "selftest-1")
             TranscriptionTrace.record(result, target: "selftest-1")
             for line in TranscriptionTrace.lines() { log(line) }
@@ -268,7 +291,8 @@ enum WhisperSelfTest {
                                  probe: output.probe.map { shifted($0, by: offset) },
                                  vadRetry: autoVADOff ? vadRetryOutput(result.vadRetry) : nil,
                                  liveArrivals: liveArrivals,
-                                 languageAnalysis: output.languageAnalysis.map { shifted($0, by: offset) })
+                                 languageAnalysis: output.languageAnalysis.map { shifted($0, by: offset) },
+                                 untranscribed: untranscribedOutput(result.untranscribed, offset: offset))
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
                 try encoder.encode(out).write(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
@@ -331,6 +355,32 @@ enum WhisperSelfTest {
                         totalSeconds: r.assessment.totalSeconds, keptSeconds: r.assessment.keptSeconds,
                         loudDroppedSeconds: r.assessment.loudDroppedSeconds, firstLetters: r.firstLetters,
                         retryLetters: r.retryLetters, retryError: r.retryError)
+    }
+
+    /// 診断の `UNTRANSCRIBED:` の行 (所の時刻に offset (--from) を足す。at= は 30 個まで)
+    static func untranscribedLine(_ u: UntranscribedCheck, rows: Int, offset: Double) -> String {
+        guard let a = u.assessment else { return "UNTRANSCRIBED: not assessed (\(u.notAssessedReason ?? "-"))" }
+        let at = a.holes.isEmpty ? "-" : a.holes.prefix(30).map { h -> String in
+            let t = h.start + offset
+            let minutes = (t / 60).rounded(.down)
+            return String(format: "%d:%04.1f+%.1f", Int(minutes), t - minutes * 60, h.speech)
+        }.joined(separator: ",")
+        return String(format: "UNTRANSCRIBED: speech=%.1fs rows=%d no_text=%.1fs places=%d place_seconds=%.1f limit=%.1f",
+                      a.speechSeconds, rows, a.uncoveredSeconds, a.holes.count, a.holeSeconds, a.limitSeconds)
+            + " notice=\(a.shouldNotify ? "yes" : "no") map=\(u.reusedMap ? "reused" : "computed") ms=\(u.elapsedMs) at=\(at)"
+    }
+
+    /// --report に書く、文字にならなかった所 (所の時刻に offset (--from) を足す)
+    private static func untranscribedOutput(_ u: UntranscribedCheck, offset: Double) -> Untranscribed {
+        guard let a = u.assessment else {
+            return Untranscribed(reusedMap: u.reusedMap, elapsedMs: u.elapsedMs, notAssessedReason: u.notAssessedReason)
+        }
+        return Untranscribed(speechSeconds: a.speechSeconds, uncoveredSeconds: a.uncoveredSeconds,
+                             holeSeconds: a.holeSeconds, limitSeconds: a.limitSeconds, notify: a.shouldNotify,
+                             reusedMap: u.reusedMap, elapsedMs: u.elapsedMs,
+                             holes: a.holes.map {
+                                 UntranscribedSpeech.Hole(start: $0.start + offset, end: $0.end + offset, speech: $0.speech)
+                             })
     }
 
     /// 期待と合っているか (合わないものの説明を返す)

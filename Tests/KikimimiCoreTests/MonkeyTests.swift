@@ -651,7 +651,10 @@ final class MonkeyTests: XCTestCase {
                                         postNote: rng.int(0...2) == 0 ? nil
                                             : rng.text(from: MonkeyPool.textFragments, pieces: 0...4),
                                         // 要約 (変な文のかけら・端の時刻・多すぎる数を含む。無い時も在る)
-                                        outline: rng.int(0...2) == 0 ? nil : Self.randomOutline(&rng))
+                                        outline: rng.int(0...2) == 0 ? nil : Self.randomOutline(&rng),
+                                        // 文字にならなかった所の記録 (端の時刻・残した所より小さい数を含む。無い時も在る)
+                                        untranscribedSpeech: rng.int(0...2) == 0 ? nil : Self.randomUntranscribed(&rng),
+                                        untranscribedNoticeDismissed: rng.int(0...1) == 0)
                },
                describe: { document in "\(document.title.prefix(60)) / \(document.transcript.segments.count) segments" },
                check: { document in
@@ -665,8 +668,22 @@ final class MonkeyTests: XCTestCase {
                    }
                    // 要約は、上限で切って読む
                    expected.outline = document.outline?.clipped()
+                   // 文字にならなかった所の記録も、整えて読む
+                   expected.untranscribedSpeech = document.untranscribedSpeech?.clipped()
                    return back == expected ? nil : "reads back differently"
                })
+    }
+
+    /// でたらめな、文字にならなかった所の記録 (所は 0〜120 個。数は、残した所より小さい事も在る)
+    private static func randomUntranscribed(_ rng: inout Monkey) -> UntranscribedSpeech.Record {
+        let holes = (0..<rng.int(0...120)).map { _ -> UntranscribedSpeech.Hole in
+            let start = Double(rng.int(0...360_000)) / 8
+            return UntranscribedSpeech.Hole(start: start, end: start + Double(rng.int(0...80)) / 8,
+                                            speech: Double(rng.int(0...80)) / 8)
+        }
+        return UntranscribedSpeech.Record(speechSeconds: Double(rng.int(0...360_000)) / 4,
+                                          holeSeconds: Double(rng.int(0...10_000)) / 4,
+                                          holeCount: rng.int(0...200), holes: holes)
     }
 
     // 形 1「落ちない」: チャットの答えに、どんな印のかけらが在っても落ちない。出てくる案の鍵は、目録に在る鍵だけ。

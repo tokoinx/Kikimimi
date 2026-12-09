@@ -87,11 +87,19 @@ struct TranscriptDetailView: View {
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
                 }
-                // 音から言語が違うと分かった知らせを出している間は、字を見て「日本語＋英語」を勧める知らせは出さない (音の方が確か)
+                // 話し声が在るのに文字にならなかった所が多い結果: 所へ跳べる知らせ (閉じるまで出す。閉じたことは保存する)
+                if job.status == .done, let record = job.untranscribedSpeech, !job.untranscribedNoticeDismissed {
+                    UntranscribedSpeechNotice(job: job, record: record)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 8)
+                }
+                // 音から言語が違うと分かった知らせを出している間は、字を見て「日本語＋英語」を勧める知らせは出さない (音の方が確か)。
+                // 文字にならなかった所の知らせを出している間も出さない (同じ「日本語＋英語でやり直す」を 2 つ並べない)
                 if mismatchNotice == nil,
                    job.status == .done, job.languageCode == "ja", job.url != nil, !job.mixedSuggestionDismissed,
                    job.allowsAutoMixed, summary.spokenLanguages.isEmpty,
-                   isMainlyNotJapanese(transcript, stats: stats, target: target) {
+                   isMainlyNotJapanese(transcript, stats: stats, target: target),
+                   job.untranscribedSpeech == nil || job.untranscribedNoticeDismissed {
                     MixedLanguageSuggestion(job: job)
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
@@ -1505,7 +1513,11 @@ struct MixedLanguageSuggestion: View {
     let job: Job
 
     var body: some View {
-        HStack(spacing: 12) {
+        // 確認の最中だけ、描いた結果を覚える (状態にはしない)
+        if UILoadHooks.isActive {
+            UILoadHooks.mixedSuggestionJobID = job.id
+        }
+        return HStack(spacing: 12) {
             Image(systemName: "globe")
                 .font(.title2)
                 .foregroundStyle(Color.accentColor)
@@ -1531,6 +1543,11 @@ struct MixedLanguageSuggestion: View {
         }
         .padding(12)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .onDisappear {
+            if UILoadHooks.isActive, UILoadHooks.mixedSuggestionJobID == job.id {
+                UILoadHooks.mixedSuggestionJobID = nil
+            }
+        }
     }
 }
 

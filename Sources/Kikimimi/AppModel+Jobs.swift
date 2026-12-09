@@ -336,6 +336,8 @@ extension AppModel {
             TranscriptionTrace.record(result, target: String(job.id.uuidString.prefix(8)))
             // 自動で VAD なしでやり直し、その結果を採った: 印を残す (結果の画面に案内を出す)
             job.vadSkippedAutomatically = result.vadRetry?.usedRetry == true
+            // 話し声が在るのに文字にならなかった所が多い時だけ、記録を残す (結果の画面に知らせを出す。結果は変えない)
+            job.untranscribedSpeech = result.untranscribed.assessment.flatMap { UntranscribedSpeech.Record(assessment: $0) }
             // 日本語と英語が混ざっていたので「日本語＋英語」で文字にした: このジョブは「日本語＋英語」として扱う
             // (英 / 日 の印・英語の行の翻訳など)
             if output.probe?.isMixed == true {

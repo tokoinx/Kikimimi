@@ -49,6 +49,11 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
     /// 議事録 (`MinutesMaker`)。無い時は nil (項目ごと書かない。古いファイルも nil と読む)。版には入れない。
     /// 読む時は、長さ・数の上限で切る (`Minutes.clipped()`。型に無い区切りは捨てる)。読めない形 (知らない型など) の時は、無いのと同じにする
     public var minutes: Minutes?
+    /// 話し声が在るのに文字にならなかった所 (`UntranscribedSpeech.Record`。知らせる時だけ在る)。
+    /// 無い時は nil (項目ごと書かない。古いファイルも nil と読む)。版には入れない。読めない形の時は、無いのと同じにする (文書の全体は読む)
+    public var untranscribedSpeech: UntranscribedSpeech.Record?
+    /// 上の知らせを、利用者が閉じたか。true の時だけ書く。古いファイル (この項目が無い) は false として読む
+    public var untranscribedNoticeDismissed: Bool
 
     public init(formatVersion: Int = SavedDocument.currentFormatVersion, id: UUID = UUID(), title: String,
                 sourcePath: String? = nil, isRecording: Bool = false, createdAt: Date = Date(),
@@ -56,7 +61,8 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
                 vadSkippedAutomatically: Bool = false,
                 transcript: Transcript, versions: [VersionInfo] = [], notes: String = "",
                 postNote: String? = nil, outline: Outline? = nil, folder: String? = nil, tags: [String]? = nil,
-                answers: [TranscriptAnswer]? = nil, minutes: Minutes? = nil) {
+                answers: [TranscriptAnswer]? = nil, minutes: Minutes? = nil,
+                untranscribedSpeech: UntranscribedSpeech.Record? = nil, untranscribedNoticeDismissed: Bool = false) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -76,12 +82,15 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         self.tags = tags
         self.answers = answers
         self.minutes = minutes
+        self.untranscribedSpeech = untranscribedSpeech
+        self.untranscribedNoticeDismissed = untranscribedNoticeDismissed
     }
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, id, title, sourcePath, isRecording, createdAt, updatedAt
         case languageCode, autoMixedFrom, vadSkippedAutomatically, transcript, versions, postNote, outline
         case folder, tags, answers, minutes
+        case untranscribedSpeech, untranscribedNoticeDismissed
     }
 
     public init(from decoder: Decoder) throws {
@@ -114,6 +123,10 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         let answerList = TranscriptAnswer.clipped(read)
         answers = answerList.isEmpty ? nil : answerList
         minutes = ((try? c.decodeIfPresent(Minutes.self, forKey: .minutes)) ?? nil)?.clipped()
+        untranscribedSpeech = ((try? c.decodeIfPresent(UntranscribedSpeech.Record.self, forKey: .untranscribedSpeech)) ?? nil)?
+            .clipped()
+        untranscribedNoticeDismissed = ((try? c.decodeIfPresent(Bool.self, forKey: .untranscribedNoticeDismissed)) ?? nil)
+            ?? false
     }
 
     /// 読めない答えを nil にして読む包み
@@ -144,6 +157,8 @@ public struct SavedDocument: Codable, Hashable, Identifiable, Sendable {
         if let tags, !tags.isEmpty { try c.encode(tags, forKey: .tags) }
         if let answers, !answers.isEmpty { try c.encode(answers, forKey: .answers) }
         try c.encodeIfPresent(minutes, forKey: .minutes)
+        try c.encodeIfPresent(untranscribedSpeech, forKey: .untranscribedSpeech)
+        if untranscribedNoticeDismissed { try c.encode(true, forKey: .untranscribedNoticeDismissed) }
     }
 
     /// いちばん新しい、自分で残した版 (「いちばん新しい版に上書き」で上書きするもの)

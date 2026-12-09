@@ -88,14 +88,20 @@ public struct WhisperOutput: Sendable {
     public var probe: MixedProbe.Result?
     /// 音から話している言語を判定した記録 (多言語のモデルでない時・音声が空の時は nil)
     public var languageAnalysis: LanguageAnalysis?
+    /// この文字起こしの中で求めた、音の全体の VAD の結果 (fromVAD で、全部の標本を覆う物)。
+    /// 求めなかった道 (VAD が無い・固定の言語で短い録音・長い録音で 3 つの範囲だけを見た など) では nil。
+    /// 一部の範囲の物・VAD なしの代わりの物 (SpeechMap.withoutVAD) は入れない
+    public var speechMap: SpeechMap?
 
     public init(segments: [TranscriptSegment], language: String?, report: MixedReport? = nil,
-                probe: MixedProbe.Result? = nil, languageAnalysis: LanguageAnalysis? = nil) {
+                probe: MixedProbe.Result? = nil, languageAnalysis: LanguageAnalysis? = nil,
+                speechMap: SpeechMap? = nil) {
         self.segments = segments
         self.language = language
         self.report = report
         self.probe = probe
         self.languageAnalysis = languageAnalysis
+        self.speechMap = speechMap
     }
 }
 
@@ -180,10 +186,14 @@ public final class WhisperContext: @unchecked Sendable {
         // 言語を判定して、文字にする道と言語を決める (--selftest-language の analyzeLanguage と同じ関数)
         let plan = try planLanguage(samples: samples, options: options, onStage: onStage, shouldCancel: shouldCancel)
         var output: WhisperOutput
+        // この呼び出しで求めた、音の全体の VAD の結果 (求めなかったら nil。VAD をもう 1 度は走らせない)
+        var wholeMap = plan.wholeMap
         switch plan.route {
         case .pair(let engine):
             output = try runMixed(samples: samples, options: options, engine: engine, onProgress: onProgress,
                                   onSegment: onSegment, shouldCancel: shouldCancel)
+            // 「日本語＋英語」の道は、MixedPipeline の初めに音の全体を VAD に掛けている
+            wholeMap = Self.wholeAudio(engine.map, samples: samples)
             // 「日本語＋英語」: 文字にする途中で判定した範囲の、全部の言語の確率から決める (文字起こしは変えない)
             let setting = options.languageCandidates.joined(separator: "+")
             var analysis = languageAnalysis(engine, windows: engine.windows(max: SpokenLanguageDecision.maxStoredWindows),
@@ -203,7 +213,23 @@ public final class WhisperContext: @unchecked Sendable {
         }
         if let probe = plan.check.probe { output.probe = probe }
         if output.languageAnalysis == nil { output.languageAnalysis = plan.check.analysis }
+        output.speechMap = wholeMap
         return output
+    }
+
+    /// 音の全体の VAD の結果を、その場で求める (今の設定と同じ: 既定 + 前後 100 ms)。VAD のモデルが無ければ nil。
+    /// 文字起こしの後に、文字にならなかった所を数えるのに使う (WhisperOutput.speechMap が無かった時)。
+    /// whisper のモデルは使わない (VAD は別のコンテキスト) ので、読み込み直しも要らない。ほかの推論とはロックで並べる
+    public func wholeSpeechMap(_ samples: [Float], options: WhisperOptions) throws -> SpeechMap? {
+        lock.lock()
+        defer { lock.unlock() }
+        return try speechMap(samples, options: options)
+    }
+
+    /// map が音の全体の VAD の結果なら、それを返す (VAD で求めた物で、標本の数が同じ時だけ)
+    private static func wholeAudio(_ map: SpeechMap?, samples: [Float]) -> SpeechMap? {
+        guard let map, map.fromVAD, map.totalSamples == samples.count else { return nil }
+        return map
     }
 
     /// 文字にせずに、言語の判定だけをする (診断 `--selftest-language` 用)。
@@ -231,6 +257,8 @@ public final class WhisperContext: @unchecked Sendable {
 
         var check: LanguageCheck
         var route: Route
+        /// 判定のために求めた、音の全体の VAD の結果 (求めなかったら nil。「日本語＋英語」の道は transcribe が後で入れる)
+        var wholeMap: SpeechMap? = nil
     }
 
     /// 言語を判定し、文字にする道と言語を決める (`lock` を持って呼ぶ)。道ごとのつなぎ方:
@@ -299,12 +327,16 @@ public final class WhisperContext: @unchecked Sendable {
                 route = .single(runOptions)
             }
             onStage(.analyzedLanguage(analysis))
-            return LanguagePlan(check: LanguageCheck(analysis: analysis, probe: probe, vadMs: base.vadMs), route: route)
+            // 確かめの初めに、音の全体を VAD に掛けている (base.map)
+            return LanguagePlan(check: LanguageCheck(analysis: analysis, probe: probe, vadMs: base.vadMs), route: route,
+                                wholeMap: Self.wholeAudio(base.map, samples: samples))
         }
 
         // ほか: VAD が在る時だけ判定する。時間の予算:
         // 固定の設定で短い録音は、VAD も判定も走らせない。長い録音は、全体の VAD の代わりに 3 つの範囲だけを VAD に掛ける
         var analysis: LanguageAnalysis
+        // 音の全体を VAD に掛けた時だけ入る (長い録音の 3 つの範囲の物は入れない)
+        var wholeMap: SpeechMap?
         let hasVAD = options.vadModelPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
         let duration = Double(samples.count) / Double(MixedLanguageRules.sampleRate)
         if !hasVAD {
@@ -320,6 +352,7 @@ public final class WhisperContext: @unchecked Sendable {
                 map = nil
                 if shouldCancel() { throw WhisperError.cancelled }
             }
+            wholeMap = Self.wholeAudio(map, samples: samples)
             if let map {
                 analysis = try analyzeChunks(base, chunks: SpeechChunker.chunks(map), preselected: false,
                                              speechSeconds: base.speechSeconds, setting: setting, samples: samples,
@@ -361,7 +394,7 @@ public final class WhisperContext: @unchecked Sendable {
         analysis.used = runOptions.language
         onStage(.analyzedLanguage(analysis))
         return LanguagePlan(check: LanguageCheck(analysis: analysis, probe: nil, vadMs: base.vadMs),
-                            route: .single(runOptions))
+                            route: .single(runOptions), wholeMap: wholeMap)
     }
 
     /// 区切りから、時間の予算に従って窓を選んで判定し、決める (混ざりの確かめが判定しなかった時と、「ほか」の道)。

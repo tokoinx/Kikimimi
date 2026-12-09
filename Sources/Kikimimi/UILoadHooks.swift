@@ -123,6 +123,12 @@ enum UILoadHooks {
     /// 「話している言語が設定と違うようです」の知らせを、最後に描いた時の字 (確認の最中だけ入れる。消えたら nil。
     /// LANGUAGE CHECK が見る。SwiftUI の字は窓から読めないので、ここで見る)
     static var spokenLanguageNotice: SpokenLanguageNoticeSeen?
+    /// 「話し声が在るのに、文字にならなかった所」の知らせを、最後に描いた時の字 (確認の最中だけ入れる。消えたら nil。
+    /// UNTRANSCRIBED CHECK が見る)
+    static var untranscribedNotice: UntranscribedNoticeSeen?
+    /// 「英語が多い」の案内 (MixedLanguageSuggestion) を、最後に描いた結果の ID (確認の最中だけ入れる。消えたら nil。
+    /// UNTRANSCRIBED CHECK が見る)
+    static var mixedSuggestionJobID: UUID?
     /// 言語の詳しい表示 (ポップオーバー) を、最後に描いた時の中身 (確認の最中だけ入れる。LANGUAGE CHECK が見る)
     static var languageDetails: LanguageDetailsSeen?
     /// 結果の画面の (i) のボタンが入れる口: ポップオーバーを出す (true)・閉じる (false)。
@@ -253,6 +259,22 @@ struct SpokenLanguageNoticeSeen: Equatable {
     let detail: String
     /// ボタンの字 (出していなければ nil)
     let button: String?
+}
+
+/// 「話し声が在るのに、文字にならなかった所」の知らせの、描いた時の様子 (確認用)
+struct UntranscribedNoticeSeen: Equatable {
+    /// どの結果か
+    let jobID: UUID
+    /// 上の太い文
+    let title: String
+    /// 下の小さい文
+    let detail: String
+    /// 「日本語＋英語」でやり直す勧めの文 (出していなければ nil)
+    let hint: String?
+    /// 「その時刻へ」のメニューの項目の字 (時刻の順。「ほか N か所」の項目も入れる)
+    let menuItems: [String]
+    /// 「日本語＋英語でやり直す」のボタンを出したか
+    let showsRetry: Bool
 }
 
 /// 言語の詳しい表示の、描いた時の中身 (確認用)
