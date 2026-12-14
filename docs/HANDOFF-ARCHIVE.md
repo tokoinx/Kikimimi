@@ -1722,7 +1722,7 @@ ALOFA を参考に足す機能の、1 つ目のまとまり。設計は主の会
 | 5 | `c80a6dd` | 1: 見出しと操作の列を、並べ方 `WrappingRow` に (ボタンの見積もりの定数は、前の値のまま。この形は `swift build` だけ見た) |
 | 6 | `66abf13` | 4: ボタンの幅の見積もりの定数 (`button` 34 → 41・`menuIndicator` 14 → 10) |
 | 7 | `0fdad7a` | 見張り (LAYOUT CHECK の段 2 に、横の見張り W1〜W5) と、CI の 3000 行の段の上限 10 → 20 分 |
-| 8 | `0fdad7a` の次のコミット (この記録。コミットは、自分のハッシュを中に書けない) | 記録 (この節と、`docs/HANDOFF.md`・`README.md`・`README.en.md`・`docs/SKILL-PENDING.md`・`docs/L10N.md`) |
+| 8 | `e33d030` | 記録 (この節と、`docs/HANDOFF.md`・`README.md`・`README.en.md`・`docs/SKILL-PENDING.md`・`docs/L10N.md`) |
 
 - **気づき 2 (フランス語の `MODELS`)**:
   - 原因: 訳「Votre fichier : %@」のコロンの前が U+00A0。AppKit は、ポップアップの題を返す時に、それをふつうの空白に変える (小さい Swift の台本で確かめた。macOS 14)。
@@ -1756,7 +1756,7 @@ ALOFA を参考に足す機能の、1 つ目のまとまり。設計は主の会
   - 直す前の訳の幅: fr 210・es 187・pt 187・de 176・ru 175・vi 145・it 133・th 125・id 114・ja 108・en 104・ko 75・zh 72 pt。220 で入らない: fr (44 pt 足りない)・es (21)・pt (21)・de (10)・ru (9)。タグ付きでは vi (7) も。260 では fr (4)。
   - 直し: 6 つの訳を短く。de「Alles durchsuchen」112・fr「Rechercher partout」117・es「Buscar en todo」92・pt「Buscar em tudo」95・ru「Искать везде」84・vi「Tìm trong tất cả」97 pt。意味は「すべての結果を検索」→「すべてを検索・どこでも検索」(「結果」の語が無くなる)。
   - 選んだ形と理由: いちばん狭い形 (左の列 220 pt + タグのボタン = 138 pt) でも、13 の言語とも入る長さにする。この欄には、ほかに名前の字が無く、薄い字だけが案内。左の列 220 pt は、いちばん小さい窓で、ふつうに出る形。訳を短くするだけで済み、並べ方を変えなくてよい。
-  - 変えていない 7 つ (ja・en・zh・ko・it・th・id) は、今の訳で入る (いちばん長い it 133 pt / 138 pt。余り 5 pt)。**経緯: イタリア語の訳「Cerca in tutti i risultati」は、見張りで入ると分かったので、変えなかった** (終わりの回の値: 134 pt / 138 pt)。
+  - 変えていない 7 つ (ja・en・zh・ko・it・th・id) は、今の訳で入る (いちばん長い it は、見張りの出力で 134 pt / 138 pt。余り 4 pt)。**経緯: イタリア語の訳「Cerca in tutti i risultati」は、見張りで入ると分かったので、変えなかった** (終わりの回の値: 134 pt / 138 pt)。
   - 逆向きの訳 (Sonnet。元の英語は伝えていない): 6 つとも動作の形で、「不自然」「誤り」と判じた文は無し。AI の読みで、その言語を話す人の確認は無い。
 - **B (結果の検索の欄の薄い字の訳)**:
   - 鍵 `"Search results"` は、`TranscriptDetailView.swift` の検索の欄の 1 か所だけで使う (名詞として使う所は無い) → 鍵は分けず、訳だけを直した。
@@ -1900,7 +1900,7 @@ ALOFA を参考に足す機能の、1 つ目のまとまり。設計は主の会
   - 13 回とも、横の見張りは `131 scenes`・`0 width problems`・`more than one line in 0 scenes`。いちばん余りの小さい薄い字は、どの回も同じ (イタリア語・左の列 220・タグつき: 134 pt が 138 pt に入る)。
   - フランス語の 1 度目に終了コードの記録が無い訳: 走らせる台本 (`run-languages.sh`) の誤り (zsh では `status` は読むだけの変数で、終了コードを受ける行で台本が止まった)。台本を直して残りを走らせ直し、フランス語は終わりにもう 1 回走らせた (終了コード 0)。`UI LOAD OK` の行は、コード (`UILoadSelfTest.swift:266`) で、終了コードが 0 の時だけ足す行。
   - **CI (1 度目の push)**: コードの 7 つのコミットは、12-15 1:17 に push した (`db141c9..0fdad7a`)。build の run `49332811910` は、**何も走らないまま取り消された**: 2 列 (Xcode 16.2・Xcode 26.3) とも `cancelled`・`steps 0` (2026-12-14T16:17:38Z に待ち始め、16:32:39Z に取り消し = 15 分。GitHub の macOS の実行機が付かなかった形。コードの失敗ではない。見張りの台本 `tools/ci-watch/watch-build.sh` の出力: `cancelled without a runner: 2 job(s). This is not a code failure.`)。run の結果は `failure` と出る。同じ push の `links` (run `49332812058`) は success。走らせ直す命令 (`gh run rerun 49332811910 --failed`) は、門が利用者に確認を出す命令なので、走らせていない。記録の push (README を変えるので、build が起きる) で、同じコードの build が、新しく走る。
-  - CI (記録の push の後): 【未: 記録の push の後の、CI の build の run の番号と、2 列の結果】。
+  - CI (記録の push の後): 記録の push (12-15 7:51。`0fdad7a..e33d030`) の build (run `49413158420`) も、2 列 (Xcode 26.3・Xcode 16.2) とも `cancelled`・`steps 0` (2026-12-14T22:51:25Z に待ち始め、23:06:26Z に取り消し = 15 分)。GitHub の注記は 2 つ: `The job was not acquired by Runner of type hosted even after multiple attempts`・`Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.`。`links` (run `49413158565`) は success。その時、GitHub の状態のページは「All Systems Operational」(Actions も operational) で、このリポジトリのほかの run は走っていなかった。**続き 45 のコードと記録は、CI では、まだ 1 度も走っていない**。走らせ直す命令 (`gh run rerun 49413158420 --failed`) は、門が利用者に確認を出す命令なので、走らせていない (`docs/HANDOFF.md` の「利用者が決める事」)。CI の 3000 行の段の新しい上限 (20 分) と、横の見張りで延びる時間は、CI では、まだ見ていない。
 - **確かめていない事・直していない気づき**:
   - 見張りが見ない物 (上の「見張り」の終わり)。39 枚の絵は、39 枚とも AI (Sonnet) が見た。人の目では見ていない (主の会話が自分で見たのは 7 枚ほど)。
   - 詳細の列が求める高さが 239 → 360 pt に増えた訳。
