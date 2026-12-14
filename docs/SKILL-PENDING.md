@@ -1,13 +1,13 @@
-# Skill `kikimimi-verify` に、まだ入れていない直し (続き 39・続き 41・続き 43 の分)
+# Skill `kikimimi-verify` に、まだ入れていない直し (続き 39・続き 41・続き 43・続き 44 の分)
 
-書いた日: 2026-12-08 (続き 41 の分 = 「置き換え 7」を、同じ日に足した)。続き 43 の分 = 終わりの「置き換え 8」は、2026-12-14 に足した (値は 12-09 の物)。
+書いた日: 2026-12-08 (続き 41 の分 = 「置き換え 7」を、同じ日に足した)。続き 43 の分 = 「置き換え 8」は、2026-12-14 に足した (値は 12-09 の物)。続き 44 の分 = 終わりの「置き換え 9」は、2026-12-14 に足した。
 
-`.claude/skills/kikimimi-verify/SKILL.md` は、続き 39 (チャットを「頼まれた事を行う」エージェントに)・続き 41 (言語の確かめ)・続き 43 (文字にならなかった話し声の知らせ) の値に、まだ直していません。
+`.claude/skills/kikimimi-verify/SKILL.md` は、続き 39 (チャットを「頼まれた事を行う」エージェントに)・続き 41 (言語の確かめ)・続き 43 (文字にならなかった話し声の知らせ)・続き 44 (窓の中身の見張り `LAYOUT CHECK`) の値に、まだ直していません。
 エージェントのセッションから `.claude/` の下へ書こうとすると、フックが拒みます (回り道はしていません)。
 直す所と文を、ここに置きます。入れ方は 2 つです: 利用者が自分でエディタで入れる。または、書き込みを許してから、エージェントに「`docs/SKILL-PENDING.md` を Skill に入れて」と頼む。
 入れ終わったら、このファイルは消し、`docs/HANDOFF.md` の 2 か所 (「利用者が決める事」と「続けるのに要る参照」) の指しも消します。
 
-- 置き換え 1〜6 を、上から順に当てます。「前」の文は、2026-12-08 の時点の Skill に、どれも 1 回だけ在る事を確かめてあります (行の番号は、その時の物)。置き換え 7 (続き 41 の分) は、1〜6 を当てた後の文に足します。置き換え 8 (続き 43 の分) は、1〜7 を当てた後の文に足します。
+- 置き換え 1〜6 を、上から順に当てます。「前」の文は、2026-12-08 の時点の Skill に、どれも 1 回だけ在る事を確かめてあります (行の番号は、その時の物)。置き換え 7 (続き 41 の分) は、1〜6 を当てた後の文に足します。置き換え 8 (続き 43 の分) は、1〜7 を当てた後の文に足します。置き換え 9 (続き 44 の分) は、1〜8 を当てた後の文に足します。
 - 数は、2026-12-07 23:05〜12-08 00:06 に、最後の木で走らせた出力から写しました (M1・16 GB)。
 - 「完了」の条件 (`CLAUDE.md` の 4 つの OK と終了コード 0) は、変えません。
 
@@ -164,4 +164,53 @@
 
 ```
 - `--selftest-whisper` は、2026-12-09 (続き 43) から、文字にならなかった所の 1 行も出す: `UNTRANSCRIBED: speech=<話し声の秒>s rows=<行の数> no_text=<文字の無い秒>s places=<数えた所の数> place_seconds=<数えた所の秒> limit=<知らせる下限の秒> notice=yes|no map=reused|computed ms=<ミリ秒> at=<所の始めの時刻>+<話し声の秒>,…` (例: `UNTRANSCRIBED: speech=263.7s rows=39 no_text=26.6s places=7 place_seconds=23.5 limit=10.0 notice=yes map=computed ms=4856 at=0:29.4+2.9,0:58.0+6.2,…`)。`map=reused` は、混ざりの確かめ・言語の確かめ・「日本語＋英語」の道の VAD の区切りを使い回した時 (足した時間は 0)、`map=computed` は、文字起こしの後に VAD を 1 回走らせた時で、`ms` が、その時間。数えなかった時は `UNTRANSCRIBED: not assessed (<理由>)` (理由は `NO_VAD_MODEL`・`VAD_FAILED`・`CANCELLED` など。設定で VAD を切にした時も `NO_VAD_MODEL`)。来歴の行は `DECISION: kind=untranscribedSpeech status=… selected=… provider=rule:untranscribed-speech ms=… next=… target=…` (例: `DECISION: kind=untranscribedSpeech status=selected selected=notice provider=rule:untranscribed-speech ms=4856 next=NOTICE_UNTRANSCRIBED target=selftest-1`)。知らせる = `status=selected` (`next=NOTICE_UNTRANSCRIBED`)・知らせない = `none` (`next=NO_NOTICE`)・数えなかった = `unsupported`。`--report` の JSON には `untranscribed` (`speechSeconds`・`uncoveredSeconds`・`holeSeconds`・`limitSeconds`・`notify`・`reusedMap`・`elapsedMs`・`holes` = `start`・`end`・`speech`。数えなかった時は `notAssessedReason`) が入る。どれも参考の行で、`SELFTEST FAILED` と終了コードには入らない (`WhisperSelfTest.swift` を読んで見た)。数えた値を、アプリと同じ決まりの見本で数え直す道具は `tools/language-clips/untranscribed.py` (使い方は `tools/language-clips/README.md` の「文字にならなかった所の数え直し」)。数え方 (`UntranscribedSpeech.swift`) を変えた時は、`/usr/bin/python3 -I tools/language-clips/untranscribed.py --self-test` で `SELF-TEST OK (22 cases)` を見て、見本の決まりも同じに直す。
+```
+
+---
+
+## 置き換え 9 (続き 44 の分。2026-12-14。置き換え 1〜8 を当てた後の文に、足す)
+
+数は、2026-12-14 に、手元の `make check-ui` (3000 行・音声と絵つき。続き 44 の木) の出力から写しました (M1・16 GB)。出力は、リポジトリの外の、作業用のノートに在ります。
+置き換え 8b の「表の下に足す 1 行」(ドイツ語・英語の画面のくずれ) は、続き 44 で直したので、Skill には入れず、代わりに 9b の「表の下に足す 1 行」を入れます。
+
+### 9a (3 章。置き換え 8a で足した段落の終わり「…`--chat-model` を付けた時は、OK の行 25 個・絵 65 枚。」の後に、段落を足す)
+
+```
+2026-12-14 (続き 44) から、`LAYOUT CHECK OK` (窓の中身が窓の高さに収まるかの見張り。`UILoadLayoutWatch.swift`) も出る。見えている窓の、SwiftUI の中身を持つ部品 (`NSHostingView`。スクロールの中と、隠れた部品は見ない) について、決まり 1 = 部品の上下が窓から 1 pt より多く出ていない事、決まり 2 = 部品が求める高さ (`fittingSize`) が窓の高さを超えない事 (メインの窓は、いまの高さでなく、アプリが許すいちばん低い 612 pt と比べる。ほかの窓は、その時の高さと比べる) を見る。行は 2 つの段: (1) `LAYOUT: every settled scene: ok (looked <回数> times at <窓の数> windows: <窓の名前> <回数>, …; …)` = 確認が落ち着くのを待つたびに決まり 1、絵を残す直前と録音中の知らせの所で決まり 1 と 2 (3000 行の回で 337 回・6 つの窓・絵の直前 59 回)。(2) `LAYOUT: every screen language at the smallest window: ok (window 880x612; 13 languages x 3 results (…); the reason line was shown in 13; the columns ask for at most: sidebar column <pt> (<言語>), detail column <pt> (<言語>, <結果>); took <秒> s)` = メインの窓を 880x612 にして、13 の画面の言語 × 3 つの結果 (対訳の結果・文字起こし中の結果・理由の 1 行が出る日本語だけの結果) を見る (手元で、左の列 160 pt・詳細の列 238 pt・33.0 秒)。その下の `LAYOUT:   window asked 880x612, got 880x612` は、窓が求めた大きさになった事 (got が違えば、中身が窓を押し広げた)。`--load-only` の時、段 2 は `skipped (load only)`。落ちると、段の行が `FAILED (<形の数> forms; …)` になり、その下に形ごとの行 `LAYOUT:   <窓>: the <列> is <N> pt high in a window of <M> pt (<A> pt out at the top, <B> pt at the bottom) at <K> looks, first at "<場面>"; asking: window root <pt>, sidebar column <pt>, detail column <pt>` (求める高さの形では `the sheet asks for <N> pt, but its window can be as low as <M> pt …`) が出て、終わりに `LAYOUT CHECK FAILED: <段の名前>`。終了コードは、保存の確認と同じ 7。失敗の行の読み方: `asking:` の後ろで、どの列が高さを求めているかが分かる (例: `detail column 1349 pt` なら詳細の列)。直し方は、その列の中の、`.fixedSize(horizontal: false, vertical: true)` が付いていて行の上限が無い文に、`lineLimit` を付ける (上限は、いちばん長い訳が、いちばん狭い幅で要る行に 1 行足した数。`docs/L10N.md`)。OK の行は、全部で 25 個 (`… CHECK OK` の 24 行と `UI LOAD OK`)。絵は 71 枚 (`66-smallest-window-<コード>.png` の 13 枚が足される)。`--chat-model` を付けた時は、OK の行 26 個・絵 78 枚 (数えた値。`--chat-model` を付けた通しは走らせていない)。
+```
+
+### 9b (5 章。絵の表。置き換え 8b で足した `65-untranscribed-notice-narrow.png` の行の後に 1 行を足す。加えて、表の下に 1 行を足す)
+
+表に足す 1 行:
+
+```
+| `66-smallest-window-<コード>.png` (13 枚。de・en・es・fr・id・it・ja・ko・pt・ru・th・vi・zh) | アプリが許すいちばん小さい窓 (880 x 612 pt) で、その言語の画面にして、日本語だけの結果 (訳す所が無く、操作の列の下に理由の 1 行が出る結果) を選んだところ。題・再生の棒・操作の列・理由の 1 行が見え、左の一覧は検索の欄から始まり、左の下の案内が切れていない事を見る (中身が窓より高いと、上下が窓の外へ出て、題と操作の列が写らない) |
+```
+
+表の下に足す 1 行 (置き換え 8b の「表の下に足す 1 行」の代わり):
+
+```
+- ほかの画面の言語 (`--ui-language de` など) の回でも、窓の中身が窓の高さに収まるかは `LAYOUT CHECK` が見る。2026-12-09 に見つけた、訳す所が無い結果を選ぶと窓の中身がくずれる不具合は、2026-12-14 に直した (絵 03・48・64・65 は、ドイツ語・英語でも写る)。横へのはみ出しと字の切れは、見張りは見ないので、絵で見る。2 章の「ほかの言語の見た目を見る時」の 300 行の命令は、言語に関わらず、終了コード 7 で終わる (3000 行の結果が要る 4 つの段 = OUTLINE・ASK・MINUTES・SPEAKERS が、`the large result has 300 rows` で落ちる。前から)。300 行の回は、`LAYOUT` の行と、ほかの `FAILED` の行で読む。2026-12-14 の回では、フランス語の画面で `MODELS` の段が 1 つ、ロシア語の画面で `TARGET` の段が 4 つ、確認の側の比べ方・探し方の為に落ちた (窓の中身の見張りとは別。`docs/HANDOFF.md` の「直していない不具合・気づき」)。
+```
+
+### 9c (2 章の「ほかの言語の見た目を見る時」の文の終わりと、3 章の終了コードの表の 7 の行)
+
+2 章の「…(ドイツ語は語が長いので、切れを見つけやすい)。」の後に足す:
+
+```
+ほかの言語の回でも、窓の中身が窓の高さに収まるか (縦) は `LAYOUT CHECK` が見る (いちばん小さい窓での 13 の言語は、日本語の回の段 2 でも見る)。横へのはみ出しと字の切れは、絵で見る。
+```
+
+3 章の終了コードの表の 7 の行:
+
+前:
+
+```
+| 7 | 保存の確認に失敗 | `LIBRARY CHECK FAILED: …` |
+```
+
+後:
+
+```
+| 7 | 保存の確認に失敗 (窓の中身の見張りも) | `LIBRARY CHECK FAILED: …`・`LAYOUT CHECK FAILED: <段の名前>` |
 ```

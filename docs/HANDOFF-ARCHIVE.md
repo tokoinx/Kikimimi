@@ -1600,3 +1600,106 @@ ALOFA を参考に足す機能の、1 つ目のまとまり。設計は主の会
   - 段 B の後に、アプリの確認の出力を、主の会話が読み、5 つ目の段が「見ないまま ok」だった事を見つけて、原因と直し方を添えて任せ直した (上の「アプリの確認」の終わり)。ほかの言語の見た目は、ドイツ語の確認を走らせて見た (上の「確かめていない事」と「直していない気づき」)。
 - **CI** (12-14): コード `cf543a0` と、記録のコミット cf69c2b を、12-14 14:41 に push した。build (run 49221289158) は、1 回目で、2 列とも success (Xcode 16.2 の列 42 分 31 秒・Xcode 26.3 の列 42 分 57 秒)。2 列とも、`Executed 1175 tests, with 0 failures`・`CHECK OK` 23 行 (`UNTRANSCRIBED CHECK OK` を含む) と `UI LOAD OK` (3000 行・8000 行)・`UI LOAD: narrow window: asked 880, got 880 (65-untranscribed-notice-narrow.png)`・`LEFTOVER APP: none`・安全な起動 A〜N は ok・モンキーの種 1・2 は MONKEY OK・`REAL SETTINGS DIFF: 0 lines`。警告の行 (FAILED・SLOW・ATTENTION) は無い。links (run 49221289142) も success。push の前の、手元の `swift test` (12-14。記録を直した後) は、`Executed 1175 tests, with 0 failures (0 unexpected) in 137.627 (137.692) seconds`。CI の Mac は macOS 15 で、知らせの確認 (`UNTRANSCRIBED CHECK`) が、手元 (macOS 14) のほかでも通った事になる (画面の言語は、日本語だけ)。
 - **12-14 に、記録を読み直して直した所** (主の会話): 言語の確かめが音の全体を VAD に掛ける条件を、コード (`SpokenLanguageDecision.swift` の `shortRecordingSpeech` 150・`sampledVADMinDuration` 270 と、`WhisperContext.swift` の分かれ目) を読んで、「長さが 270 秒以下の録音。言語を固定した設定では、150 秒以上の時だけ」に直した (初めは「発話の在る 270 秒以下の録音」と書いていた)。道具の README の手順に、回ごとの引数を、覚えから書き足しかけたが、確かめられないので、確かな形だけにした。`docs/HANDOFF.md` の、画面のくずれの気づきに、数の見積もりと、直し方の案 (`lineLimit(2)`。試していない) を足した。
+
+### 2026-12-14 (続き 44): 窓の中身が窓より高くなって上下が切れる不具合の直し (理由の 1 行・左の列の案内・録音中の知らせ) と、同じ形を見つける見張り (LAYOUT CHECK) (9b4b22e)
+
+- **利用者の決め (12-14)**: 続き 43 で見つけた「ドイツ語・英語の画面で、訳す所が無い結果を選ぶと、窓の中身がくずれる」を「直す」。設計・見立ての確かめ・測り = 主の会話、実装 = Opus、同じ書き方の一覧づくり = Sonnet。値は、どれも 2026-12-14 に、この Mac (M1・16 GB・macOS 14) で、1 回ずつ走らせた出力から写した (「見ている」「見込み」と書いた所のほかは、測った値)。出力は、リポジトリの外の、作業用のノートに在る。
+- **何が起きていたか** (値で確かめた): メインの窓は `NavigationSplitView` で、左の列と詳細の列は、それぞれ別の `NSHostingView` に入っている。macOS は、列ごとに「いちばん小さい大きさ」を、とても狭い幅で尋ねる。行の上限が無い `Text`・`Label` に `.fixedSize(horizontal: false, vertical: true)` が付いていると、1 字ずつ折れた高さを答え、それが列のいちばん小さい高さになる。それが窓の高さを超えると、列 (分割の全体) は窓より高く並び、上と下が窓の外へ出る (題・再生の棒・操作の列が見えなくなり、左の一覧が窓の左上の 3 つのボタンに重なる)。窓の根の `.frame(minWidth:minHeight:)` は、列を守らない。
+- **12-09 の見立て (理由の 1 行) は、当たっていた**: ドイツ語・窓 1200x800・絵 03 の場面で、分割の位置が y −300…1048 (高さ 1348 pt)、一覧の欄が 979x1134。理由の 1 行に行の上限 (2 行) を足しただけで、y −6…800、一覧の欄 979x591 に戻った。
+- **見立てに無かった 2 つ目の原因**: 左の列の下の案内 (`JobListView.swift` の「音声・動画のファイルを、ここにドロップしても…」)。左の列が求める高さ = 116 + 15 × (案内の文の、空白でない字の数) pt で、日本語 506・ドイツ語 806 pt。ドイツ語は、窓 800 pt で、どの場面も下へ 6 pt 出ていた (上の y −6 は、これ)。
+- **3 つ目の原因** (見張りが見つけた): 録音中の画面の知らせ (`ContentView.swift` の `RecordingView`)。**日本語でも**、窓の外へ出ていた (詳細の列 1042 pt・窓 800 pt。上へ 95・下へ 147 pt)。12-04 の `c58c147` から在る (origin/main には無い)。会議の確認は、知らせが出ている間に落ち着くのを待たないので、見張りに見せる 1 行を会議の確認に足して、初めて見つかった。
+- **ドイツ語・英語だけの不具合ではなかった**: アプリが許すいちばん小さい窓 (880x612) で、理由の 1 行が出る結果を選ぶと、直す前は 13 の言語の全部で窓を超えた。列が求める高さ (pt。詳細の列 / 左の列): en 1169/641・ja 719/506・zh 674/341・ko 809/431・es 1079/776・fr 1199/836・de 1349/806・it 1154/671・pt 1124/806・ru 1259/761・vi 944/716・th 914/566・id 1124/851。日本語でも、窓の高さが 719 pt より低いと、くずれる。確認の窓 (1200x800) では、13 のうち 11 の言語 (ja・zh のほか) が、絵 03 の場面で窓を超える。左の列の案内だけでも、800 pt で fr・id・de・pt が超える。
+- **入った時期**: 理由の 1 行は 12-05 の `e621cd8` (main には無い)。録音中の知らせは 12-04 の `c58c147` (main には無い)。左の列の案内は、11-15 の `35c5461` から在り、origin/main (`00ce7d7`。12-02) にも、同じ書き方で在る (**読んだだけ**で、main のビルドでは走らせていない)。
+- **直し** (`9b4b22e`): 3 か所に `.lineLimit(3)` を足した (どれも注釈つき): `TranscriptDetailView.swift` の理由の 1 行 (`TranscriptControls` の `Text(reason)`)・`JobListView.swift` の左の列の案内 (`Label`)・`ContentView.swift` の録音中の知らせ (`RecordingView`)。外側の `VStack` の `.fixedSize(horizontal: false, vertical: true)` (理由の 1 行の親) は変えていない (中の文の高さが決まれば、収まる。値で確かめた)。
+- **3 行にした訳** (文が読める事を保つ): いちばん狭い幅で要る行は、13 の言語で 1〜2 行。それに 1 行のゆとり。
+  - 理由の 1 行: 1 行に要る幅は、長い順に ru 476・de 466・ko 405・fr 387・en 370 pt (字は 10 pt)。いちばん狭い本当の幅は 480 pt ほど (窓 880 − 左の列の上限 360 − 余白 40) なので、13 の言語とも 1 行。280 pt まで狭めても 2 行。
+  - 左の列の案内: 左の列がいちばん狭い 220 pt の時の文の幅 (174 pt ほど) で、13 の言語とも 2 行以下。140 pt まで狭めると fr・de・pt・ru・id が 3 行。
+  - 録音中の知らせ: 13 の言語で、幅 300 pt まで 2 行に収まる + 1 行のゆとり (字は 12 pt)。
+  - 上の幅と行の数は、AppKit の並べ方での目安 (測りの道具 `measure-lines.swift`。作業用のノートに在る。SwiftUI の折り方と、細かい所は違いうる)。絵でも見た (下の「絵で見た事」)。
+- **採らなかった形**: 文に幅の下限 (`frame(minWidth:)`) を付ける形。文は決して切れなくなるが、列が求める幅が変わり、左の列をたたむ動きなどへの影響を確かめる必要が出る。
+- **直した後** (値で確かめた): いちばん小さい窓 (880x612)・13 の言語で、窓の外へ出る部品は 0。列が求める高さは、左の列 160 pt・詳細の列 238 pt (13 の言語で同じ)。左の列を上限の 360 pt に広げた形 (理由の文がいちばん狭くなる形) でも 0。確認の窓 (1200x800) の日本語: 一覧の欄 979x585 (直す前と同じ)。
+- **同じ書き方の一覧と扱い** (`Sources/Kikimimi` の `fixedSize(horizontal: false, vertical: true)` 91 か所。Sonnet が読んで分けた):
+
+| 分け | 数 | 所 | 扱い |
+|---|---|---|---|
+| A (同じ形: 分割の列の中・行の上限なし) | 3 | 理由の 1 行 / その外側の `VStack` / 録音中の画面の知らせ (`ContentView.swift` の `RecordingView`) | 理由の 1 行 = 直した。外側の `VStack` = 変えない (中の文の高さが決まれば収まる)。録音中の知らせ = 見張りが示した (日本語で 1042 pt) ので、直した |
+| E (読むだけでは決まらなかった) | 1 | 左の列の下の案内 (`JobListView.swift`) | 見張りが示した (ドイツ語で、どの場面も下へ 6 pt) ので、直した |
+| B (幅が親で決まっている) | 41 | シート (置換・行を直す・話者・ゴミ箱の確認・安全な起動・訳を直す)・チャットの窓・質問・要約・議事録の欄・書き取りの欄・ポップオーバー | 変えていない。読んだだけの判断。見張りは、確認が通る場面で、これらの窓も見ている |
+| C (スクロールの中) | 42 | チャットの札・設定・質問・要約・議事録・置換 | 変えていない (スクロールの中は、窓より高くてよい) |
+| D (行の上限が在る) | 4 | チャット・質問・議事録 | 変えていない |
+
+- **見張り** (`LAYOUT CHECK`。新しいファイル `Sources/Kikimimi/UILoadLayoutWatch.swift`): アプリの確認 (`--selftest-ui-load`) に足した。`--ui-language` を付けた回でも働く。出力は `LAYOUT:` で始まる行と、終わりの `LAYOUT CHECK OK`。落ちると `LAYOUT CHECK FAILED: <段の名前>` が出て、終了コード 7 (保存の確認と同じ。終了コードの表 `UILoadExit` は変えていない)。
+  - **見る物**: 見えている窓の、SwiftUI の中身を持つ部品 (`NSHostingView`)。スクロールの中と、隠れた部品は見ない (目に見えない補助の部品 `KeyViewProxy` は、ふつうの時も窓の外に在るので、全部の部品を見る形にすると、誤って落ちる。試しで見た)。
+  - **決まり 1 (位置)**: 部品の上下が、窓から 1 pt より多く出ていない事。
+  - **決まり 2 (求める高さ)**: 部品が求める高さ (`fittingSize`) が、窓の高さを超えない事。メインの窓だけは、いまの高さ (確認では 800 pt) ではなく、アプリが許すいちばん低い高さ (612 pt) と比べる (日本語の文は短いので、800 pt と比べると、元の不具合 = 719 pt も見逃す為)。ほかの窓 (シート・チャット・設定・ポップオーバー) は、その時の高さと比べる (シートの `fittingSize` は、いちばん小さい大きさではなく、ちょうどよい大きさなので)。途中で、決まり 2 をシートにも「いちばん低い高さ」で当てると、誤った知らせが 2 つ出た (絵 20 の「行を直す」308 対 276 pt、絵 35 の「名前を変える」151 対 133 pt。どちらも、いまの高さと同じ高さを求めていた)。メインの窓だけにした。
+  - **段 1 `LAYOUT: every settled scene`**: 確認が落ち着くのを待つたび (`LoadRun.settle()` の終わり。3000 行の回で 337 回) に決まり 1 を、絵を残す直前 (59 回) と、録音中の知らせが出ている所 (会議の確認に、見る 1 行を足した) で、決まり 1 と 2 を見る。`--load-only` の回でも働く。
+  - **段 2 `LAYOUT: every screen language at the smallest window`**: メインの窓を、アプリが許すいちばん小さい大きさ (880x612) にして、13 の画面の言語を順に切り替え、言語ごとに 3 つの結果 (対訳の結果 → 文字起こし中の結果 → 理由の 1 行が出る日本語だけの結果) を選んで、決まり 1 と 2 を見る。理由の 1 行が出ている事も見る。絵 `66-smallest-window-<言語コード>.png` (13 枚。理由の 1 行が出る結果) を残す。終わりに、言語・窓・選んでいた結果を戻す。`--load-only` の時は飛ばす (`skipped (load only)`)。掛かる時間は、手元の 3000 行の回で 33.0 秒 (行の終わりの `took … s`)。
+  - **出力の例** (手元の `make check-ui`): `LAYOUT: every settled scene: ok (looked 337 times at 6 windows: main-AppWindow-1 337, SheetPresentationWindow 52, _NS:91 5, chat 21, com_apple_SwiftUI_Settings_window 3, _NSPopoverWindow 5; no SwiftUI host was outside its window by more than 1 pt, and none asked for more than the smallest height of its window (…) at the 59 looks before a picture)`・`LAYOUT: every screen language at the smallest window: ok (window 880x612; 13 languages x 3 results (finished bilingual, running, finished plain with the reason line); the reason line was shown in 13; the columns ask for at most: sidebar column 160 pt (en), detail column 238 pt (en, finished plain); took 33.0 s)`・`LAYOUT:   window asked 880x612, got 880x612`。落ちた時の行の例 (直す前のドイツ語): `LAYOUT:   main-AppWindow-1: the detail column is 1349 pt high in a window of 800 pt (249 pt out at the top, 301 pt at the bottom) at 3 looks, first at "scene 03: select the finished plain job"; asking: window root 0 pt, sidebar column 806 pt, detail column 1349 pt`。
+  - **CI**: 別の回は足していない (ワークフローは変えていない)。今在る 3000 行の段の中で、段 1 と段 2 が走る。足す時間は 33 秒ほどの見込み (手元の 3000 行の回の全体: 見張りを入れる前の値は手元に無い。段 2 が 1 つの結果だけだった時 6 分 13 秒 → 3 つの結果にして 6 分 31 秒。CI の段の上限は 10 分)。
+  - **数**: アプリの確認 (3000 行・音声と絵つき) の OK の行は 24 → 25 個 (`LAYOUT CHECK OK` が足された。`--chat-model` を付けた時は 25 → 26 個)。絵は 58 → 71 枚 (`--chat-model` を付けた時は 65 → 78 枚。数えた値で、`--chat-model` を付けた通しは走らせていない)。
+- **見張りが本当に効く事の確かめ** (直す前の形で落ち、直した後は通る):
+
+| 回 | 形 | 結果 |
+|---|---|---|
+| ドイツ語・300 行・`--load-only` | 3 か所の `.lineLimit(3)` なし | `LAYOUT CHECK FAILED: every settled scene`、終了コード 7。左の列 806 pt (窓 800 pt。下へ 6 pt) = 34 回、絵 03 の場面で 1349 pt (上へ 249・下へ 301 pt) = 3 回 |
+| 日本語・300 行 | 3 か所の `.lineLimit(3)` なし | 段 2 が 13 の言語の全部で FAILED (列が求める高さは、上の「ドイツ語・英語だけの不具合ではなかった」の値と同じ)。段 1 は ok (この時の決まり 2 は、800 pt と比べていた) |
+| 日本語・300 行 | 理由の 1 行と左の列の案内だけ直し、録音中の知らせは直す前 | `LAYOUT CHECK FAILED: every settled scene`。録音中の知らせの場面で、詳細の列が 1042 pt (窓 800 pt。上へ 95・下へ 147 pt) |
+| ドイツ語・300 行・`--load-only` | 3 か所とも直した後 | `LAYOUT CHECK OK`、終了コード 0 |
+| 日本語・300 行 | 3 か所とも直した後 | `LAYOUT CHECK OK` (段 1: 270 回・6 つの窓。段 2: 13 の言語 × 3 つの結果、左の列 160 pt・詳細の列 238 pt、32.0 秒)。FAILED は、300 行の回でいつも落ちる 4 つの段だけ |
+| 日本語・3000 行 (`make check-ui`) | 3 か所とも直した後 | 終了コード 0、`LAYOUT CHECK OK` (段 1: 337 回・6 つの窓。段 2: 33.0 秒)、OK の行 25 個、絵 71 枚、FAILED・SLOW なし |
+| ロシア語・300 行 (見張りを今の形にした後の、確かめ直し。18:58〜19:03) | 3 か所の上限なし (`.lineLimit(nil)` にしたビルド。見張りは、コミットした形) | `LAYOUT CHECK FAILED: every settled scene, every screen language at the smallest window`。段 1 は 13 の形で FAILED: 左の列が 761 pt を求める (窓のいちばん低い高さは 612 pt) = 42 回、絵 03 の場面で、左の列と詳細の列が 1259 pt (窓 800 pt。上へ 204・下へ 256 pt) = 17 回、訳す先の確認の場面で 1231 pt = 21 回、要約の確認の場面で 1263 pt、録音中の知らせの場面で 1416 pt、など。段 2 は、13 の言語の全部で FAILED (左の列 851 pt (id)・詳細の列 1349 pt (de) まで。言語ごとの値は、上の「ドイツ語・英語だけの不具合ではなかった」の値と同じ)、34.2 秒。この回は、ほかの段も落ちる (300 行のいつもの 4 つ・ロシア語の `TARGET` の 4 つ・下の `OUTLINE` の 1 つ) ので、終了コード 7 は、見張りだけの印ではない |
+
+- **12 の言語の回** (直した後のアプリ。画面の言語を変えて、アプリの確認を 1 回ずつ。12-14 17:45〜。1 度に 1 つ): 命令の形は `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load <行の数> --audio Tests/Fixtures/mixed-en-ja.wav --ui-language <コード> --screenshots <置き場>`。ドイツ語・英語は 3000 行、ほかの 10 言語は 300 行。300 行の回は、3000 行の結果が要る 4 つの段 (OUTLINE・ASK・MINUTES・SPEAKERS) が `the large result has 300 rows` で落ちて、いつも終了コード 7 になる (前から) ので、`LAYOUT` の行で読む。日本語は、上の `make check-ui` の回。
+
+| 言語 | 行 | 終了コード | `LAYOUT CHECK` | 段 1 / 段 2 (左の列・詳細の列・秒) | ほか |
+|---|---|---|---|---|---|
+| ドイツ語 (de) | 3000 | 0 | OK | 337 回・6 つの窓 / 160・238 pt、33.2 秒 | `UI LOAD OK`、OK の行 25 個、絵 71 枚、FAILED・SLOW なし。17:45:22〜17:51:52 |
+| 英語 (en) | 3000 | 0 | OK | 337 回・6 つの窓 / 160・238 pt、32.5 秒 | `UI LOAD OK`、OK の行 25 個、絵 71 枚、FAILED・SLOW なし。17:51:52〜17:58:24 |
+| 中国語 (zh) | 300 | 7 | OK | 270 回・6 つの窓 / 160・238 pt、32.3 秒 | FAILED は、いつもの 4 つの段だけ。SLOW なし。17:58:24〜18:04:05 |
+| 韓国語 (ko) | 300 | 7 | OK | 270 回・6 つの窓 / 160・238 pt、32.2 秒 | FAILED は、いつもの 4 つの段だけ。SLOW なし。18:04:05〜18:09:45 |
+| スペイン語 (es) | 300 | 7 | OK | 270 回・6 つの窓 / 160・238 pt、32.3 秒 | FAILED は、いつもの 4 つの段だけ。SLOW なし。18:09:46〜18:15:27 |
+| フランス語 (fr) | 300 | 7 | OK | 270 回・6 つの窓 / 160・238 pt、32.2 秒 | **いつもの 4 つのほかに**: `MODELS: Settings: the LLM tab shows the same names: FAILED (audit & translation "Qwen3.5 2B (léger)" shown, chat "Votre fichier : selftest-models-check.gguf" not shown, pickers ["Japonais", "Qwen3.5 2B (léger)", "Votre fichier : selftest-models-check.gguf", "Japonais"])` と `MODELS CHECK FAILED: Settings: the LLM tab shows the same names` (見張りとは別の訳。下の「直していない気づき」)。SLOW なし。18:15:27〜18:21:08 |
+| イタリア語 (it) | 300 | 7 | OK | 270 回・6 つの窓 / 160・238 pt、32.8 秒 | FAILED は、いつもの 4 つの段だけ。SLOW なし。18:21:08〜18:26:57 |
+| ポルトガル語 (pt) | 300 | 7 | OK | 270 回・6 つの窓 / 160・238 pt、32.5 秒 | FAILED は、いつもの 4 つの段だけ。SLOW なし。18:26:58〜18:32:38 |
+| ロシア語 (ru) | 300 | 7 | OK | 270 回・7 つの窓 (`NSToolTipPanel` 5 回を含む) / 160・238 pt、32.0 秒 | **いつもの 4 つのほかに**: `TARGET: a Japanese result with the Japanese target: the menu is shown, the button is disabled with a reason: FAILED (menu not found, button in the window not found, drawn "Перевести: Японский" disabled, …)`・`TARGET: choosing English changes only this result: FAILED (… button in the window not found … menu not found …)`・`TARGET: translating writes English and shows it side by side: FAILED (pressed the button false, …)`・`TARGET: the menu is disabled during audit or translation: FAILED (… menu not found …)` と `TARGET CHECK FAILED: a Japanese result with the Japanese target: the menu is shown, the button is disabled with a reason` (見張りとは別の訳。下の「直していない気づき」)。SLOW なし。18:32:38〜18:38:20 |
+| ベトナム語 (vi) | 300 | 7 | OK | 270 回・6 つの窓 / 160・238 pt、32.2 秒 | FAILED は、いつもの 4 つの段だけ。SLOW なし。18:38:20〜18:43:59 |
+| タイ語 (th) | 300 | 7 | OK | 270 回・7 つの窓 (`NSToolTipPanel` 12 回を含む) / 160・238 pt、32.2 秒 | FAILED は、いつもの 4 つの段だけ。SLOW なし。18:43:59〜18:49:40 |
+| インドネシア語 (id) | 300 | 7 | OK | 270 回・6 つの窓 / 160・238 pt、32.9 秒 | FAILED は、いつもの 4 つの段だけ。SLOW なし。18:49:40〜18:55:21 |
+
+  - 「いつもの 4 つの段」= `the large result has 300 rows` で落ちる OUTLINE・ASK・MINUTES・SPEAKERS (行は 4 つと、その `… CHECK FAILED` の 4 つ)。300 行の 10 の回とも、この 4 つが在った。`NG` の行は、どの回にも無い。段 2 の値 (左の列 160 pt・詳細の列 238 pt。どちらも英語の時がいちばん高い) と `window asked 880x612, got 880x612` は、12 の回とも同じ。
+  - まとめ: 12 の回とも `LAYOUT CHECK OK`。ただし、**フランス語は `MODELS` の段が 1 つ、ロシア語は `TARGET` の段が 4 つ、見張りとは別の訳で落ちた** (どちらも、今回の変更の前から在った、と見ている)。ロシア語とタイ語の段 1 は、ほかの回より 1 つ多く、説明の小窓 (`NSToolTipPanel`) も見ていた (マウスの位置で出たと見ている。調べていない)。
+
+  - **ドイツ語・英語の 3000 行の回で、12-09 に落ちていた `OUTLINE: making the summary rebuilds no rows beyond the progress bar` は、どちらも ok** (`row bodies 0 while summarizing, 19 when only the progress bar is shown and hidden`)。12-09 の値は、ドイツ語 10 と 6・英語 8 と 6 で、FAILED だった。くずれ (一覧が 2 倍近く高く、見えている行が多かった) が直ると、落ちなくなった。同じ言語・同じ行の数で比べた (ロシア語・300 行。1 回ずつ): 3 か所の上限を外したビルドは `FAILED (row bodies 10 while summarizing, 6 when only the progress bar is shown and hidden)`、直した後は `ok (row bodies 0 while summarizing, 19 when only the progress bar is shown and hidden)` = くずれが原因だった。
+  - 一覧の欄の大きさ (ASK の段の行 `list column resized 0 times (…)`): ドイツ語 652x585・英語 652x585・日本語 652x585 (12-09 のドイツ語は 652x1134)。
+- **絵で見た事** (主の会話が、目で見た):
+  - ドイツ語・英語の 3000 行の回の絵 03・48・64・65 (8 枚): どれも、くずれていない (題・再生の棒・操作の列・理由の 1 行が見え、左の一覧は検索の欄から始まり、左の下の案内も見える)。理由の 1 行は、どれも 1 行で、切れていない (「Dieses Ergebnis ist bereits auf Japanisch. Wähle eine andere Sprache, um es zu übersetzen.」「This result is already in Japanese. Choose another language to translate it.」)。左の下の案内は 2 行で、切れていない。
+  - 続き 43 の知らせ (絵 64 = 1200 pt の窓、絵 65 = 880 pt の窓) の、ドイツ語・英語での見た目 (続き 43 では、くずれの為に見られなかった): 太い字の 1 行目・説明の 2 つの文・2 つのボタン (「Zu einer Zeit springen」「Erneut mit Japanisch + Englisch transkribieren」)・閉じる印が、どちらの幅でも、切れずに出ている。880 pt の窓では、説明が 2 行 + 2 行 (ドイツ語)・2 行 + 1 行 (英語) に折れる。
+  - 絵 66 (いちばん小さい窓 880x612。ドイツ語の 1 枚を見た): 中身が窓に収まり、理由の 1 行は 1 行、左の下の案内は 2 行で、切れていない。
+  - 絵 66 (いちばん小さい窓 880x612・左の列 220 pt) の 13 枚 (ドイツ語の 3000 行の回の物。Sonnet が 13 枚を見て、主の会話がドイツ語・ポルトガル語の 2 枚を見た): 13 の言語とも、題・再生の棒・操作の列が見え、左の一覧は、窓の左上の 3 つの丸いボタンに重なっていない。理由の 1 行は、13 の言語とも 1 行で、終わりまで出ている (「…」で終わらず、右端で欠けていない)。左の下の案内は、中国語・タイ語が 1 行、ほかは 2 行で、終わりまで出ている。
+  - 左の列を上限の 360 pt に広げた形 (右側が、いちばん狭い 519 pt) の 13 枚 (直した後の、見張りを作る前の試しの絵。理由の 1 行と左の下の案内の書き方は、今のコードと同じ。Sonnet が 13 枚、主の会話が英語の 1 枚を見た): 理由の 1 行も、左の下の案内も、13 の言語とも 1 行で、終わりまで出ている。
+  - この 26 枚で見えた、横の事 (今回の縦の不具合とは別の仕組み。直していない。下の「直していない気づき」の初めの項目): 数の見出しが語の途中で折れる・チェックの列の右端が窓の右で欠ける・検索の欄の薄い字が欄の右端で欠ける。題と、左の一覧の行の 2 段目は、「…」で縮む (どの言語でも。1 行に収める作り)。
+  - **ほかの 10 言語の絵 03・48・64・65** (300 行の回の 40 枚。Sonnet が 40 枚を見て、主の会話が、ロシア語の 03・64、スペイン語の 03、フランス語の 65 の 4 枚を見た): 40 枚とも、くずれていない (題・数の見出し・操作の列が上から順に見え、左の一覧は検索の欄から始まる)。理由の 1 行は、40 枚とも 1 行で、終わりまで出ている。左の下の案内は、中国語・タイ語が 1 行、ほかは 2 行で、終わりまで出ている。
+  - **続き 43 の知らせの、ほかの 10 言語での見た目** (絵 64・65 の 20 枚): 太い字の 1 行目は、20 枚とも 1 行で、終わりまで出ている (閉じる印と重ならない)。説明の 2 つの文は、1200 pt の窓 (絵 64) では、10 の言語とも 1 行ずつ。880 pt の窓 (絵 65) では、中国語・韓国語・タイ語が 1 行ずつ、スペイン語・ベトナム語が 2 行と 1 行、フランス語・イタリア語・ポルトガル語・ロシア語・インドネシア語が 2 行ずつに折れる (折れるだけで、終わりまで出ている)。2 つのボタンは、20 枚とも、字が終わりまで出て、横に並び、枠の中に収まっている。= 知らせは、13 の言語の全部で、2 つの幅とも、切れていない (日本語は、いつもの `make check-ui` の絵)。
+  - この 40 枚で見えた、横の事 (直していない。下の「直していない気づき」): 操作の列が「印だけ」の形になる言語が在る (絵 03・64 = 1200 pt の窓で、フランス語・イタリア語・ポルトガル語・ロシア語・インドネシア語。絵 65 = 880 pt の窓では、10 の言語とも)。字つきの列の右端が、右の余白の中へ入っている絵が在る (スペイン語の絵 03・64 の「Exportar」、インドネシア語の絵 48 の「Ekspor」)。左の列の検索の欄の薄い字が、欄の右端で欠ける (スペイン語・フランス語・ポルトガル語・ロシア語)。題は、880 pt の窓で「…」で縮む (中国語・韓国語は縮まない)。
+- **確かめ** (手元。続き 44 の木): `swift test` は、記録を書いた後の木で `Executed 1175 tests, with 0 failures (0 unexpected) in 100.135 (100.170) seconds` (19:12〜19:14。記録を書く前の回は `in 96.981 (97.016) seconds` で、同じ 1175 件・失敗 0。件数は、続き 43 と同じ。試験は足していない)。`make app` の後の `make check-ui` は、2 回走らせた: 17:36〜17:42 (見張りの ok の行の文を直す前のビルド) と、19:05〜19:12 (コミットする木から 19:05 に作ったビルド。6 分 34 秒)。どちらも、終了コード 0・`UI LOAD OK`・`LAYOUT CHECK OK`・OK の行 25 個・絵 71 枚・FAILED と SLOW の行は無し (2 回目: 段 1 は 337 回・6 つの窓・絵の直前 59 回、段 2 は 34.4 秒、狭い窓の行は 3 つとも `asked 880, got 880`、`REAL SETTINGS: unchanged`)。CI は、この記録の後に見る (push の後に、別のコミットで書く)。
+- **直していない気づき** (途中で見つけた。頼まれていない事なので、報告だけ):
+  - **狭い幅での、横の折れと切れ** (絵 26 枚。Sonnet が全部を見て、主の会話が、ポルトガル語・英語・ドイツ語・ロシア語の 4 枚を見た):
+    - 結果の画面の数の見出し (長さ・処理・速さ・区間) が、語の途中で折れる。いちばん小さい窓 880 pt・左の列 220 pt (右側 660 pt) では、ポルトガル語 (「Processament / o」) とロシア語 (「Длительно / сть」)。左の列を上限の 360 pt に広げた時 (右側 519 pt) は、英語 (「Processi / ng」「Segment / s」)・スペイン語・フランス語・ドイツ語・イタリア語・ポルトガル語・ロシア語・タイ語・インドネシア語の 9 つ。日本語・中国語・韓国語・ベトナム語は、折れない。
+    - 左の列 360 pt の時、ドイツ語・ロシア語では、チェックの列の右端 (「Zusammenfassung」「Краткое содержание」) が窓の右で欠ける。題は「画…0 行)」まで縮む。
+    - 検索の欄の薄い字 (何も入れていない時の案内) が、欄の右端で欠ける (左の列 220 pt の、スペイン語・フランス語・ドイツ語・ポルトガル語・ロシア語など)。
+    - どれも横の話で、今回の縦の不具合とは別の仕組み (見張りは、縦だけを見る)。今回の直しは、行の上限を足しただけで、横の並べ方を変えていないので、直す前から在った事と見ている (直す前の絵では、上が切れて、見出しが窓の外に在るので、絵では確かめていない)。
+  - **フランス語の画面のアプリの確認では、`MODELS` の段が 1 つ落ちる** (12-14 の 300 行の回で、初めて見た。見張りとは別の段): `MODELS: Settings: the LLM tab shows the same names: FAILED (audit & translation "Qwen3.5 2B (léger)" shown, chat "Votre fichier : selftest-models-check.gguf" not shown, pickers ["Japonais", "Qwen3.5 2B (léger)", "Votre fichier : selftest-models-check.gguf", "Japonais"])` と `MODELS CHECK FAILED: Settings: the LLM tab shows the same names`。
+    - 原因 (出力のバイトで見た): フランス語の訳 `"Your file: %@": "Votre fichier : %@"` は、コロンの前が「区切りなしの空白」(U+00A0。バイト c2 a0)。確認が比べる相手 (設定の窓のピッカーから読んだ題) は、同じ所が、ふつうの空白 (バイト 20)。見た目は同じだが、字が違うので、「出ていない」と数える。訳にこの空白が在るのは、フランス語だけ (de・en・zh・ko・es・it の回では、この段は ok)。
+    - 今回の変更 (行の上限と見張り) は、この段にも、この訳にも触っていない。`MODELS` の確認は 12-07 に入り、その後、フランス語の回を走らせた記録は無い (前から在って、今回初めて見えた、と見ている。直す前のビルドで、フランス語の回を走らせて確かめては、いない)。
+    - 利用者に見える害は、無い見込み (ピッカーには、同じ見た目の名前が出ている)。直すなら、確認の比べ方 (`UILoadModelsCheck.swift` の 6 の段) で、空白の種類をそろえてから比べる。この為、フランス語の回は、3000 行で走らせても、終了コード 7 になる見込み (確かめていない)。
+  - **ロシア語の画面のアプリの確認では、`TARGET` の段が 4 つ落ちる** (12-14 の 300 行の回で、初めて見た。見張りとは別の段): `TARGET: a Japanese result with the Japanese target: the menu is shown, the button is disabled with a reason: FAILED (menu not found, button in the window not found, drawn "Перевести: Японский" disabled, reason "Этот результат уже на языке «Японский». …", …)`・`TARGET: choosing English changes only this result: FAILED (… button in the window not found … menu not found …)`・`TARGET: translating writes English and shows it side by side: FAILED (pressed the button false, …)`・`TARGET: the menu is disabled during audit or translation: FAILED (… menu not found …)` と、`TARGET CHECK FAILED: a Japanese result with the Japanese target: the menu is shown, the button is disabled with a reason`。
+    - 原因 (出力と絵で見た): この確認は、「訳す先」のメニューと「〇〇に翻訳」のボタンを、ボタンの字で探す。ロシア語は字が長いので、窓 1200 pt でも、操作の列が「印だけ」の形になり (ロシア語の絵 03・64 で見た。出力のボタンの一覧も、字がどれも空)、字で探せない。アプリの側の状態は、合っている (同じ行の `drawn "Перевести: Японский" disabled` と、理由の文)。
+    - 並べ方 (1 行 → 2 行 → 2 行で印だけ) は、使える幅と、字の幅の見積もりで決まる (`TranscriptControls.arrangement`)。今回の変更は、そこに触っていない。`TARGET` の確認は 12-05 に入り、その後、ロシア語の回を走らせた記録は無い (前から在って、今回初めて見えた、と見ている)。3 か所の上限を外したビルド (見張りのコードは入っている) の、ロシア語・300 行の回 (12-14 18:58) でも、同じ 4 つの段が、同じ文で落ちた = 行の上限を足した事が原因ではない。見張りを入れる前のビルドでは、走らせていない。
+    - 利用者に見える害は、無い見込み (印だけの形は、狭い時の決まった形で、字は説明と読み上げに出る)。直すなら、確認の探し方 (字でなく、説明や読み上げの名前でも探す)。この為、ロシア語の回は、3000 行で走らせても、終了コード 7 になる見込み (確かめていない)。
+  - **ドイツ語の絵 48**: 名前つきのボタンの列 (Verlauf・Prüfung: keine Probleme・Übersetzen in: Japanisch・Übersetzen: Japanisch・Kopieren・Exportieren) の右端が、右の余白 (20 pt ほど) の中へ 12 pt ほど入っている (窓の中には収まっていて、切れてはいない)。英語の絵 48 は、余白にそろっている。同じ形が、スペイン語の絵 03・64 (「Exportar」。12 pt ほど)・インドネシア語の絵 48 (「Ekspor」。9 pt ほど) でも見えた (大きさは、Sonnet の目測。スペイン語の絵 03 は、主の会話も見た)。字つきの形を選ぶ時の、字の幅の見積もりが、少し小さい為と見ている (確かめていない)。
+  - **ドイツ語の訳の呼びかけが、2 つの文だけ違う**: ドイツ語の表は、ほぼ全部が「Sie」(「Wählen Sie」が 16 か所) だが、`de+Target.swift` の 2 つの文 (理由の 1 行など) だけ「du」(「Wähle …」)。知らせ (Sie) と理由の 1 行 (du) が、同じ画面に並ぶ。`docs/L10N.md` に、呼びかけの決まりは無い。
+  - **CI の測り直しの時間**: CI の 3000 行の段は、上限 10 分で、1 回が 6 分半ほど (run 49221289158)。見張りの段 2 で、さらに 33 秒ほど延びる見込み。「重い」(終了コード 5) で測り直すと、2 回目の途中で上限に当たる見込み (確かめていない)。
+  - **origin/main の版にも、左の列の案内は、同じ書き方で在る** (上の「入った時期」。読んだだけ)。main へ入れるのは、利用者の OK が在る時だけ。
+  - `tools/language-clips/README.md` の古い文 (「朗読の元の音声が手元に残っているかは、見ていません」): 12-14 に見て、元は `Tests/Fixtures/mixed-en-ja.wav`、`say` の声 Kyoko・Samantha が在る。この記録と一緒に直した。
+- **確かめていない事**: 本物の窓を手で伸び縮みさせた時の見え方 (確認は、窓の大きさをコードから決めている)。ダークモード。VoiceOver。見張りが見るのは、確認が落ち着くのを待つ場面と、絵を残す直前だけ (その間の、短い間だけ出る形は見ない)。横へのはみ出しは見ない。行の数の見積もり (AppKit) と、SwiftUI の本当の折り方の差。
+- **利用者に決めてもらう事** (`docs/HANDOFF.md` に書いた): 左の列の案内の直しを main にも入れるか (「main へのマージ」といっしょに)。狭い幅での、横の折れと切れ (数の見出しの折れ・チェックの列の右端の欠け・検索の欄の薄い字の欠け) を直すか。ドイツ語の訳の呼びかけ (Sie と du) をそろえるか。ほかの言語の回で落ちる、確認の段の探し方・比べ方を直すか (フランス語の `MODELS` = 空白の種類・ロシア語の `TARGET` = ボタンを字で探す)。
