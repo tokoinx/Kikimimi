@@ -3,9 +3,9 @@
 extension L10nTables {
     static let deTarget: [String: String] = [
         "Change the usual language to translate into…": "Übliche Zielsprache ändern…",
-        "Choose the language to translate this result into. The usual language is set in Settings.": "Wähle die Sprache, in die dieses Ergebnis übersetzt wird. Die übliche Sprache legst du in den Einstellungen fest.",
+        "Choose the language to translate this result into. The usual language is set in Settings.": "Wählen Sie die Sprache, in die dieses Ergebnis übersetzt wird. Die übliche Sprache legen Sie in den Einstellungen fest.",
         "Everything is already translated into %@.": "Alles ist bereits in %@ übersetzt.",
-        "This result is already in %@. Choose another language to translate it.": "Dieses Ergebnis ist bereits auf %@. Wähle eine andere Sprache, um es zu übersetzen.",
+        "This result is already in %@. Choose another language to translate it.": "Dieses Ergebnis ist bereits auf %@. Wählen Sie eine andere Sprache, um es zu übersetzen.",
         "Translate into: %@": "Übersetzen in: %@",
         "Translate the rest to %@": "Rest in %@ übersetzen",
         "Wait until the audit or translation finishes.": "Warte, bis die Prüfung oder Übersetzung fertig ist.",
