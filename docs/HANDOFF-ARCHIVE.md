@@ -1707,3 +1707,213 @@ ALOFA を参考に足す機能の、1 つ目のまとまり。設計は主の会
   - `tools/language-clips/README.md` の古い文 (「朗読の元の音声が手元に残っているかは、見ていません」): 12-14 に見て、元は `Tests/Fixtures/mixed-en-ja.wav`、`say` の声 Kyoko・Samantha が在る。この記録と一緒に直した。
 - **確かめていない事**: 本物の窓を手で伸び縮みさせた時の見え方 (確認は、窓の大きさをコードから決めている)。ダークモード。VoiceOver。見張りが見るのは、確認が落ち着くのを待つ場面と、絵を残す直前だけ (その間の、短い間だけ出る形は見ない)。横へのはみ出しは見ない。行の数の見積もり (AppKit) と、SwiftUI の本当の折り方の差。
 - **利用者に決めてもらう事** (`docs/HANDOFF.md` に書いた): 左の列の案内の直しを main にも入れるか (「main へのマージ」といっしょに)。狭い幅での、横の折れと切れ (数の見出しの折れ・チェックの列の右端の欠け・検索の欄の薄い字の欠け) を直すか。ドイツ語の訳の呼びかけ (Sie と du) をそろえるか。ほかの言語の回で落ちる、確認の段の探し方・比べ方を直すか (フランス語の `MODELS` = 空白の種類・ロシア語の `TARGET` = ボタンを字で探す)。
+
+### 2026-12-15 (続き 45): いちばん小さい窓の、横の折れ・切れを直し、横の見張りを足す
+
+- **頼まれた事と、利用者の決め**: 2026-12-14 に、続き 44 の報告の「直していない気づき」の 1〜5 (1 = 見出しの数の折れとチェックの欠け・2 = フランス語の `MODELS`・3 = ロシア語の `TARGET`・4 = 字つきのボタンの列の右端・5 = ドイツ語の呼びかけ) と、左の検索の欄の薄い字の切れ (A) を「直す」。同じ形を見つける見張りを足す。同じ日の夜に、結果の画面の検索の欄の薄い字 `"Search results"` の訳 (8 つの言語。B) も「直す」。main へのマージと PR の OK は、出ていない。気づきの 6 (main に在る、左の列の案内の同じ書き方) は、利用者の決めのまま。値は、どれも、この Mac (M1・16 GB・macOS 14) で、1 回ずつ走らせた出力から写した (「見込み」「見立て」「読み」と書いた所と、コードや絵を読んで書いた所は、測った値ではない)。出力と絵は、リポジトリの外の、作業のノート (`round52-width/` の下) に在る。
+- **コミット** (この順。push は、まとめて 1 回):
+
+| 順 | ハッシュ | 中身 |
+|---|---|---|
+| 1 | `bdeea3a` | 2・3: 確認の段 (フランス語の MODELS・ロシア語の TARGET) |
+| 2 | `2148081` | 5: ドイツ語の 2 つの文を Sie に。`docs/L10N.md` に「呼びかけの形」 |
+| 3 | `f39541a` | A: 左の検索の欄の薄い字 (6 つの言語の訳を短く) |
+| 4 | `ae0fb5b` | B: 結果の検索の欄の薄い字の訳 (8 つの言語) と、試験 `FieldHintTests`。`docs/L10N.md` の「欄の薄い字」 |
+| 5 | `c80a6dd` | 1: 見出しと操作の列を、並べ方 `WrappingRow` に (ボタンの見積もりの定数は、前の値のまま。この形は `swift build` だけ見た) |
+| 6 | `66abf13` | 4: ボタンの幅の見積もりの定数 (`button` 34 → 41・`menuIndicator` 14 → 10) |
+| 7 | `0fdad7a` | 見張り (LAYOUT CHECK の段 2 に、横の見張り W1〜W5) と、CI の 3000 行の段の上限 10 → 20 分 |
+| 8 | `0fdad7a` の次のコミット (この記録。コミットは、自分のハッシュを中に書けない) | 記録 (この節と、`docs/HANDOFF.md`・`README.md`・`README.en.md`・`docs/SKILL-PENDING.md`・`docs/L10N.md`) |
+
+- **気づき 2 (フランス語の `MODELS`)**:
+  - 原因: 訳「Votre fichier : %@」のコロンの前が U+00A0。AppKit は、ポップアップの題を返す時に、それをふつうの空白に変える (小さい Swift の台本で確かめた。macOS 14)。
+  - 直し: 比べる前に、U+00A0・U+202F をふつうの空白にそろえる (`KikimimiCore/UITextMatch.swift`。試験 7 件)。`SelfTestUI.button(titled:in:)` と `UILoadModelsCheck.swift` の、題の比べ方の全部に当てた。
+- **気づき 3 (ロシア語の `TARGET`。4 つの段)**:
+  - 原因: 確認が、メニューとボタンを字で探していた。ロシア語は、窓 1200 pt でも操作の列が「印だけ」になり、字で探せない。
+  - 直し: 目印 (`Sources/Kikimimi/SelfTestMark.swift`。部品の後ろの見えない NSView。確認の最中だけ置く) の枠で探す。題は、字つきならボタンの題、印だけならアプリが決めた題 (`UILoadHooks.translateControls.menuTitle`) と比べる。出力に `(labeled)`・`(icon only)` を出す。
+  - 採らなかった形: アクセシビリティの名前・識別子で探す。アプリの中からは読めなかった (`contentView.accessibilityChildren()` は根だけ・`NSButton.accessibilityIdentifier()` は空。117 場面で見た)。それで、目印にした。
+  - 印だけのボタンの名前とツールチップ: コードを読んで、9 つとも在る事を見た (RedoMenu・HistoryButton・AuditButton・TranslationTargetMenu・翻訳のボタン・Copy・ExportMenu・EditToolsMenu・LanguageDetailsButton)。足した物は無い。動かして読む確かめは、出来ていない。
+- **気づき 2・3 の確かめ** (手元。300 行・音声つき。1 回ずつ):
+
+| 回 | 出力の要点 |
+|---|---|
+| fr | `MODELS: Settings: the LLM tab shows the same names: ok (… chat "Votre fichier : selftest-models-check.gguf" shown …)`・`MODELS CHECK OK`・`TARGET CHECK OK` (`(labeled)`) |
+| ru | `TARGET: a Japanese result with the Japanese target: …: ok (menu "Перевести на: Японский" (icon only), button in the window disabled, …)`。7 つの段とも ok・`TARGET CHECK OK`・`MODELS CHECK OK` |
+| ja | `TARGET CHECK OK` (`(labeled)`)・`MODELS CHECK OK` |
+| わざと違えた回 A (fr。チャットの題の終わりに x・段 2 で英語の題を期待) | `MODELS CHECK FAILED: Settings: the LLM tab shows the same names`・`TARGET CHECK FAILED: a Japanese result with the Japanese target: …` (`menu "Traduire en : Japonais" (labeled), expected "Traduire en : Anglais"`) |
+| わざと違えた回 B (ru。段 2 で英語の題を期待・段 7 の目印の名前を無い名前に) | `TARGET: …: FAILED (menu "Перевести на: Японский" (icon only), expected "Перевести на: Английский", …)`・`TARGET: the menu is disabled during audit or translation: FAILED (… menu not found …)`・`MODELS CHECK OK` |
+
+  - どの回も終了コード 7 (300 行では、OUTLINE・ASK・MINUTES・SPEAKERS の 4 つが、いつも落ちる)。
+  - 確かめていない: 印だけの形の時、読み上げの名前 (accessibilityLabel) が正しいか (確認は見ていない。アプリが決めた題と比べるだけ)。3000 行でのフランス語・ロシア語の回。
+- **気づき 5 (ドイツ語の呼びかけ)**:
+  - 直し: `de+Target.swift` の 2 つの文を Sie の形に: 「Wählen Sie die Sprache, in die dieses Ergebnis übersetzt wird. Die übliche Sprache legen Sie in den Einstellungen fest.」・「Dieses Ergebnis ist bereits auf %@. Wählen Sie eine andere Sprache, um es zu übersetzen.」
+  - 12 の表を Sonnet が読んだ: 同じ 2 つの鍵で、多い方の形と食い違うのは、ドイツ語だけ。
+  - **経緯: 前の記録 (続き 44) の「2 つの文だけが du」は、数え足りていなかった**。ドイツ語の親しい形は 18 行 (`de+Target.swift` だけで 5 行)。直したのは、頼まれた 2 行。
+  - 直していない (一覧だけ): ドイツ語の du が 16 行 (de+Actions 42・de+Meeting 5・6・de+Organize 19・de+SafeLaunch 6・7・de+Speakers 10・15・de+SpokenLanguage 7・de+Target 11・13・14・de+Voice 15・16・17・19)、フランス語 2 行 (fr+Actions 42・fr+Chat 22)・ロシア語 2 行 (ru+Actions 42・ru+Chat 22。どちらも、利用者がチャットに言う頼みの文の例)、韓国語の 해요체 66・中国語の 您 4 行・タイ語の โปรด 付き 11 行・日本語の言い切り 11 行。
+  - `docs/L10N.md` に「呼びかけの形」の節を足した (13 の言語の形と例。その時の表で多かった方を決まりにした。話す人の確認は無い。機械の検査は無い)。
+  - 2 つの文は AI の訳で、ドイツ語を話す人は確かめていない。
+- **A (左の検索の欄の薄い字)**:
+  - 測った値 (見張りで測った。13 pt の字): 欄が字を描く幅は、左の列 220 pt で 167 pt、タグのボタンが出ている時 138 pt、260 pt で 207 pt。いちばん小さい窓 (880 pt) では、左の列は 220 pt になる。
+  - 直す前の訳の幅: fr 210・es 187・pt 187・de 176・ru 175・vi 145・it 133・th 125・id 114・ja 108・en 104・ko 75・zh 72 pt。220 で入らない: fr (44 pt 足りない)・es (21)・pt (21)・de (10)・ru (9)。タグ付きでは vi (7) も。260 では fr (4)。
+  - 直し: 6 つの訳を短く。de「Alles durchsuchen」112・fr「Rechercher partout」117・es「Buscar en todo」92・pt「Buscar em tudo」95・ru「Искать везде」84・vi「Tìm trong tất cả」97 pt。意味は「すべての結果を検索」→「すべてを検索・どこでも検索」(「結果」の語が無くなる)。
+  - 選んだ形と理由: いちばん狭い形 (左の列 220 pt + タグのボタン = 138 pt) でも、13 の言語とも入る長さにする。この欄には、ほかに名前の字が無く、薄い字だけが案内。左の列 220 pt は、いちばん小さい窓で、ふつうに出る形。訳を短くするだけで済み、並べ方を変えなくてよい。
+  - 変えていない 7 つ (ja・en・zh・ko・it・th・id) は、今の訳で入る (いちばん長い it 133 pt / 138 pt。余り 5 pt)。**経緯: イタリア語の訳「Cerca in tutti i risultati」は、見張りで入ると分かったので、変えなかった** (終わりの回の値: 134 pt / 138 pt)。
+  - 逆向きの訳 (Sonnet。元の英語は伝えていない): 6 つとも動作の形で、「不自然」「誤り」と判じた文は無し。AI の読みで、その言語を話す人の確認は無い。
+- **B (結果の検索の欄の薄い字の訳)**:
+  - 鍵 `"Search results"` は、`TranscriptDetailView.swift` の検索の欄の 1 か所だけで使う (名詞として使う所は無い) → 鍵は分けず、訳だけを直した。
+  - 前 → 後 (13 pt の字での幅):
+
+| 言語 | 前 (名詞「検索の結果」) | 後 (動作「結果を検索」) |
+|---|---|---|
+| es | Resultados de la búsqueda (163) | Buscar en los resultados (149) |
+| fr | Résultats de la recherche (153) | Rechercher dans les résultats (179) |
+| id | Hasil pencarian (93) | Cari di hasil (70) |
+| ko | 검색 결과 (49) | 결과 검색 (49) |
+| pt | Resultados da busca (126) | Buscar nos resultados (134) |
+| ru | Результаты поиска (121) | Искать в результатах (135) |
+| vi | Kết quả tìm kiếm (101) | Tìm trong kết quả (107) |
+| zh | 搜索结果 (48) | 在结果中搜索 (72) |
+
+  - 残りの 4 つ (ja「結果を検索」・de「Ergebnisse durchsuchen」・it「Cerca nei risultati」・th「ค้นหาผลลัพธ์」) は、動作の形だったので、変えていない。
+  - 逆向きの訳 (Sonnet。元の英語は伝えていない): 12 の文とも「結果 (の中) を検索する」の意味に読め、「不自然」「誤り」と判じた文は無し。韓国語は名詞で終わる形だが、韓国語の検索の欄ではふつう、という読み。タイ語・ベトナム語は自信が低い、との事。AI の読みで、その言語を話す人の確認は無い。
+  - 二度と起きない形: `docs/L10N.md` の「欄の薄い字」の節・12 の表のその行の上の注釈 (8 つは訳と注釈、4 つ = de・it・ja・th は注釈だけ)・試験 `Tests/KikimimiCoreTests/FieldHintTests.swift`。
+  - 試験 `FieldHintTests` (3 つ): コードから、欄の薄い字として出る鍵 (`TextField(`・`SecureField(` の 1 つ目の引数と、`prompt:`) を読み取り、一覧 (鍵と「何をする欄か」。今 16 個) と比べる。一覧に無い鍵が増えると落ちて、「訳は、英語の鍵だけで決めず、その意味で書く」決まりを示す。取り違えた 8 つの訳は、「二度と入れない訳」として持つ。
+    - 訳を直す前: `testWrongHintsDoNotComeBack` が、8 つの言語で落ちた (`Executed 3 tests, with 8 failures`。例: `鍵 "Search results" の es の訳が「Resultados de la búsqueda」。名詞の『検索の結果』の意味の訳。…`)。
+    - 直した後: `Executed 3 tests, with 0 failures`。
+    - 一覧から鍵 `"Message"` を消すと、`testEveryFieldHintIsListed` が、決めた文で落ちた (`欄の薄い字の鍵 "Message" が、一覧 (FieldHintTests.hints) に無い。何をする欄かを 1 行で書いて足す。…`)。戻すと通った。
+    - 読み取った鍵の集合は、一覧の 16 個と同じ (読めない呼び出しは 0 個)。`NotesPane.swift` の自作の薄い字は、読み取らない。
+  - 横の見張り (W3) は、この欄も見る (結果の検索の欄の薄い字。直す前の画面で 11 個の問題、後は 0 個)。直した 8 つの訳で、いちばん長いのはフランス語の 179 pt (欄は、薄い字 + 20 pt より狭くならない)。
+  - ほかの欄の薄い字 (16 個の鍵) の読み (Sonnet): 名詞と動作の取り違えは、ほかには見つからなかった。軽い注意 (直していない): ru `Misheard term` =「Ослышка」(「語」ではなく「聞き間違い」)・ru `Name` =「Имя」と `Name (optional)` =「Название」(語がそろっていない)・es `Ask about the transcript` =「Pregunta sobre la transcripción」(命令形。名詞にも読める)・`Find` は ja だけ「探す語」(名詞)。th・vi・id は、読める範囲が狭い、との事。
+- **気づき 1・4 (見出しと操作の列)**:
+  - 直す前の値 (いちばん小さい窓 880x612):
+    - 見出しの数 (長さ・処理・速さ・区間) の字が、語の途中で折れて 2 行になった: 左の列 360 pt で 9 つの言語 (en・es・fr・de・it・pt・ru・th・id。es・pt・ru は 260 pt でも)。例: ドイツ語「Verarbei/tung」「Abschnitt/e」。題は「画…0 行)」まで縮んだ。
+    - 対訳の結果で、4 つ目のチェックが窓の右へ出た: 左の列 360 pt で、de 119・ru 164・id 65・es 48・pt 38・vi 34・en 18・fr 11 pt (ru は 220 pt でも 23 pt)。
+    - 字つきのボタンの列の右端が、右の余白へ入った: it・左の列 260 pt・文字起こし中で、「Esporta」のボタンが行の右端を 10 pt 超えた。窓 1200 pt でも、vi・日本語だけの結果で 10 pt、th・文字起こし中 (1 行の形) で 2 pt。
+    - 結果の検索の欄の薄い字が、欄がいちばん狭い時 (欄 140 pt。字の入る幅 122 pt) に入らなかった: de 150・es 164・fr 154・pt 126 pt。
+  - 原因:
+    - 気づき 1: 見出しも操作の列も HStack。数の見出しの字に行の上限が無く、幅が足りないと折れた。操作の列は、並べ方 (1 行・2 行・2 行で印だけ) を字の幅の見積もりで選ぶが、2 行の形の上の行 (検索の欄とチェック) の幅は見ておらず、入らないと窓の右へ出た。
+    - 気づき 4: 見積もりの定数が、本物より小さかった。測った値 (2026-12-14。字つきの 42 場面・ボタン 228 個。そろえる時の枠の幅 − 見積もり): 字つきのふつうのボタン 135 個は +5.5〜+7.0 pt (平均 +6.17。本物は 字 + 39.5〜41 pt、見積もりは 字 + 34)、メニューのボタン 93 個は +1.0〜+3.0 pt (平均 +1.65。本物は 字 + 49〜51 pt、見積もりは 字 + 48)。ボタンが 5〜7 個並ぶと、足りない分が見積もりの余り (12 pt) を超え、見積もりでは入るのに、本物は入らなかった。
+  - 直し (`Sources/Kikimimi/Views/TranscriptDetailView.swift`。道具は `Sources/Kikimimi/Views/WrappingRow.swift`・`Sources/KikimimiCore/RowWrap.swift`・試験 `RowWrapTests` 11 件):
+    - 並べ方 `WrappingRow` (SwiftUI の `Layout`): 入りきらない部品を、まとまりごと次の行へ送る。行の数の上限 (終わりの行が残りを受ける)・右寄せ・字の底のそろえ・行の余りを使う部品 (`.wrapFlexible(minWidth:maxWidth:)`)・入れ子 (まとまり)。
+    - 見出し: 題は 160 pt までは縮み (中ほどを省く)、それでも入らない時は、数のまとまりごと 2 行目へ。数の見出しの字と値は 1 行に固定 (`.lineLimit(1)`・`.fixedSize()`)。列のいちばん小さい幅が広がらないように、見出しに `minWidth: 0` を付けた。
+    - 操作の列: 見積もりで並べ方を選ぶ仕組みは残した (ViewThatFits は使わない: 前に、文字起こし中に重かった)。どの行も `WrappingRow` にして、見積もりが外れても窓の右へ出ず、まとまりごと (検索の欄・チェックの組・ボタンの組) 次の行へ行く形にした。
+    - 結果の検索の欄は、薄い字が入る幅より狭くしない: `max(140, 薄い字の幅 + 20)` (欄・並べ方・見積もりの 3 か所が同じ値)。
+    - 気づき 4: `ControlsMetrics.button` 34 → 41、`menuIndicator` 14 → 10 (メニューのボタンは 字 + 51)。見積もりの式から、使わなくなった Spacer の分を外した。
+    - 選んだ形の理由: 「まとまりごと次の行へ送る」を、並べ方そのものに持たせると、見積もりが外れても欠けない (言語・字の大きさ・macOS の版でボタンの幅が変わっても)。見積もりは、字つきか印だけかを選ぶ為だけに残した。
+    - 決めた形: 題は 160 pt までは縮む (数の見出しが、題の横に入る時は、題の中ほどを省いて 1 行に収める。例: 日本語・左の列 360・300 行の結果で「画面の重…訳, 300 行)」。直す前は、70 pt ほどまで縮んでいた)。1 行に入る時の見た目は、前と同じ (題が左・数が右端。操作の列は、検索の欄 220 pt まで・チェック・右寄せのボタン)。
+  - **経緯**: 任せた指示では `menuIndicator` を 17 としていた (頼んだ側の足し算の誤り: `button` を 41 に上げた分を引いていなかった。字 + 58 になり、本物より 7〜9 pt 広い)。その形で Opus が走らせた 3 つの回 (日本語 300 行・タイ語 300 行・日本語 3000 行の `make check-ui`) も、見張りは 0 個で通った。差分を読んで気づき、10 に直して、終わりの確かめを走らせ直した (下の「確かめ」)。
+  - 気づき 1 と 4 は、コミットを分けた。1 だけの形 (定数が前の値) は、`swift build` が通る事だけを見た (アプリでは走らせていない)。
+  - 直す前と後 (見張りの問題の数): 日本語の回 62 → 0、タイ語の回 (W5 つき) 86 → 0。見出しが 1 行を超えた場面 24 → 0 (いちばん高い葉 37.5 → 22.5 pt)。
+- **見張り** (LAYOUT CHECK の段 2 `every screen language at the smallest window` に足した。数だけの比べ方は `KikimimiCore/LayoutWidth.swift` (試験 9 件)、見る側は `Sources/Kikimimi/UILoadLayoutWidth.swift`、段の本体は `UILoadLayoutWatch.swift` の `layoutLanguagesStep`):
+  - 場面: いちばん小さい窓 880x612 で、13 の言語 × 左の列の幅 220・260・360 × 3 つの結果 (対訳・文字起こし中・日本語だけ) = 117、タグ付き 13、左の列をたたんだ形 1 = 131 場面。
+  - W1 横のはみ出し: (a) 列の入れ物が窓の左右へ出ていない (b) 列が求める幅が列の幅を超えない (c) 列の中の葉の部品 (SwiftUI の字は 1 つずつ `CGDrawingView`) の左右が列の中 (ゆるみ 0.5 pt)。スクロールの中・隠れた部品・見えない助けの部品 (`KeyViewProxy` など 3 つと、目印) は見ない。
+  - W2 操作の列のボタン: 目印の枠の高さに在るボタンの、そろえる時の枠 (alignment rect) が、目印の左右の中 (0.5 pt)。いちばん右のボタンの右端が、目印の右端にそろう (1 pt)。
+  - W3 欄の薄い字: 見えている入力の欄の薄い字の幅 (欄の字で測る) が、欄が字を描く幅を超えない (0.5 pt)。言語ごとに、左の列 220 で一時のタグを付けた形も見る (タグは元に戻す)。
+  - W4 左の列: 頼んだ幅 (220・260・360) になる (1 pt)。1 度だけ、100 を頼む → 0 (たたまれる) か 220、600 を頼む → 360。1 度だけ、たたむ → 詳細の列が窓の幅いっぱい → 戻す。
+  - W5 見出しの字が 1 行のまま: 見出しの目印の中の葉の高さが 30 pt 以下 (測った値: 折れていない葉は 16.5・20.5・22.5 pt、語の途中で折れた葉は 33.5・37.5 pt)。
+  - **部品の探し方**: 見出しと操作の列は、「気づき 3」の直しで足した目印 (`SelfTestMark`。確認の最中だけ置く、見えない部品) で探す。アクセシビリティの名前は、アプリの中からは読めなかった (上の「気づき 3」)。
+  - 出力の行: `LAYOUT:   widths: …`・`tightest leaf … tightest placeholder …`・`header: …`・`time: …`・`sidebar limits (en): …`・`collapsing the sidebar (en): …`。問題は 1 つ 1 行 (40 行まで。残りは `… and N more width problems`)。落ちると `LAYOUT CHECK FAILED: every screen language at the smallest window` で終了コード 7 (終了コードの表は、前と同じ)。
+  - 絵が足された: `67-sidebar-360-bilingual-<コード>.png` (左の列 360・対訳の結果。13 枚)・`68-sidebar-220-tagged-<コード>.png` (左の列 220・タグ付き。13 枚)。絵 66 は、前と同じ形 (左の列 220・日本語だけの結果)。
+  - **直す前の画面で落ちる事** (手元。300 行・音声つき):
+    - 日本語の回 (W1〜W4 の時): `LAYOUT: every screen language at the smallest window: FAILED (…; took 130.0 s)`・`62 width problems`・`LAYOUT CHECK FAILED`・終了コード 7。内わけ: W1c 15 (de 4・ru 5・en・es・fr・id・pt・vi 各 1)、W2 12 (de・es・id・it・pt・ru が 2 つずつ)、W3 結果の検索の欄 11 (de 5・es 4・fr 1・pt 1)、W3 左の検索の欄 24 (fr 7・de・es・pt・ru 各 4・vi 1)、W1a・W1b・W4 は 0。値は、先に測った値と ±1 pt で合った (例: W1c 360・対訳: de 119・ru 164・id 65・es 48・pt 38・vi 34・en 18・fr 11 pt。W2: it・260・文字起こし中で 10 pt)。ja・zh・ko・th は、W1〜W3 が 0。
+    - タイ語の回 (W5 を足した後): `86 width problems` (62 + W5 の 24)。`header: 867 leaves …; tallest leaf 37.5 pt …; more than one line in 24 scenes (en 2, es 4, fr 2, de 2, it 2, pt 4, ru 4, th 2, id 2)`。
+    - W4 (直す前の値): `sidebar limits (en): asked 100 pt, got 0 pt; asked 600 pt, got 360 pt`・`collapsing the sidebar (en): sidebar 360 pt → collapsed 0 pt (detail column 880 pt of 880 pt) → back 360 pt`。
+  - **直した後に通る事** (手元。終わりの木 = コミット `0fdad7a` と同じ中身。日本語の画面・3000 行・音声つき `make check-ui`):
+    - `LAYOUT: every screen language at the smallest window: ok (window 880x612; 13 languages x 3 sidebar widths x 3 results (…); the reason line was shown in 13; the columns ask for at most: sidebar column 160 pt (en), detail column 360 pt (en, finished bilingual); took 216.2 s)`
+    - `LAYOUT:   widths: 131 scenes (…); 7017 leaves, 1402 buttons in the controls row (the row was not found in 0 scenes), 261 placeholders; sidebar started at 220 pt; 0 width problems`
+    - `LAYOUT:   tightest leaf to the right edge of its column: 0 pt (…); tightest placeholder: 4 pt (it (sidebar 220, with a tag, finished plain result): the sidebar column, "Cerca in tutti i risultati" 134 pt in 138 pt)`
+    - `LAYOUT:   header: 867 leaves (the header was not found in 0 scenes); one line is at most 30 pt; tallest leaf 22.5 pt (…); heights 16.5 x666, 20.5 x70, 22.5 x131; more than one line in 0 scenes` (直す前は `heights 16.5 x616, 20.5 x64, 22.5 x131, 33.5 x50, 37.5 x6`。折れていた 56 個の葉が、1 行の高さになった)
+    - `LAYOUT:   sidebar limits (en): asked 100 pt, got 0 pt; asked 600 pt, got 360 pt (…)`・`LAYOUT:   collapsing the sidebar (en): sidebar 360 pt → collapsed 0 pt (detail column 880 pt of 880 pt) → back 360 pt` (直す前と同じ値)
+    - `LAYOUT CHECK OK`・終了コード 0。
+    - 画面の直しを任せた Opus が走らせた回 (メニューのボタンの定数が 17 の形) でも、日本語 300 行・タイ語 300 行・日本語 3000 行で `0 width problems`・`LAYOUT CHECK OK`。
+  - 列が求める高さ (縦の見張りの値): 詳細の列は、直す前 239 pt → 後 360 pt (窓の高さ 612 pt の内)。増えた訳は、確かめていない (見立て: macOS がとても狭い幅で尋ねた時に、新しい並べ方が、行の上限まで分けた高さを答える)。
+  - 段 2 の時間: 足す前 33〜37 秒 (fr 37.1・ru 33.3・ja 35.0。CI の Xcode 16.2 の列では 38.1 秒 = run 49263079566 のログ)。足した後 130.0 秒 → 待ちを 2 か所削って 103.3 秒 (見る場面は 131 のまま)。直した後の画面でも 101.8 秒 (日本語 300 行)。**Mac の画面が眠っている間は、216.2 秒** (終わりの `make check-ui`。0:40:12 に始め、0:44:43 に画面が眠った = 電源の記録 `pmset -g log` の「Display is turned off」。入力なしが 60 分続くと眠る設定)。
+    - その回の内わけ: language switches 34.0 s, sidebar widths 27.4 s, selecting results 115.0 s, looking 5.3 s, pictures 16.3 s, tags 6.4 s, limits and collapse 4.3 s, putting back 6.3 s。
+    - 内わけ (タイ語の回): language switches 11.4 s, sidebar widths 19.2 s, selecting results 52.6 s, looking 2.9 s, pictures 4.0 s, tags 5.6 s, limits and collapse 4.3 s, putting back 2.1 s。
+  - 見張りが見ない物: いちばん小さい窓のほかの幅 (880〜1200 pt の間と、1200 pt)。確認が落ち着く場面のほかの、短い間だけ出る形。スクロールの中。字が「…」で省かれる形 (題は、わざと中ほどを省く)。語の途中の折れは、見出しだけを見る (ほかの所は、絵で見る)。見積もりが外れて、ボタンが 2 行に分かれる形 (欠けはしないので、見張りは落とさない。目で見た絵の中には無かった)。
+- **重さ** (`main thread unavailable` の、段階ごとの %。どの回も、アプリは前面でなく、マウスは窓の中。括弧は、作業のノートのフォルダの名前):
+
+| 回 | 対訳 | 日本語だけ | 文字起こし中 (続けて) | 文字起こし中 (1 つずつ・300 ずつ) |
+|---|---|---|---|---|
+| 直す前・日本語 300 行 (`watch-before`) | 11.8 | 7.0 | 17.6 | 6.5 |
+| 直す前・タイ語 300 行 (`th300-measure-nocut`) | 6.2 | 8.4 | 16.2 | 5.6 |
+| 直す前・タイ語 300 行 (`th300-before`) | 5.2 | 3.6 | 9.3 | 3.1 |
+| 直した後・日本語 300 行 (`v-load300`) | 12.2 | 6.4 | 17.8 | 5.7 |
+| 直した後・タイ語 300 行 (`v-th300`) | 6.7 | 8.6 | 18.0 | 5.4 |
+| 直した後・日本語 3000 行 (`v-check-ui`) | 6.5 | 3.7 | 8.2 | 3.1 |
+| 直した後・日本語 3000 行 (`final/check-ui`。終わりの木) | 7.9 | 4.8 | 10.4 | 3.3 |
+
+  - 3000 行の回で SLOW の行は出ていない。**この表だけで前と後を比べない** (初めに書いた「直した後の値は、その開き (タイ語の 2 回の 9.3%・16.2%) の中に在る」は誤りだった: 直した後の 17.8%・18.0% は、その 2 回の外)。回を増やした比べは、次の項目。
+- **重さ (回を増やした比べ。12-15)**: 元は、作業のノートに残っている手元の回の出力 60 個 (`round51-layout/` の 31 個と `round52-width/` の 29 個) の、`UI LOAD: action "append 1 segment to the selected running job"` と `"burst: 300 segments delivered at once to the selected running job"` の中央値。画面が点いていたかは、回の時刻を `pmset -g log` の「Display is turned on/off」と比べた。
+
+| 回 | 数 | 行を 1 つ足す (中央値) | 300 行をいっぺんに足す (中央値) |
+|---|---|---|---|
+| 画面が点いている・並べ方を直す前 (12-14 15:55〜23:51 の 43 回。300 行と 3000 行、いろいろな言語) | 43 | 54.6〜93.2 ms | 62.9〜128.7 ms |
+| 画面が点いている・直した後 (`v-load300`・`v-th300`・`v-check-ui`・`final/check-ui` の測る部分) | 4 | 78.5〜91.1 ms | 79.5〜96.8 ms |
+| 画面が眠っている・直した後 (下の「言語ごとの回」の 13 回) | 13 | 242.4〜385.1 ms | 422.7〜584.7 ms |
+| 画面が眠っている・直す前 | 0 | (回が無い) | (回が無い) |
+
+  - 画面が点いている間は、直した後の 4 回の値が、直す前の 43 回の幅の中に在る。
+  - メインスレッドが使えなかった割合 (文字起こし中・一定の速さの段階): 画面が点いている 300 行の回は、直す前の 10 回が 9.3〜21.4%、直した後の 2 回が 17.8・18.0% (幅の中)。3000 行は、直す前の 3 回 (続き 44 の終わりの木) が 7.6・10.8・10.7%、直した後の 2 回が 8.2・10.4% (幅の中)。
+  - **画面が眠っている間は、行を足す操作が、点いている時の 3〜6 倍かかった** (13 回とも。日本語のほかの 12 の言語すべて。300 行でも 3000 行でも)。目安 (SLOW) は超えていない。
+    - 内わけ (フランス語 3000 行の 1 回目の `append detail "burst" 1 of 3`): `apply 0.4 ms, scrollTo calls 1 (total 46.6 ms), idle after 566.3 ms, turns 2 (longest 566.0 ms), row inits 337, row bodies 20`。画面が点いていた日本語 3000 行の回は `apply 0.3 ms, scrollTo calls 1 (total 6.6 ms), idle after 86.9 ms, turns 2 (longest 86.8 ms), row inits 319, row bodies 0`。行を作る数は同じくらいで、時間だけが長い。モデルに足す時間 (`apply`) は同じ。
+    - 変わらなかった物: 再生の時刻が進む操作 (`time tick`) の中央値は、眠っている回で 19.2〜19.5 ms、点いている回で 19.7 ms。選んでいない結果に足す操作は 0.7〜1.0 ms。
+    - 文字起こし中の段階の割合 (300 行をいっぺんに足す段階): 眠っている回は 19.3〜28.9%、点いている回は 3.1〜6.8%。
+    - 段 2 (横の見張りを含む) の時間: 眠っている回は 178〜219 秒、点いている回は 102〜103 秒。
+  - **見分けていない事**: 画面が眠っている間の長さに、今回の直し (並べ方) が関わるか。直す前のアプリを、画面が眠っている間に走らせた回が 1 つも無い (ノートの 60 回のうち、眠っている間の回は、この 13 回だけ)。見分ける用意 (直す前のコミット `db141c9` の木を、作業用の置き場に取り出した) までは行ったが、言語ごとの回が終わった時 (3:03) から、この会話が 7:32 まで止まっていて、その間に画面が点いた (7:31:43。利用者が Mac を使い始めた)。画面を眠らせる命令は、利用者の作業を止めるので、走らせていない。
+  - **見立て (測っていない)**: `apply` と `time tick` が変わらず、行を作って並べる所だけが長いので、画面が眠っている (鍵が掛かっている) 間の、描く側の遅さに見える。直す前のアプリでも同じになるかは、走らせないと分からない。
+  - 前の CI (run 49263079566 = 直す前の木。Xcode 16.2 の列。macOS 15.8.3・3 コア・7 GB の仮想の Mac) の同じ行: 3000 行の段で、1 つ足す 中央値 76.6 ms・300 行 72.7 ms・割合 1.8 / 2.2 / 4.8 / 4.8 %。8000 行の段で、81.4 ms・40.2 ms・5.3 / 2.6 / 3.3 / 4.1 %。直した後の CI の値は、まだ無い (下の「CI」)。
+- **絵で見た事** (直す前 = `round52-width/watch-before/shots/`、後 = `round52-width/final/check-ui/shots/`。同じ名前の絵が、同じ場面):
+  - `67-sidebar-360-bilingual-de.png` (左の列 360・対訳): 直す前は、題が「画…0 行)」、数の見出しが「Verarbei/tung」「Abschnitt/e」と折れ、検索の欄の薄い字が「Ergebnisse durchsu」で切れ、4 つ目のチェックが窓の右で欠けていた。後は、題が全部見え、数の見出しは 2 行目に 1 行ずつ、検索の欄は行の幅いっぱいで「Ergebnisse durchsuchen」が全部見え、チェック 4 つは次の行に並び、ボタン (印だけ) の右端は、ほかの行の右端にそろう。
+  - `67-…-ru.png`: 後は、数の見出し (Длительность・Обработка・Скорость・Фрагменты) が 2 行目に 1 行ずつ、チェック 4 つ (終わりは「Краткое содержание」) が欠けずに 1 行。
+  - `67-…-th.png`・`67-…-ja.png`: 題が 1 行目、数が 2 行目。検索の欄とチェック 4 つが 1 行に入り、ボタンの右端がそろう。
+  - `68-sidebar-220-tagged-fr.png` (左の列 220・タグのボタンつき): 直す前は、左の検索の欄が「Rechercher dans tous」で切れ、結果の検索の欄は「Résultats de la recherche」(名詞)。後は「Rechercher partout」「Rechercher dans les résultats」が全部見える。
+  - `68-…-it.png`: 左の検索の欄「Cerca in tutti i risultati」(変えていない訳) が、タグのボタンの横で全部見える (見張りの値: 134 pt / 138 pt)。
+  - **39 枚 (終わりの木の `make check-ui` の、66・67・68 が 13 の言語ずつ。`round52-width/final/check-ui/shots/`) を、AI (Sonnet) が 1 枚ずつ見た** (12-15 の朝。人の目ではない)。探した形: 語の途中の折れ・見出しの 1 組の割れ / 題がほとんど読めない省かれ方 / 窓の右端での欠け / ボタンの列が右へ出る・余白に入る / 検索の欄の薄い字の切れ (左の欄・右の欄) / 重なり。**AI の読みでは、39 枚とも、見つからなかった**。ボタンの列が 2 行に分かれた絵も無い (39 枚とも 1 行。見張りは、この形を落とさない)。
+    - 題がいちばん短く省かれた絵: インドネシア語の 66 と 68 で「画面の重…, 3000 行)」(始めと終わりは読める)。
+    - 操作の列の並びは、絵によって 2〜3 行: 67 (左の列 360) の en・de・fr・es・pt・ru・vi・id は「検索の欄だけの行 → チェックの行 → ボタンの列」の 3 行、67 の ja・it・ko・zh・th と、66・68 は「検索の欄とチェックの行 → ボタンの列」の 2 行。66・68 の es・pt・ru は、数の見出しが、題の下の行へまとまりごと移っている。
+  - 主の会話が自分で見た絵は、そのうちの 7 枚ほど (de・ru・th・ja の 67、fr・it の 68 など) と、300 行の `final-de300/shots/67-sidebar-360-bilingual-de.png` (題「画面の重さの確認 (対訳, 300 行)」が 1 行目に全部、数の見出し (Länge 12:30・Verarbeitung 1.0 s・Tempo 750×・Abschnitte 300) が 2 行目に折れずに、検索の欄は 1 行を使い「Ergebnisse durchsuchen」が全部、4 つのチェックが次の行に欠けずに、印だけのボタンの列は右端がそろう。左の欄は「Alles durchsuchen」)。
+  - **絵で見つけた、別の事 (直していない)**: 67 の絵 (左の列を 360 pt にした形) では、左の列の上端 (ツールバーのすぐ下) の、左から 221〜360 pt の所に、細い横の線が 1 本見える (13 の言語とも)。直す前の絵 (`watch-before/shots/67-sidebar-360-bilingual-de.png`) の同じ所にも、同じ幅の段が在る (ツールバーの色の帯と、その下の線)。今回の並べ方の直しで出た物ではない。確認が左の列の幅をコードで変えた時の形で、人が手で広げた時にも出るかは、見ていない。原因は調べていない。
+- **CI の 3000 行の段の上限** (決めた形): 10 → 20 分。理由: 「重い」(終了コード 5) の時は、同じ段の中でもう 1 回測るので、2 回分が入る長さが要る。1 回が 7 分を超えていて (run 49263079566: 3000 行の段は、Xcode 26.3 の列で 7 分 2 秒、Xcode 16.2 の列で 7 分 5 秒。ジョブの全体は 41 分 53 秒・43 分 3 秒)、10 分は、測り直しが終わる前に止められる長さになっていた。横の見張りで、1 回は 1 分ほど延びる見込み (段 2 が、手元で 35 → 102 秒。CI の段 2 は、足す前 38.1 秒)。ほかの段と合わせて、ジョブの上限 (60 分) の内に収まる長さ。段を分ける形は、採らなかった (延びる分が 1 分ほどで、上限を変えるだけで足りる為)。
+- **走らせた命令と出力の要点** (終わりの木 = コミット `0fdad7a` と同じ中身):
+  - `swift test`: `Executed 1205 tests, with 0 failures (0 unexpected) in 97.009 (97.044) seconds` (`.github/workflows/build.yml` を変える前)。build.yml を変えた後、それを読む `UILoadExitTests` だけを走らせて `Executed 4 tests, with 0 failures`。手元の Swift は 6.0.3。記録を書いた後の、終わりの `swift test`: 1205 件で失敗 0 (`Executed 1205 tests, with 0 failures (0 unexpected) in 97.634 (97.671) seconds`。12-15 7:50。手元)。
+  - `make app` → `make check-ui` (日本語の画面・3000 行・音声つき): 終了コード 0。`UI LOAD OK`。`make: *** [check-ui] Error` の行は無い。SLOW・FAILED の行は無い。0:40:12 → 0:49:45 (9 分 33 秒。途中の 0:44:43 に画面が眠った)。OK の行は 25 個: LIBRARY・AUDIT FLOW・RETRANSLATE・TARGET・MODELS・LIBRARY SEARCH・FILLER・OUTLINE・REPLACE・MARK・ORGANIZE・ASK・MINUTES・SPEAKERS・MEETING・LANGUAGE・UNTRANSCRIBED・PRACTICE・CHAT・VOICE・AGENT・ADAPTER MESSAGE・ACTIONS・LAYOUT の 24 個の `… CHECK OK` と、`UI LOAD OK`。絵は 97 枚 (前の回は 71 枚。足された 26 枚 = 67 と 68 が、13 の言語ずつ)。`REAL SETTINGS: unchanged`。`UI LOAD: row hover changes 119 (the mouse pointer was inside the main window at 9 of 9 checks; the app was active at 0, the main window was key at 0)`。
+  - **ほかの 12 の言語から始める回** (12-15 0:52〜3:03。1 度に 1 つ): フランス語・ロシア語は 3000 行、ほかの 10 (de・es・it・pt・vi・th・id・en・ko・zh) は 300 行。どれも、今の木 (`0fdad7a` と同じ中身) のアプリ、音声つき、絵つき。命令は、作業のノートの台本 `run-languages.sh` (出力は `round52-width/final-<言語><行>/out.txt`、絵は同じフォルダの `shots/`)。**13 回とも、Mac の画面が眠っている間に走った** (画面は 0:44:43 に眠り、7:31:43 に点いた = `pmset -g log`。眠っている間は `ioreg` の `CGSSessionScreenIsLocked` が Yes)。人の入力の行 (`UI LOAD: note:`) は、どの回にも無い。
+
+| 回 | 時刻 | 終了コード | OK の行 | 落ちた段 | 場面・横の食い違い・見出しの折れ | 段 2 | 絵 |
+|---|---|---|---|---|---|---|---|
+| fr 3000 (`final-fr3000`) | 0:52〜1:05 | 記録なし (台本の誤り。終わりの行は `UI LOAD OK`) | 25 | 無し | 131・0・0 | 218.8 s | 97 |
+| ru 3000 (`final-ru3000`) | 1:05〜1:16 | 0 | 25 | 無し | 131・0・0 | 210.7 s | 97 |
+| de 300 | 1:16〜1:26 | 7 | 20 | いつもの 4 つ | 131・0・0 | 206.8 s | 89 |
+| es 300 | 1:26〜1:36 | 7 | 20 | いつもの 4 つ | 131・0・0 | 196.4 s | 89 |
+| it 300 | 1:36〜1:46 | 7 | 20 | いつもの 4 つ | 131・0・0 | 194.7 s | 89 |
+| pt 300 | 1:46〜1:55 | 7 | 20 | いつもの 4 つ | 131・0・0 | 187.9 s | 89 |
+| vi 300 | 1:55〜2:05 | 7 | 20 | いつもの 4 つ | 131・0・0 | 193.5 s | 89 |
+| th 300 | 2:05〜2:14 | 7 | 20 | いつもの 4 つ | 131・0・0 | 178.9 s | 89 |
+| id 300 | 2:14〜2:23 | 7 | 20 | いつもの 4 つ | 131・0・0 | 188.3 s | 89 |
+| en 300 | 2:23〜2:33 | 7 | 20 | いつもの 4 つ | 131・0・0 | 185.1 s | 89 |
+| ko 300 | 2:33〜2:42 | 7 | 20 | いつもの 4 つ | 131・0・0 | 178.1 s | 89 |
+| zh 300 | 2:42〜2:52 | 7 | 20 | いつもの 4 つ | 131・0・0 | 192.9 s | 89 |
+| fr 3000 のもう 1 回 (`final-again-fr3000`) | 2:52〜3:03 | 0 | 25 | 無し | 131・0・0 | 204.0 s | 97 |
+
+  - 「いつもの 4 つ」= 300 行ではいつも落ちる段 (OUTLINE・ASK・MINUTES・SPEAKERS。どれも `the large result has 300 rows`)。ほかに落ちた段は無い。SLOW・NG・`screenshot failed` の行は、13 回とも無い。
+  - **13 回とも、`LAYOUT CHECK OK`・`MODELS CHECK OK`・`TARGET CHECK OK`**。フランス語の MODELS の段 (`MODELS: Settings: the LLM tab shows the same names: ok (… chat "Votre fichier : selftest-models-check.gguf" shown …)`) と、ロシア語の TARGET の 7 つの段は、3000 行で通った (フランス語は 2 回)。
+  - 13 回とも、横の見張りは `131 scenes`・`0 width problems`・`more than one line in 0 scenes`。いちばん余りの小さい薄い字は、どの回も同じ (イタリア語・左の列 220・タグつき: 134 pt が 138 pt に入る)。
+  - フランス語の 1 度目に終了コードの記録が無い訳: 走らせる台本 (`run-languages.sh`) の誤り (zsh では `status` は読むだけの変数で、終了コードを受ける行で台本が止まった)。台本を直して残りを走らせ直し、フランス語は終わりにもう 1 回走らせた (終了コード 0)。`UI LOAD OK` の行は、コード (`UILoadSelfTest.swift:266`) で、終了コードが 0 の時だけ足す行。
+  - **CI (1 度目の push)**: コードの 7 つのコミットは、12-15 1:17 に push した (`db141c9..0fdad7a`)。build の run `49332811910` は、**何も走らないまま取り消された**: 2 列 (Xcode 16.2・Xcode 26.3) とも `cancelled`・`steps 0` (2026-12-14T16:17:38Z に待ち始め、16:32:39Z に取り消し = 15 分。GitHub の macOS の実行機が付かなかった形。コードの失敗ではない。見張りの台本 `tools/ci-watch/watch-build.sh` の出力: `cancelled without a runner: 2 job(s). This is not a code failure.`)。run の結果は `failure` と出る。同じ push の `links` (run `49332812058`) は success。走らせ直す命令 (`gh run rerun 49332811910 --failed`) は、門が利用者に確認を出す命令なので、走らせていない。記録の push (README を変えるので、build が起きる) で、同じコードの build が、新しく走る。
+  - CI (記録の push の後): 【未: 記録の push の後の、CI の build の run の番号と、2 列の結果】。
+- **確かめていない事・直していない気づき**:
+  - 見張りが見ない物 (上の「見張り」の終わり)。39 枚の絵は、39 枚とも AI (Sonnet) が見た。人の目では見ていない (主の会話が自分で見たのは 7 枚ほど)。
+  - 詳細の列が求める高さが 239 → 360 pt に増えた訳。
+  - 印だけの形の時の、読み上げの名前 (accessibilityLabel)。印だけのボタン 9 つの名前とツールチップを、動かして読む確かめ。
+  - 画面が眠っている間の重さを、直す前のアプリと比べていない (上の「重さ (回を増やした比べ)」の「見分けていない事」)。
+  - フランス語の 3000 行の 1 度目の回は、終了コードの記録が無い (台本の誤り。2 度目は終了コード 0)。
+  - **直していない気づき (a)**: 画面が眠っている間は、文字起こし中の結果に行を足す操作が、点いている時の 3〜6 倍かかる (上の「重さ (回を増やした比べ)」。目安は超えていない)。
+  - **直していない気づき (b)**: 左の列を 360 pt にした絵 (67) の、左の列の上端の細い線 (上の「絵で見た事」の終わり。直す前の絵にも在る)。
+  - **直していない気づき (c)**: CI の 1 度目の run (49332811910) が、実行機が付かずに取り消された (コードの失敗ではない。走らせ直す命令は、門が確認を出すので走らせていない)。
+  - 14 個の訳 (左の検索の欄 6 つ・結果の検索の欄 8 つ) と、ドイツ語の 2 つの文は、AI の訳で、その言語を話す人は確かめていない。逆向きの訳で意味を見たのも AI。
+  - 呼びかけの形と食い違う行 (ドイツ語の du 16 行など。上の「気づき 5」の一覧)。直していない (利用者の OK が出ていない)。
+  - ほかの欄の薄い字の、軽い注意 4 つ (上の「B」の終わり)。直していない (利用者の OK が出ていない)。
+  - 日本語の訳の表は 998 行、ほかは 982 行 (日本語だけ 16 行多い。原因は見ていない)。
+  - 英語の鍵 `"Search results"` は、複数形で、名詞にも動詞にも読める (英語の画面では、そのまま出る)。鍵は変えていない。
+  - 2 つの README (日本語の `README.md`・英語の `README.en.md`) の「検証状況」の、窓の中身の見張りの行の終わりの古い句 (CI の結果は後で見る、の形) は、この記録で、両方とも、run 49263079566 の結果 (2 列とも success) に書き換えた。英語の側には、この回のほかの直し (新しい 3 つの行・TARGET と MODELS の行・「既知の制限」の 3 つの項目・「構成」の木の新しいファイルの行) も、同じ中身で写した。
+- **利用者に決めてもらう事** (`docs/HANDOFF.md` に書いた): main へのマージ (左の列の案内の直しを含む)。呼びかけの形が食い違う行 (ドイツ語 16 行・フランス語 2 行・ロシア語 2 行など) を直すか。ほかの欄の薄い字の、軽い注意 4 つを直すか。
