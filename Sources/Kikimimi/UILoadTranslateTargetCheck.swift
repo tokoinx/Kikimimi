@@ -81,25 +81,25 @@ extension LoadRun {
             return finishTarget(lines, failure: failure)
         }
         let ja = TranslationTarget.displayName(for: "ja"), en = TranslationTarget.displayName(for: "en")
-        let fr = TranslationTarget.displayName(for: "fr")
 
         // 2. 訳す所が無い: 「訳す先: 日本語」のメニューが出ていて、「日本語に翻訳」は押せない。理由の文の条件が立つ。行の「訳」は無い
-        let jaMenu = menuButton(target: "ja", in: window)
-        // 「〇〇に翻訳」のボタン: 窓の中の本物のボタン (メニューの右隣) と、画面が描いた字・押せるか・理由の 1 行 (UILoadHooks)
-        let jaButton = jaMenu.flatMap { buttonRight(of: $0, in: window) }
+        // メニューと「〇〇に翻訳」のボタンは、字でなく印で探す (印だけの並べ方でも見つかる)。メニューの題は、別に見る
+        let jaMenu = targetMenu(expect: "ja", job: job, in: window)
+        // 「〇〇に翻訳」のボタン: 窓の中の本物のボタンと、画面が描いた字・押せるか・理由の 1 行 (UILoadHooks)
+        let jaButton = SelfTestMark.button(SelfTestMark.translateButton, in: window)
         let jaSeen = UILoadHooks.translateControls
         let jaReason = L("This result is already in %@. Choose another language to translate it.", ja)
         let jaStats = job.transcript.map { model.translationStats(of: $0, in: job) } ?? Transcript.TranslationStats()
         let jaRows = rows(of: job).filter(\.canTranslate).count
         step("a Japanese result with the Japanese target: the menu is shown, the button is disabled with a reason",
-             jaMenu != nil && jaButton?.isEnabled == false && jaSeen?.jobID == job.id
+             jaMenu.ok && jaButton?.isEnabled == false && jaSeen?.jobID == job.id
                 && jaSeen?.title == L("Translate to %@", ja) && jaSeen?.enabled == false && jaSeen?.reason == jaReason
                 && jaStats.nothingToTranslate && jaRows == 0,
-             "menu \(jaMenu.map { "\"\(SelfTestUI.title(of: $0))\"" } ?? "not found"), "
+             "\(jaMenu.detail), "
                 + "button in the window \(jaButton.map { $0.isEnabled ? "enabled" : "disabled" } ?? "not found"), "
                 + "drawn \(describe(jaSeen, job: job)), nothing to translate \(jaStats.nothingToTranslate), "
                 + "rows with \"Translate line\" \(jaRows) (expected 0)"
-                + (jaMenu == nil || jaButton == nil ? ", buttons \(SelfTestUI.buttonDetails(in: window))" : ""))
+                + (jaMenu.button == nil || jaButton == nil ? ", buttons \(SelfTestUI.buttonDetails(in: window))" : ""))
         if let screenshots {
             lines.append(shot("48-target-nothing-to-translate", in: window, to: screenshots))
         }
@@ -108,20 +108,20 @@ extension LoadRun {
         model.requestTranslationTarget("en", for: job)
         await settle()
         let enTarget = job.transcript.map { model.translationTarget(for: $0, in: job) }
-        let enMenu = menuButton(target: "en", in: window)
-        let enButton = enMenu.flatMap { buttonRight(of: $0, in: window) }
+        let enMenu = targetMenu(expect: "en", job: job, in: window)
+        let enButton = SelfTestMark.button(SelfTestMark.translateButton, in: window)
         let enSeen = UILoadHooks.translateControls
         let enRows = rows(of: job).filter(\.canTranslate).count
         let otherTarget = other.transcript.map { model.translationTarget(for: $0, in: other) }
         step("choosing English changes only this result",
-             model.translationLanguage == "ja" && enTarget == "en" && enButton?.isEnabled == true && enMenu != nil
+             model.translationLanguage == "ja" && enTarget == "en" && enButton?.isEnabled == true && enMenu.ok
                 && enSeen?.jobID == job.id && enSeen?.title == L("Translate to %@", en) && enSeen?.enabled == true
                 && enSeen?.reason == nil
                 && enRows == sources.count && otherTarget == "ja" && model.retranslateRequest == nil
                 && job.transcript?.translationLanguage == nil,
              "setting \(model.translationLanguage) (expected ja), target \(enTarget ?? "none") (expected en), "
                 + "button in the window \(enButton.map { $0.isEnabled ? "enabled" : "disabled" } ?? "not found"), "
-                + "drawn \(describe(enSeen, job: job)), menu \(enMenu != nil ? "shown" : "not found"), "
+                + "drawn \(describe(enSeen, job: job)), \(enMenu.detail), "
                 + "rows with \"Translate line\" \(enRows) (expected \(sources.count)), other result \(otherTarget ?? "none") (expected ja), "
                 + "confirmation \(model.retranslateRequest == nil ? "none" : "asked")"
                 + (enButton == nil ? ", buttons \(SelfTestUI.buttonDetails(in: window))" : ""))
@@ -197,6 +197,8 @@ extension LoadRun {
         }
         _ = await SelfTestUI.wait(seconds: 3) { window.attachedSheet == nil }
         let frTranslations = job.transcript?.segments.map(\.translation) ?? []
+        // 報告だけに使う (この段の通る・落ちるには入れない。前と同じ)
+        let frMenu = targetMenu(expect: "fr", job: job, in: window)
         let autoVersions = job.versions.filter { $0.origin == .beforeRetranslation }.count
         step("translating again into French keeps one version and replaces the translation",
              alertAgain && proceedPressed && retranslated && autoVersions == 1
@@ -204,7 +206,7 @@ extension LoadRun {
              "alert shown \(alertAgain), \"\(L("Translate again"))\" pressed \(proceedPressed), finished \(retranslated), "
                 + "versions before translating again \(autoVersions) (expected 1), "
                 + "translations \(frTranslations == french.map { Optional($0) } ? "French as expected" : "\(frTranslations)"), "
-                + "setting \(model.translationLanguage) (expected ja), menu \(menuButton(target: "fr", in: window) != nil ? "says \(fr)" : "not found")")
+                + "setting \(model.translationLanguage) (expected ja), \(frMenu.detail)")
 
         // 7. 監査・翻訳の最中は、「訳す先」を選べない (LLM の代わりが答えるのを遅らせ、最中に見る)
         model.select(other)
@@ -216,14 +218,14 @@ extension LoadRun {
         model.translate(other)
         let busy = other.isPostActive
         await settle()
-        let busyMenu = menuButton(target: "en", in: window)
+        let busyMenu = targetMenu(expect: "en", job: other, in: window)
         let blocked = model.translationTargetBlockedReason(other)
         model.requestTranslationTarget("de", for: other)
         let keptChoice = other.chosenTranslationTarget == "en"
         step("the menu is disabled during audit or translation",
-             busy && blocked != nil && busyMenu?.isEnabled == false && keptChoice,
+             busy && blocked != nil && busyMenu.ok && busyMenu.button?.isEnabled == false && keptChoice,
              "busy \(busy), reason \(blocked.map { "\"\($0)\"" } ?? "none"), "
-                + "menu \(busyMenu.map { $0.isEnabled ? "enabled" : "disabled" } ?? "not found"), choice kept \(keptChoice)")
+                + "\(busyMenu.detail) \(busyMenu.button.map { $0.isEnabled ? "enabled" : "disabled" } ?? ""), choice kept \(keptChoice)")
         let otherFinished = await waitIdle(other)
         model.llm.selfTestGenerator = standIn
         step("the slow translation finishes", otherFinished && other.transcript?.translationLanguage == "en",
@@ -239,22 +241,26 @@ extension LoadRun {
                                           target: model.translationTarget(for: t, in: job))
     }
 
-    /// 窓の中の「訳す先: 〇〇」のメニュー (字の在るボタン。印だけの並べ方では、読み上げの名前で探す)
-    private func menuButton(target: String, in window: NSWindow) -> NSButton? {
-        let title = TranslationTargetMenu.title(target: target)
-        return SelfTestUI.buttons(in: window).first { SelfTestUI.title(of: $0) == title }
-    }
-
-    /// メニューの右隣の (同じ高さの、いちばん近い) ボタン。「〇〇に翻訳」のボタンは「訳す先」のメニューのすぐ右に置いてある。
-    /// SwiftUI のボタンは NSButton の題が空なので、題では探せない (字は UILoadHooks.translateControls で見る)
-    private func buttonRight(of menu: NSButton, in window: NSWindow) -> NSButton? {
-        let frame = SelfTestUI.screenFrame(of: menu)
-        return SelfTestUI.buttons(in: window)
-            .filter { b in
-                let f = SelfTestUI.screenFrame(of: b)
-                return b !== menu && abs(f.midY - frame.midY) <= 3 && f.minX >= frame.maxX
-            }
-            .min { SelfTestUI.screenFrame(of: $0).minX < SelfTestUI.screenFrame(of: $1).minX }
+    /// 印で探した「訳す先」のメニューと、その題が合っているか。
+    /// 字つきの並べ方 (メニューの NSButton に題が在る) では、その題を見る。印だけの並べ方 (題が空) では、
+    /// 画面が描いた「訳す先」の題 (UILoadHooks.translateControls の menuTitle) を見る。どちらで見たかを報告に書く
+    private func targetMenu(expect target: String, job: Job, in window: NSWindow) -> TargetMenuSeen {
+        let expected = TranslationTargetMenu.title(target: target)
+        guard let button = SelfTestMark.button(SelfTestMark.translationTargetMenu, in: window) else {
+            return TargetMenuSeen(button: nil, ok: false, detail: "menu not found (expected \"\(expected)\")")
+        }
+        let read = SelfTestUI.title(of: button)
+        if !read.isEmpty {
+            let same = UITextMatch.same(read, expected)
+            return TargetMenuSeen(button: button, ok: same,
+                                  detail: "menu \"\(read)\" (labeled)" + (same ? "" : ", expected \"\(expected)\""))
+        }
+        let seen = UILoadHooks.translateControls
+        let drawn = seen.flatMap { $0.jobID == job.id ? $0.menuTitle : nil }
+        let same = drawn.map { UITextMatch.same($0, expected) } ?? false
+        return TargetMenuSeen(button: button, ok: same,
+                              detail: "menu \(drawn.map { "\"\($0)\"" } ?? "drawn for \(seen == nil ? "nothing" : "another result")") (icon only)"
+                                + (same ? "" : ", expected \"\(expected)\""))
     }
 
     /// 画面が描いた「〇〇に翻訳」のボタンの様子 (報告の文)
@@ -296,4 +302,11 @@ final class SlowStandIn: TextGenerating, @unchecked Sendable {
         Thread.sleep(forTimeInterval: seconds)
         return try inner.generate(prompt, shouldCancel: shouldCancel)
     }
+}
+
+/// 印で探した「訳す先」のメニュー (見つからなければ button は nil)。ok は、見つかって題も合っている時
+private struct TargetMenuSeen {
+    let button: NSButton?
+    let ok: Bool
+    let detail: String
 }

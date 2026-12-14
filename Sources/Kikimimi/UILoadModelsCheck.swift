@@ -58,8 +58,8 @@ extension LoadRun {
         // ピッカーは選んだ項目の字を出す (一覧の名前と同じ。おすすめの印つき)
         let fourBName = model.llmListName(id: fourB)
         let seen = UILoadHooks.modelBar
-        let whisperMenu = toolbarButton(in: window) { SelfTestUI.title(of: $0) == whisperName }
-        let llmMenu = toolbarButton(in: window) { SelfTestUI.title(of: $0) == fourBName }
+        let whisperMenu = toolbarButton(in: window) { SelfTestUI.hasTitle($0, whisperName) }
+        let llmMenu = toolbarButton(in: window) { SelfTestUI.hasTitle($0, fourBName) }
         step("two model pickers in the toolbar",
              whisperMenu != nil && llmMenu != nil && whisperName.hasPrefix("Whisper ")
                 && seen?.transcription == whisperName && seen?.llm == fourBName && seen?.showsRoles == true
@@ -87,9 +87,9 @@ extension LoadRun {
             await settle()
             // 部品の「押せない」は、描いた後に少し遅れて付く事があるので、2 秒まで待つ
             _ = await ChatCheck.waitUntil(2) {
-                toolbarButtons(in: window).contains { SelfTestUI.title(of: $0) == twoBName && !$0.isEnabled }
+                toolbarButtons(in: window).contains { SelfTestUI.hasTitle($0, twoBName) && !$0.isEnabled }
             }
-            let matching = toolbarButtons(in: window).filter { SelfTestUI.title(of: $0) == twoBName }
+            let matching = toolbarButtons(in: window).filter { SelfTestUI.hasTitle($0, twoBName) }
             // 押せるかは、元に戻す前の今、読んでおく (戻した後に読むと、押せる側を読んでしまう)
             let blockedEnabled = matching.first?.isEnabled
             let blockedSeen = UILoadHooks.modelBar
@@ -114,8 +114,8 @@ extension LoadRun {
         window.setFrame(frame, display: true)
         await settle()
         let narrowSeen = UILoadHooks.modelBar
-        let narrowWhisper = toolbarButton(in: window) { SelfTestUI.title(of: $0) == whisperName }
-        let narrowLLM = toolbarButton(in: window) { SelfTestUI.title(of: $0) == twoBName }
+        let narrowWhisper = toolbarButton(in: window) { SelfTestUI.hasTitle($0, whisperName) }
+        let narrowLLM = toolbarButton(in: window) { SelfTestUI.hasTitle($0, twoBName) }
         step("at 880 pt both pickers stay in the toolbar",
              narrowWhisper != nil && narrowLLM != nil && narrowSeen?.showsRoles == false,
              "Whisper picker \(narrowWhisper.map { "\(Int(SelfTestUI.screenFrame(of: $0).width)) pt" } ?? "not found"), "
@@ -137,7 +137,7 @@ extension LoadRun {
         await settle()
         if let chatWindow {
             let sameName = model.sameAsAuditLLMName
-            let chatMenu = SelfTestUI.buttons(in: chatWindow).first { SelfTestUI.title(of: $0) == sameName }
+            let chatMenu = SelfTestUI.buttons(in: chatWindow).first { SelfTestUI.hasTitle($0, sameName) }
             step("the chat window shows the chat LLM picker",
                  chatMenu != nil && UILoadHooks.chatLLMMenuName == sameName && sameName.contains(model.llmName(id: twoB)),
                  "picker \(chatMenu.map { "\"\(SelfTestUI.title(of: $0))\"" } ?? "not found"), drawn \"\(UILoadHooks.chatLLMMenuName ?? "nothing")\", "
@@ -149,7 +149,7 @@ extension LoadRun {
                     && model.currentLLM.id == twoB && UILoadHooks.chatLLMMenuName == fourBName,
                  "\(pickedFourB), chatLLMModelID \"\(model.chatLLMModelID)\" (expected \(fourB)), llmModelID \(model.llmModelID) (expected \(twoB)), "
                     + "drawn \"\(UILoadHooks.chatLLMMenuName ?? "nothing")\"")
-            let chatMenuAfter = SelfTestUI.buttons(in: chatWindow).first { SelfTestUI.title(of: $0) == fourBName }
+            let chatMenuAfter = SelfTestUI.buttons(in: chatWindow).first { SelfTestUI.hasTitle($0, fourBName) }
             let pickedSame = chatMenuAfter.map { choose(sameName, in: $0) } ?? "the chat picker was not found after choosing"
             await settle()
             step("the chat picker returns to the same LLM as audit & translation",
@@ -176,11 +176,13 @@ extension LoadRun {
             let auditTitle = model.llmListName(id: twoB)
             let chatTitle = model.llmListName(id: "file:" + file)
             let titles = SelfTestUI.buttons(in: settings).map { SelfTestUI.title(of: $0) }
+            // AppKit は、ピッカーの題の改行しない空白を、ふつうの空白に変えて返すので、そろえて比べる
+            func shown(_ title: String) -> Bool { titles.contains { UITextMatch.same($0, title) } }
             let toolbarChatName = model.chatLLMName
             step("Settings: the LLM tab shows the same names",
-                 titles.contains(auditTitle) && titles.contains(chatTitle) && toolbarChatName == chatTitle,
-                 "audit & translation \"\(auditTitle)\" \(titles.contains(auditTitle) ? "shown" : "not shown"), "
-                    + "chat \"\(chatTitle)\" \(titles.contains(chatTitle) ? "shown" : "not shown"), "
+                 shown(auditTitle) && shown(chatTitle) && UITextMatch.same(toolbarChatName, chatTitle),
+                 "audit & translation \"\(auditTitle)\" \(shown(auditTitle) ? "shown" : "not shown"), "
+                    + "chat \"\(chatTitle)\" \(shown(chatTitle) ? "shown" : "not shown"), "
                     + "pickers \(titles.filter { !$0.isEmpty })")
             if let screenshots {
                 lines.append(shot("52-settings-llm-tab", in: settings, to: screenshots))
@@ -191,8 +193,8 @@ extension LoadRun {
             let transcriptionTitles = SelfTestUI.buttons(in: settings).map { SelfTestUI.title(of: $0) }
             step("Settings: the transcription tab shows the same Whisper name",
                  whisperTitle.hasPrefix("Whisper ") && whisperTitle.contains(model.transcriptionModelName)
-                    && transcriptionTitles.contains(whisperTitle),
-                 "\"\(whisperTitle)\" \(transcriptionTitles.contains(whisperTitle) ? "shown" : "not shown"), "
+                    && transcriptionTitles.contains { UITextMatch.same($0, whisperTitle) },
+                 "\"\(whisperTitle)\" \(transcriptionTitles.contains { UITextMatch.same($0, whisperTitle) } ? "shown" : "not shown"), "
                     + "pickers \(transcriptionTitles.filter { !$0.isEmpty })")
             settings.close()
             await settle()
@@ -248,7 +250,8 @@ extension LoadRun {
     private func choose(_ title: String, in button: NSButton) -> String {
         // ピッカー (NSPopUpButton): 項目を選び、その項目の動きを送る (人が一覧から選んだ時と同じ道)
         if let popup = button as? NSPopUpButton, !popup.pullsDown, let menu = popup.menu {
-            let index = popup.indexOfItem(withTitle: title)
+            // AppKit は、項目の題の改行しない空白を、ふつうの空白に変えて返すので、そろえて比べる
+            let index = popup.itemTitles.firstIndex { UITextMatch.same($0, title) } ?? -1
             guard index >= 0, let item = popup.item(at: index), item.isEnabled else {
                 return "no item \"\(title)\" in the picker (items \(popup.itemTitles))"
             }
@@ -272,7 +275,7 @@ extension LoadRun {
     /// メニューの中 (下の段のメニューも) から、題の合う項目を探す
     private static func item(titled title: String, in menu: NSMenu) -> (NSMenu, Int)? {
         for (index, item) in menu.items.enumerated() {
-            if item.title == title, item.isEnabled { return (menu, index) }
+            if UITextMatch.same(item.title, title), item.isEnabled { return (menu, index) }
             if let sub = item.submenu, let found = Self.item(titled: title, in: sub) { return found }
         }
         return nil

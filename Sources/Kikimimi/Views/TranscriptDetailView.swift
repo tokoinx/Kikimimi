@@ -229,6 +229,8 @@ struct TranscriptDetailView: View {
                 LanguageDetailsButton(analysis: analysis)
             }
         }
+        // 確認用の起動が、見出しの字が 1 行のままかを見るための目印 (ふつうの起動では、何も足さない)
+        .selfTestMark(SelfTestMark.transcriptHeader)
     }
 
     /// 知らせを出す、音の言語の食い違い (食い違いが在り、閉じておらず、文字起こしの最中か終わった結果の時だけ)
@@ -291,7 +293,8 @@ struct TranscriptControls: View {
         if UILoadHooks.isActive {
             UILoadHooks.translateControls = job.status == .done && !transcript.segments.isEmpty
                 ? TranslateControlsSeen(jobID: job.id, title: translateTitle,
-                                        enabled: canTranslate, reason: nothingToTranslateReason)
+                                        enabled: canTranslate, reason: nothingToTranslateReason,
+                                        menuTitle: TranslationTargetMenu.title(target: target))
                 : nil
         }
         return VStack(alignment: .trailing, spacing: 4) {
@@ -314,6 +317,8 @@ struct TranscriptControls: View {
         }
         // 縦は中身の高さのまま (右の欄の中身が変わった時に、この列が縮んだり伸びたりして、一覧の高さを動かさないように)
         .fixedSize(horizontal: false, vertical: true)
+        // 確認が、この列の枠 (左右の端) を知るための印 (確認の最中だけ置く)
+        .selfTestMark(SelfTestMark.transcriptControls)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { height in
@@ -465,6 +470,7 @@ struct TranscriptControls: View {
             TranslationTargetMenu(job: job, target: target, iconOnly: iconOnly)
                 .lineLimit(1)
                 .fixedSize()
+                .selfTestMark(SelfTestMark.translationTargetMenu)
             let title = translateTitle
             Button {
                 model.translate(job)
@@ -477,6 +483,7 @@ struct TranscriptControls: View {
             .fixedSize()
             .help(translateHelp)
             .disabled(!canTranslate)
+            .selfTestMark(SelfTestMark.translateButton)
         }
         Button {
             model.copySelectedText()

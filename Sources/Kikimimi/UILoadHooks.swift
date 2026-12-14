@@ -247,6 +247,8 @@ struct TranslateControlsSeen: Equatable {
     let enabled: Bool
     /// ボタンの列の下の、訳す所が無い理由の 1 行 (出していなければ nil)
     let reason: String?
+    /// 「訳す先」のメニューの題 (印だけの並べ方では、ボタンに字が出ないので、確認は、この値で題を見る)
+    let menuTitle: String
 }
 
 /// 「話している言語が設定と違うようです」の知らせの、描いた時の様子 (確認用)

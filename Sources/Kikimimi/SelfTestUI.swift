@@ -48,9 +48,15 @@ enum SelfTestUI {
         return window.convertToScreen(view.convert(view.bounds, to: nil))
     }
 
-    /// 題で探したボタン
+    /// ボタンの題が、その文と同じか。AppKit は、題の改行しない空白 (フランス語の訳に入る) を、
+    /// ふつうの空白に変えて返す事があるので、両方をそろえてから比べる (UITextMatch)
+    static func hasTitle(_ button: NSButton, _ text: String) -> Bool {
+        UITextMatch.same(title(of: button), text)
+    }
+
+    /// 題で探したボタン (改行しない空白とふつうの空白の違いは見ない)
     static func button(titled title: String, in window: NSWindow) -> NSButton? {
-        buttons(in: window).first { Self.title(of: $0) == title }
+        buttons(in: window).first { hasTitle($0, title) }
     }
 
     /// 既定のボタン (Return で押される物)
