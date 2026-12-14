@@ -1592,10 +1592,11 @@ ALOFA を参考に足す機能の、1 つ目のまとまり。設計は主の会
   - 2026-12-09 に、記録を書いている途中で、利用の上限で作業が止まり、12-14 に続けた。コード (`cf543a0`) は、12-09 にコミットしてあった。push・CI・記録のコミットは、12-14。
   - 止まる前に、記録を書く担当 (Opus) が、8 つの文書のうち 6 つを書いた所で、Bash の命令の許可の窓で止まり、主の会話が止めた (報告は受け取れなかった)。12-14 に、別の担当が、残りの 2 つ (`docs/SKILL-PENDING.md`・`tools/language-clips/README.md`) を書き、上の 2 つの測りを足し、書いてあった 6 つを見直した。
   - 止まっている間に、作業用の置き場 (一時のフォルダ) が片づけられ、次の物が消えた: 測りの出力 (診断の文と報告)・ドイツ語と英語の確認の出力と絵・知らせを入れる前のビルド・測りの音声 (5 分の 20 個・長い 3 個)。**残っているのは、記録に写した値だけ。** 日本語の `make check-ui` の絵 (`build/ui-shots` の 58 枚) は、残っている。
-  - 測り直す時は、`tools/language-clips/` の道具で、音声を作り直す所から (朗読の元の音声が手元に残っているかは、見ていない)。
+  - 測り直す時は、`tools/language-clips/` の道具 (`make.sh` → `mixes.py`) で、音声を作り直す所から。12-14 に見た: 朗読の元は、リポジトリの `Tests/Fixtures/mixed-en-ja.wav` (`mixes.py` の頭の注釈)、読み上げの声 (`say` の Kyoko・Samantha) も、この Mac に在る (`say -v '?'`)。音声は、作り直していない。道具の README (`tools/language-clips/README.md`) の終わりの「朗読の元の音声が手元に残っているかは、見ていません」は、この確かめの前に書いた文で、まだ直していない (`docs/` の外なので、変えると build が走る。次に、コードか README を変える時に直す)。
 - **どう進めたか**:
   - 決まりは、主の会話が、Python の見本 (22 個の試験つき) を先に書いて決め、変える前のアプリの出力 14 個で数えてから、実装を Opus に任せた (段 A = 数え方・Whisper へのつなぎ・診断の出力。段 B = 保存・画面・アプリの確認)。
   - 段 A の後に、同じ 14 個と、設定を変えた 5 回を、入れた後のアプリで走らせ、行が前と同じ事・アプリの数と見本の数が同じ事を見た。
   - 見本は、数え直せる道具として `tools/language-clips/untranscribed.py` に置いた (`--self-test` で `SELF-TEST OK (22 cases)`)。
   - 段 B の後に、アプリの確認の出力を、主の会話が読み、5 つ目の段が「見ないまま ok」だった事を見つけて、原因と直し方を添えて任せ直した (上の「アプリの確認」の終わり)。ほかの言語の見た目は、ドイツ語の確認を走らせて見た (上の「確かめていない事」と「直していない気づき」)。
-- **CI**: 結果は、push の後に書く。
+- **CI** (12-14): コード `cf543a0` と、記録のコミット cf69c2b を、12-14 14:41 に push した。build (run 49221289158) は、1 回目で、2 列とも success (Xcode 16.2 の列 42 分 31 秒・Xcode 26.3 の列 42 分 57 秒)。2 列とも、`Executed 1175 tests, with 0 failures`・`CHECK OK` 23 行 (`UNTRANSCRIBED CHECK OK` を含む) と `UI LOAD OK` (3000 行・8000 行)・`UI LOAD: narrow window: asked 880, got 880 (65-untranscribed-notice-narrow.png)`・`LEFTOVER APP: none`・安全な起動 A〜N は ok・モンキーの種 1・2 は MONKEY OK・`REAL SETTINGS DIFF: 0 lines`。警告の行 (FAILED・SLOW・ATTENTION) は無い。links (run 49221289142) も success。push の前の、手元の `swift test` (12-14。記録を直した後) は、`Executed 1175 tests, with 0 failures (0 unexpected) in 137.627 (137.692) seconds`。CI の Mac は macOS 15 で、知らせの確認 (`UNTRANSCRIBED CHECK`) が、手元 (macOS 14) のほかでも通った事になる (画面の言語は、日本語だけ)。
+- **12-14 に、記録を読み直して直した所** (主の会話): 言語の確かめが音の全体を VAD に掛ける条件を、コード (`SpokenLanguageDecision.swift` の `shortRecordingSpeech` 150・`sampledVADMinDuration` 270 と、`WhisperContext.swift` の分かれ目) を読んで、「長さが 270 秒以下の録音。言語を固定した設定では、150 秒以上の時だけ」に直した (初めは「発話の在る 270 秒以下の録音」と書いていた)。道具の README の手順に、回ごとの引数を、覚えから書き足しかけたが、確かめられないので、確かな形だけにした。`docs/HANDOFF.md` の、画面のくずれの気づきに、数の見積もりと、直し方の案 (`lineLimit(2)`。試していない) を足した。
