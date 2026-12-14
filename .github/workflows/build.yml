@@ -160,8 +160,12 @@ jobs:
       # 一覧の決まりを破った時の重さ (5〜20 秒) は、何回測っても出るので、2 回目でも落ちる。
       # 1 回目の SLOW の行は、警告としてログと実行の画面に残す。1 回目の出力は build/ui-load-3000-run1.log に残す。
       # ほかの終了コード (止まった・保存の確認・練習の確認など) は、測り直さず、そのまま失敗にする
+      #
+      # 上限は 20 分: 「重い」の時は、この段の中でもう 1 回測るので、2 回分が入る長さにする。
+      # 1 回が 7 分を超える (2026-12-14 の実行で 7 分 5 秒。その後、いちばん小さい窓の横の見張りを足して、手元で 1 分ほど延びた)。
+      # 前の 10 分は、測り直しが終わる前に止められる長さになっていた。ほかの段と合わせて、ジョブの上限 (60 分) の内に収まる長さでもある
       - name: UI load self-test (3000 lines, one line played from a recording, practice check)
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
           run_check() {
             build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 3000 --audio "$PWD/Tests/Fixtures/mixed-en-ja.wav" --report build/ui-load-3000.txt --screenshots build/ui-shots

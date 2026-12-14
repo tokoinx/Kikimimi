@@ -278,7 +278,11 @@ extension LoadRun {
     /// 段 2: アプリが許すいちばん小さい窓にして、画面の言語を順に切り替え、言語ごとに 3 つの結果
     /// (対訳の結果 → 文字起こし中の結果 → 理由の 1 行が出る日本語だけの結果。訳す先も日本語) を選んで、どの列も窓の高さに
     /// 収まる事を見る (対訳の結果の操作の列や、文字起こし中の進み具合の所にも、後から同じ形の文が足されうるため)。
-    /// 理由の 1 行が出ている事と、絵 66 は、日本語だけの結果の時だけ。終わったら全部を元に戻す
+    /// 理由の 1 行が出ている事と、絵 66 は、日本語だけの結果の時だけ。
+    /// 左の列の幅 3 つ (220・260・360 pt) ごとに同じ事を行い、横の見張り (W1〜W4。UILoadLayoutWidth.swift) も見る。
+    /// 理由の 1 行と絵 66 は、始める前の左の列の幅にいちばん近い幅の時 (前と同じ絵にする。ふつうは 220 pt)。
+    /// 絵 67 は 360 pt の対訳の結果、絵 68 は 220 pt で一時のタグを付けた時。
+    /// 終わったら全部を元に戻す (左の列の幅・一時のタグも)
     private func layoutLanguagesStep(screenshots: URL?) async -> (lines: [String], failed: Bool) {
         let title = "LAYOUT: every screen language at the smallest window:"
         // この段に掛かった時間 (CI の時間を見るため。確認のほかの所と同じ時計)
@@ -319,54 +323,212 @@ extension LoadRun {
         var noReason: [String] = []
         // 列ごとの、いちばん大きい求める高さと、その言語・結果
         var most: [String: (asks: Double, language: String, result: String)] = [:]
-        // 言語ごとに選ぶ結果 (日本語だけの結果を最後に。理由の 1 行と絵は、その時だけ)
+        // 言語ごとに選ぶ結果 (日本語だけの結果を最後に。理由の 1 行と絵 66 は、その時だけ)
         let results: [(job: Job, name: String)] = [(doneBilingual, "finished bilingual result"),
                                                     (running, "running result"),
                                                     (donePlain, "finished plain result")]
-        for language in UILanguage.allCases {
+        // 横の見張り (UILoadLayoutWidth.swift): 左の列の幅ごとに見る
+        let sidebarWidths: [Double] = [220, 260, 360]
+        let sidebarBefore = LayoutWidthWatch.sidebarWidth(in: window)
+        // 理由の 1 行と絵 66 を見る幅: 始める前の幅にいちばん近い幅 (横の見張りを足す前の絵 66 と同じ幅にする)
+        let pictureWidth = sidebarWidths.min { abs($0 - (sidebarBefore ?? 220)) < abs($1 - (sidebarBefore ?? 220)) } ?? 220
+        var width = LayoutProblems()
+        var tally = WidthTally()
+        var widthLines: [String] = []
+        var taggedScenes = 0
+        // 時間の内わけ (CI の時間の上限に関わるので、どこに掛かっているかを 1 行で書く)。
+        // charge(名前) は、前に charge してから今までの時間を、その名前に足す
+        let timeNames = ["language switches", "sidebar widths", "selecting results", "looking", "pictures", "tags",
+                         "limits and collapse", "putting back"]
+        var spent: [String: UInt64] = [:]
+        var lastCharge = UILoadSelfTest.now()
+        func charge(_ name: String) {
+            let now = UILoadSelfTest.now()
+            spent[name, default: 0] += now > lastCharge ? now - lastCharge : 0
+            lastCharge = now
+        }
+        // 縦の見張り (前からの物)。場面ごとに見る
+        func lookVertical(_ scene: String, code: String, result: String) {
+            for seen in LayoutWatch.inspect(fitting: true) {
+                for host in seen.hosts {
+                    if let asks = host.asks, asks > (most[host.column]?.asks ?? -1) {
+                        most[host.column] = (asks, code, result)
+                    }
+                    let outside = host.isOutside
+                    guard outside || seen.asksTooMuch(host) else { continue }
+                    var text = "\(scene): \(seen.name): the \(host.column) asks for"
+                        + " \(Int((host.asks ?? 0).rounded())) pt in a window of \(Int(seen.height.rounded())) pt"
+                    if outside {
+                        text += " (\(Int(host.outTop.rounded())) pt out at the top, \(Int(host.outBottom.rounded())) pt at the bottom)"
+                    }
+                    problems.append(text)
+                }
+            }
+        }
+        for (languageIndex, language) in UILanguage.allCases.enumerated() {
             let code = language.rawValue
             Self.live("layout: language \(code) at the smallest window")
             model.uiLanguage = language
-            for result in results {
-                Self.live("layout: language \(code), the \(result.name)")
-                model.select(result.job)
-                await settle()
-                for seen in LayoutWatch.inspect(fitting: true) {
-                    for host in seen.hosts {
-                        if let asks = host.asks, asks > (most[host.column]?.asks ?? -1) {
-                            most[host.column] = (asks, code, result.name)
-                        }
-                        let outside = host.isOutside
-                        guard outside || seen.asksTooMuch(host) else { continue }
-                        var text = "\(code) (\(result.name)): \(seen.name): the \(host.column) asks for"
-                            + " \(Int((host.asks ?? 0).rounded())) pt in a window of \(Int(seen.height.rounded())) pt"
-                        if outside {
-                            text += " (\(Int(host.outTop.rounded())) pt out at the top, \(Int(host.outBottom.rounded())) pt at the bottom)"
-                        }
-                        problems.append(text)
+            // 窓の中身が作り直されるのを待ってから、左の列の幅を頼む
+            await settle()
+            charge("language switches")
+            for sidebar in sidebarWidths {
+                let side = Int(sidebar)
+                // W4: 頼んだ幅と、実際の左の列の幅 (画面の言語を変えると窓の中身が作り直されるので、分ける部品は毎回探す)
+                Self.live("layout: language \(code), sidebar \(side)")
+                let got = await setSidebarWidth(sidebar, in: window)
+                charge("sidebar widths")
+                if let got, LayoutWidth.aligned(got, sidebar, within: LayoutWidth.widthMatch) {
+                    // 頼んだとおり
+                } else {
+                    width.add(key: "\(code)|\(side)|W4", amount: abs((got ?? 0) - sidebar),
+                              text: "\(code) (sidebar \(side)): asked for a sidebar of \(side) pt, got"
+                                + " \(got.map { "\(LayoutWidth.points($0)) pt" } ?? "no split view")")
+                }
+                // W4 (1 度だけ): いちばん狭い・いちばん広い幅の決まり (220…360)
+                if languageIndex == 0, sidebar == sidebarWidths[0] {
+                    let narrow = await setSidebarWidth(100, in: window)
+                    let wide = await setSidebarWidth(600, in: window)
+                    let back = await setSidebarWidth(sidebar, in: window)
+                    let text = "asked 100 pt, got \(narrow.map { "\(LayoutWidth.points($0))" } ?? "none") pt;"
+                        + " asked 600 pt, got \(wide.map { "\(LayoutWidth.points($0))" } ?? "none") pt"
+                    widthLines.append("LAYOUT:   sidebar limits (\(code)): \(text) (expected 220 or 0, and 360;"
+                                      + " AppKit collapses the sidebar when asked below its smallest width)")
+                    // 100 pt を頼むと、AppKit は左の列をたたむ (0。人が仕切りを左端まで引いた時と同じ)。
+                    // たたまずに 220 pt で止まるのも、決まりどおり。それより狭い幅で止まるのは、決まりが破れている
+                    if !(narrow.map { $0 == 0 || LayoutWidth.aligned($0, 220, within: LayoutWidth.widthMatch) } ?? false)
+                        || !(wide.map { LayoutWidth.aligned($0, 360, within: LayoutWidth.widthMatch) } ?? false)
+                        || !(back.map { LayoutWidth.aligned($0, sidebar, within: LayoutWidth.widthMatch) } ?? false) {
+                        width.add(key: "limits", amount: 1,
+                                  text: "\(code): the sidebar limits are not 220…360 pt: \(text),"
+                                    + " back to \(back.map { "\(LayoutWidth.points($0))" } ?? "none") pt")
+                    }
+                    charge("limits and collapse")
+                }
+                // 結果を選ぶ順: いま選んでいる結果を先にする (選び直して落ち着きを待つ 1 回を省く。見る場面は同じ 3 つ)。
+                // 理由の 1 行と絵 66 を見る幅では、日本語だけの結果を最後にする (前と同じ場面で見る)
+                let current = results.first { $0.job === model.selectedJob }
+                var order = results
+                if let current, !(sidebar == pictureWidth && current.job === donePlain) {
+                    order = [current] + results.filter { $0.job !== current.job }
+                    if sidebar == pictureWidth {
+                        order = order.filter { $0.job !== donePlain } + order.filter { $0.job === donePlain }
+                    }
+                }
+                for (index, result) in order.enumerated() {
+                    let scene = "\(code) (sidebar \(side), \(result.name))"
+                    Self.live("layout: language \(code), sidebar \(side), the \(result.name)")
+                    // 幅を変えた後の落ち着き (setSidebarWidth の中) が済んでいて、もう選んである時は、選び直さない
+                    if !(index == 0 && result.job === model.selectedJob) {
+                        model.select(result.job)
+                        await settle()
+                    }
+                    charge("selecting results")
+                    lookVertical(scene, code: code, result: result.name)
+                    LayoutWidthWatch.look(window: window, scene: scene, key: "\(code)|\(side)|\(result.name)",
+                                          problems: &width, tally: &tally)
+                    charge("looking")
+                    // 絵 67: 左の列 360 (詳細の列がいちばん狭い)・対訳の結果
+                    if let screenshots, side == 360, result.job === doneBilingual {
+                        lines.append(shot("67-sidebar-360-bilingual-\(code)", in: window, to: screenshots))
+                        charge("pictures")
+                    }
+                }
+                if sidebar == pictureWidth {
+                    // 理由の 1 行が出ているか (訳す先の確認と同じく、結果の画面が覚えた「〇〇に翻訳」の様子から読む)
+                    if let seen = UILoadHooks.translateControls, seen.jobID == donePlain.id, seen.reason != nil {
+                        reasonShown += 1
+                    } else {
+                        noReason.append(code)
+                    }
+                    if let screenshots {
+                        // ほかの絵と同じく、撮れた時も撮れなかった時も、行を出す (行の数と絵の枚数を合わせる)
+                        lines.append(shot("66-smallest-window-\(code)", in: window, to: screenshots))
+                    }
+                    charge("pictures")
+                }
+                if side == 220 {
+                    // W3 の、左の検索の欄がいちばん狭い形: タグが 1 つでも在ると、横にタグのメニューが出る。
+                    // 確認用の結果の 1 つに一時のタグを付けて見て、元のタグの並びに戻す (確認用の一時のライブラリだけに書く)
+                    let tagsBefore = donePlain.tags
+                    let libraryTagsBefore = model.libraryTags
+                    model.setTags(tagsBefore + ["selftest-layout-tag"], for: donePlain)
+                    await settle()
+                    charge("tags")
+                    let scene = "\(code) (sidebar \(side), with a tag, \(results[results.count - 1].name))"
+                    LayoutWidthWatch.look(window: window, scene: scene, key: "\(code)|\(side)|tagged",
+                                          problems: &width, tally: &tally)
+                    taggedScenes += 1
+                    charge("looking")
+                    if let screenshots {
+                        lines.append(shot("68-sidebar-220-tagged-\(code)", in: window, to: screenshots))
+                    }
+                    charge("pictures")
+                    // 戻した後の落ち着きは、次の幅を頼む時 (setSidebarWidth の中) に待つ。220 の次は、いつも 260
+                    model.setTags(tagsBefore, for: donePlain)
+                    charge("tags")
+                    if donePlain.tags != tagsBefore || model.libraryTags != libraryTagsBefore {
+                        width.add(key: "\(code)|tags", amount: 1,
+                                  text: "\(code): the tags did not go back (result \(donePlain.tags), expected \(tagsBefore);"
+                                    + " library \(model.libraryTags), expected \(libraryTagsBefore))")
                     }
                 }
             }
-            // 理由の 1 行が出ているか (訳す先の確認と同じく、結果の画面が覚えた「〇〇に翻訳」の様子から読む)
-            if let seen = UILoadHooks.translateControls, seen.jobID == donePlain.id, seen.reason != nil {
-                reasonShown += 1
-            } else {
-                noReason.append(code)
-            }
-            if let screenshots {
-                // ほかの絵と同じく、撮れた時も撮れなかった時も、行を出す (行の数と絵の枚数を合わせる)
-                lines.append(shot("66-smallest-window-\(code)", in: window, to: screenshots))
+            // W4 (1 度だけ、始めの言語で): 左の列をたたむ → 詳細の列が窓の幅いっぱい・W1〜W3 が通る → 戻す → 前と同じ幅
+            if languageIndex == 0 {
+                let widthBefore = LayoutWidthWatch.sidebarWidth(in: window)
+                Self.live("layout: language \(code), collapse the sidebar")
+                if let reason = await setSidebarCollapsed(true, in: window) {
+                    widthLines.append("LAYOUT:   collapsing the sidebar: not tried (\(reason))")
+                } else {
+                    let collapsedWidth = LayoutWidthWatch.sidebarWidth(in: window)
+                    let detail = window.contentView.flatMap { content in
+                        LayoutWatch.hostViews(in: content).first { LayoutWatch.columnName(of: $0) == "detail column" }
+                    }
+                    let detailWidth = detail.map { Double(SelfTestUI.screenFrame(of: $0).width) }
+                    let windowWidth = Double(window.frame.width)
+                    let full = detailWidth.map { LayoutWidth.aligned($0, windowWidth, within: LayoutWidth.widthMatch) } ?? false
+                    let selectedName = results.first { $0.job === model.selectedJob }?.name ?? "selected result"
+                    LayoutWidthWatch.look(window: window, scene: "\(code) (sidebar collapsed, \(selectedName))",
+                                          key: "\(code)|collapsed", problems: &width, tally: &tally)
+                    let restore = await setSidebarCollapsed(false, in: window)
+                    let widthAfter = LayoutWidthWatch.sidebarWidth(in: window)
+                    let same = widthBefore.flatMap { b in widthAfter.map { LayoutWidth.aligned($0, b, within: LayoutWidth.widthMatch) } } ?? false
+                    let text = "sidebar \(widthBefore.map { "\(LayoutWidth.points($0))" } ?? "none") pt → collapsed"
+                        + " \(collapsedWidth.map { "\(LayoutWidth.points($0))" } ?? "none") pt (detail column"
+                        + " \(detailWidth.map { "\(LayoutWidth.points($0))" } ?? "not found") pt of \(LayoutWidth.points(windowWidth)) pt)"
+                        + " → back \(widthAfter.map { "\(LayoutWidth.points($0))" } ?? "none") pt"
+                        + (restore.map { " (could not show it again: \($0))" } ?? "")
+                    widthLines.append("LAYOUT:   collapsing the sidebar (\(code)): \(text)")
+                    if collapsedWidth != 0 || !full {
+                        width.add(key: "collapse", amount: 1, text: "\(code): collapsing the sidebar: \(text)")
+                    }
+                    if restore != nil || !same {
+                        width.add(key: "uncollapse", amount: 1,
+                                  text: "\(code): showing the sidebar again did not give the same width: \(text)")
+                    }
+                }
+                charge("limits and collapse")
             }
         }
         if !noReason.isEmpty {
             problems.append("the reason line was not shown in: " + noReason.joined(separator: ", "))
         }
-        // 元に戻す (言語・窓の枠・選んでいた結果)
+        // 元に戻す (言語・窓の枠・左の列の幅・選んでいた結果)
         Self.live("layout: put the language, the window and the selection back")
         model.uiLanguage = languageBefore
         window.setFrame(frameBefore, display: true)
+        await settle()
+        if let sidebarBefore {
+            let back = await setSidebarWidth(sidebarBefore, in: window)
+            if !(back.map { LayoutWidth.aligned($0, sidebarBefore, within: LayoutWidth.widthMatch) } ?? false) {
+                problems.append("the sidebar did not go back to \(LayoutWidth.points(sidebarBefore)) pt"
+                                + " (it is \(back.map { "\(LayoutWidth.points($0))" } ?? "not found") pt)")
+            }
+        }
         model.select(selectedBefore)
         await settle()
+        charge("putting back")
         if model.uiLanguage != languageBefore {
             problems.append("the screen language did not go back to \(languageBefore.rawValue)")
         }
@@ -375,6 +537,28 @@ extension LoadRun {
             problems.append("the window did not go back to \(Int(frameBefore.width))x\(Int(frameBefore.height))"
                             + " (it is \(Int(window.frame.width))x\(Int(window.frame.height)))")
         }
+        // 横の見張りの、見た物の数と、いちばん余りが小さかった所 (通った時も書く。後で比べるため)
+        widthLines.insert("LAYOUT:   widths: \(tally.scenes) scenes (\(UILanguage.allCases.count) languages x \(sidebarWidths.count)"
+                          + " sidebar widths \(sidebarWidths.map { "\(Int($0))" }.joined(separator: "/")) x \(results.count) results,"
+                          + " \(taggedScenes) with a tag, and the collapsed sidebar); \(tally.leaves) leaves, \(tally.buttons) buttons"
+                          + " in the controls row (the row was not found in \(tally.controlsMissing) scenes), \(tally.placeholders) placeholders;"
+                          + " sidebar started at \(sidebarBefore.map { "\(LayoutWidth.points($0))" } ?? "none") pt;"
+                          + " \(width.count) width problems", at: 0)
+        widthLines.insert("LAYOUT:   tightest leaf to the right edge of its column: \(tally.tightestLeaf?.text ?? "none");"
+                          + " tightest placeholder: \(tally.tightestField?.text ?? "none")", at: 1)
+        // W5: 見出しの葉の数・いちばん高い葉・高さごとの数・1 行を超えた場面の数 (言語ごと)
+        let heights = tally.headerHeights.keys.sorted().map { "\(String(format: "%.1f", $0)) x\(tally.headerHeights[$0] ?? 0)" }
+        let wrapped = tally.headerWrapped.map { "\($0.language) \($0.count)" }
+        widthLines.insert("LAYOUT:   header: \(tally.headerLeaves) leaves (the header was not found in \(tally.headerMissing) scenes);"
+                          + " one line is at most \(LayoutWidth.points(LayoutWidthWatch.headerOneLine)) pt;"
+                          + " tallest leaf \(tally.tallestHeaderLeaf?.text ?? "none");"
+                          + " heights \(heights.isEmpty ? "none" : heights.joined(separator: ", "));"
+                          + " more than one line in \(tally.headerWrapped.reduce(0) { $0 + $1.count }) scenes"
+                          + (wrapped.isEmpty ? "" : " (\(wrapped.joined(separator: ", ")))"), at: 2)
+        let timeText = timeNames.map { "\($0) \(String(format: "%.1f", Double(spent[$0] ?? 0) / 1_000_000_000)) s" }
+        widthLines.insert("LAYOUT:   time: " + timeText.joined(separator: ", "), at: 3)
+        lines += widthLines
+        problems += width.texts(limit: 40)
         let count = UILanguage.allCases.count
         func mostText(_ column: String, withResult: Bool) -> String {
             guard let value = most[column] else { return "\(column) not seen" }
@@ -384,8 +568,8 @@ extension LoadRun {
         let asking = "the columns ask for at most: \(mostText("sidebar column", withResult: false)),"
             + " \(mostText("detail column", withResult: true))"
         let seconds = Double(UILoadSelfTest.now() - started) / 1_000_000_000
-        let summary = "window \(windowText); \(count) languages x \(results.count) results"
-            + " (finished bilingual, running, finished plain with the reason line);"
+        let summary = "window \(windowText); \(count) languages x \(sidebarWidths.count) sidebar widths x \(results.count) results"
+            + " (finished bilingual, running, finished plain with the reason line at sidebar \(Int(pictureWidth)));"
             + " the reason line was shown in \(reasonShown); \(asking); took \(String(format: "%.1f", seconds)) s"
         if problems.isEmpty {
             lines.insert("\(title) ok (\(summary))", at: 0)
