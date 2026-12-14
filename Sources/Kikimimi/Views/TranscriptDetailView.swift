@@ -206,31 +206,51 @@ struct TranscriptDetailView: View {
     }
 
     // MARK: ヘッダ
+    /// 見出し: 題と、数の見出し (長さ・処理・速さ・区間) と (i) のボタン。
+    /// 1 行に入る時は、題が左・数が右端 (字の底でそろえる)。入らない時は、数のまとまりごと 2 行目へ送り、
+    /// それでも入らなければ、まとまりの中で折り返す。HStack だと、幅が足りない時に数の見出しの字が語の途中で折れた
+    /// (2026-12-14、いちばん小さい窓・左の列 360 で、9 つの言語)
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
+        WrappingRow(spacing: 16, lineSpacing: 4, maxLines: 2, baseline: true) {
             Text(job.name)
                 .font(.title2.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Spacer()
-            if let t = job.transcript, job.status == .done {
-                stat(L("Length"), TimeFormat.short(t.duration))
-                stat(L("Processing"), L("%.1f s", t.elapsed))
-                if let rtf = t.realTimeFactor, rtf > 0 {
-                    // かかった時間がとても短い (保存ファイルの値など) と、速さが Int に入らない (無限大にもなる) ので、上限で止める
-                    let speed = min(1 / rtf, 1_000_000)
-                    stat(L("Speed"), speed >= 10 ? L("%d×", Int(speed)) : L("%.1f×", speed))
+                // 題は 160 pt までは縮む (「…」で省く)。それでも入らない時は、数のまとまりが次の行へ行く。
+                // 行の余りは題が受け取るので、数のまとまりは行の右端に寄る (前の Spacer の代わり)
+                .wrapFlexible(minWidth: 160)
+            if hasHeaderStats {
+                // 数の見出しと (i) のボタンは、1 つのまとまりとして送る (ばらばらに折り返さない)
+                WrappingRow(spacing: 16, lineSpacing: 4, maxLines: 2, baseline: true) {
+                    if let t = job.transcript, job.status == .done {
+                        stat(L("Length"), TimeFormat.short(t.duration))
+                        stat(L("Processing"), L("%.1f s", t.elapsed))
+                        if let rtf = t.realTimeFactor, rtf > 0 {
+                            // かかった時間がとても短い (保存ファイルの値など) と、速さが Int に入らない (無限大にもなる) ので、上限で止める
+                            let speed = min(1 / rtf, 1_000_000)
+                            stat(L("Speed"), speed >= 10 ? L("%d×", Int(speed)) : L("%.1f×", speed))
+                        }
+                        stat(L("Segments"), "\(t.segments.count)")
+                    }
+                    // 言語の判定の記録が在る結果 (文字起こしの最中も) は、小さい (i) のボタン。押すと詳しい中身を出す
+                    // (言語の名前は窓の題の下の行に出ているので、その代わりに、この帯の終わりに置く)
+                    if let analysis = job.languageAnalysis {
+                        LanguageDetailsButton(analysis: analysis)
+                    }
                 }
-                stat(L("Segments"), "\(t.segments.count)")
-            }
-            // 言語の判定の記録が在る結果 (文字起こしの最中も) は、小さい (i) のボタン。押すと詳しい中身を出す
-            // (言語の名前は窓の題の下の行に出ているので、その代わりに、この帯の終わりに置く)
-            if let analysis = job.languageAnalysis {
-                LanguageDetailsButton(analysis: analysis)
             }
         }
+        // minWidth: 0 = 見出しは、中身の幅を外へ求めない (操作の列と同じ)。macOS は列のいちばん小さい幅を、
+        // とても狭い幅 (0) で尋ねる。WrappingRow は行の上限に達すると終わりの行に残りを全部並べるので、
+        // そのままでは数のまとまりの幅 (数百 pt) を答え、列のいちばん小さい幅が広がってしまう
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         // 確認用の起動が、見出しの字が 1 行のままかを見るための目印 (ふつうの起動では、何も足さない)
         .selfTestMark(SelfTestMark.transcriptHeader)
+    }
+
+    /// 見出しに、数の見出しか (i) のボタンを置くか (空のまとまりを置くと、題との間が空くので)
+    private var hasHeaderStats: Bool {
+        (job.transcript != nil && job.status == .done) || job.languageAnalysis != nil
     }
 
     /// 知らせを出す、音の言語の食い違い (食い違いが在り、閉じておらず、文字起こしの最中か終わった結果の時だけ)
@@ -244,11 +264,13 @@ struct TranscriptDetailView: View {
     }
 
     private func stat(_ label: String, _ value: String) -> some View {
+        // 字は折らない (入らない時は、見出しの並べ方が、まとまりごと次の行へ送る)
         HStack(spacing: 4) {
-            Text(label).foregroundStyle(.secondary)
-            Text(value).monospacedDigit()
+            Text(label).foregroundStyle(.secondary).lineLimit(1)
+            Text(value).monospacedDigit().lineLimit(1)
         }
         .font(.callout)
+        .fixedSize()
     }
 
     private func subtitle(_ summary: TranscriptRowCache.Summary?) -> String {
@@ -275,6 +297,10 @@ struct TranscriptDetailView: View {
 /// ViewThatFits は使わない: 文字起こし中は行が増えるたびにレイアウトが走り、そのたびに候補を測り直して重くなった
 /// (タイ語で、メインスレッドがふさがる割合が 6.9% から 26.0% に)。代わりに、使える幅 (幅が変わったときだけ変わる) と、
 /// 字の幅の見積もり (言語ごとに 1 度だけ測る) から 1 つを決め、それだけを描く。
+/// 見積もりは、字つきか印だけかを選ぶためだけに使う。見積もりが外れても欠けない事は、並べ方が受け持つ:
+/// どの行も WrappingRow で並べ、入らない部品は、まとまりごと (検索の欄・チェックの組・ボタンの組) 次の行へ送る。
+/// HStack では、見積もりが外れた時に、終わりのチェックやボタンが窓の右へ出た (2026-12-14、対訳の結果・左の列 360 で、
+/// ドイツ語の 4 つ目のチェックが 118 pt 外へ出た)。WrappingRow は部品を 1 度ずつ測るだけなので、ViewThatFits ほど重くない。
 /// 使える幅を、結果の画面 (一覧を含む) の状態にしない: 幅を変えるたびに一覧まで描き直すことになる
 struct TranscriptControls: View {
     @Environment(AppModel.self) private var model
@@ -369,12 +395,18 @@ struct TranscriptControls: View {
         Group {
             switch arrangement(for: width) {
             case .oneLine:
-                HStack(spacing: ControlsMetrics.spacing) {
-                    // 1 行の形は、前と同じ見た目にする (検索の欄は 220 pt まで)
-                    searchField(maxWidth: 220)
-                    toggles
-                    Spacer()
-                    actions(iconOnly: false)
+                // 1 行の形は、前と同じ見た目にする (検索の欄は 220 pt まで。薄い字が長い言語では、薄い字が入る幅まで)。
+                // 見積もりが外れて入らない時は、まとまりごと次の行へ送る (窓の右へ出さない)
+                let fieldMin = searchFieldMinWidth
+                let fieldMax = max(ControlsMetrics.searchOneLineMax, fieldMin)
+                WrappingRow(spacing: ControlsMetrics.spacing, lineSpacing: 8, maxLines: 3) {
+                    searchField(maxWidth: fieldMax)
+                        .wrapFlexible(minWidth: fieldMin + ControlsMetrics.searchMenuPart,
+                                      maxWidth: fieldMax + ControlsMetrics.searchMenuPart)
+                    toggleGroup
+                    // 行の余りを受け取り、ボタンを右端に寄せる (前の Spacer の代わり)
+                    actionGroup(iconOnly: false)
+                        .wrapFlexible()
                 }
             case .twoLines:
                 twoLines(iconOnly: false)
@@ -397,24 +429,46 @@ struct TranscriptControls: View {
     /// 2 行の形: 上に検索とチェック、下に右寄せのボタン
     private func twoLines(iconOnly: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: ControlsMetrics.spacing) {
+            // チェックが入らない時は、チェックのまとまりごと次の行へ送る (検索の欄は、行の幅いっぱいになる)
+            WrappingRow(spacing: ControlsMetrics.spacing, lineSpacing: 8, maxLines: 2) {
                 searchField(maxWidth: .infinity)
-                toggles
+                    .wrapFlexible(minWidth: searchFieldMinWidth + ControlsMetrics.searchMenuPart)
+                toggleGroup
             }
-            HStack(spacing: ControlsMetrics.spacing) {
-                Spacer()
-                actions(iconOnly: iconOnly)
-            }
+            actionGroup(iconOnly: iconOnly)
         }
     }
 
-    /// 検索の欄。残りの幅を使うが、140 pt より細くしない。右に、すべて置き換える・ハイライトのメニュー (印だけ) を付ける
+    /// チェックのまとまり (入らない時は、まとまりごと送られ、それでも入らない時だけ、中で折り返す)
+    private var toggleGroup: some View {
+        WrappingRow(spacing: ControlsMetrics.spacing, lineSpacing: 6, maxLines: 2) {
+            toggles
+        }
+    }
+
+    /// ボタンのまとまり。右寄せ。入らない時は、入らないボタンだけが次の行へ行く (右寄せのまま。窓の右へ出さない)
+    private func actionGroup(iconOnly: Bool) -> some View {
+        WrappingRow(spacing: ControlsMetrics.spacing, lineSpacing: 6, maxLines: 2, alignment: .trailing) {
+            actions(iconOnly: iconOnly)
+        }
+    }
+
+    /// 検索の欄のいちばん狭い幅: 140 pt か、薄い字 (「結果を検索」) が切れずに入る幅の、広いほう。
+    /// 欄の幅・並べ方の行に入れる幅・並べ方の見積もりの 3 か所が、この値を使う (ずれると、見積もりが外れる)
+    private var searchFieldMinWidth: CGFloat {
+        max(ControlsMetrics.searchMin,
+            textWidths.width(of: L("Search results")) + ControlsMetrics.searchPlaceholderPadding)
+    }
+
+    /// 検索の欄。残りの幅を使うが、いちばん狭い幅 (searchFieldMinWidth) より細くしない。
+    /// 右に、すべて置き換える・ハイライトのメニュー (印だけ) を付ける
     private func searchField(maxWidth: CGFloat) -> some View {
         @Bindable var model = model
+        let minWidth = searchFieldMinWidth
         return HStack(spacing: ControlsMetrics.searchMenuSpacing) {
             TextField(L("Search results"), text: $model.searchText)
                 .textFieldStyle(.roundedBorder)
-                .frame(minWidth: 140, maxWidth: maxWidth)
+                .frame(minWidth: minWidth, maxWidth: max(maxWidth, minWidth))
             EditToolsMenu(job: job)
         }
     }
@@ -548,12 +602,12 @@ struct TranscriptControls: View {
         buttons.append(textWidths.width(of: L("Export")) + m.button + m.menuIndicator)
 
         let buttonsWidth = buttons.reduce(0, +) + m.spacing * CGFloat(buttons.count - 1)
-        // 1 行: 検索 (と、その横のメニュー)・チェック・Spacer・ボタン。間隔は (チェックの数 + ボタンの数 + 1) 個
-        let oneLine = m.searchMin + m.searchMenu + m.searchMenuSpacing + toggles.reduce(0, +) + m.spacerMin + buttonsWidth
-            + m.spacing * CGFloat(toggles.count + 2) + m.safety
+        // 1 行: 検索 (と、その横のメニュー)・チェック・ボタン。間隔は (チェックの数 + 1) 個と、ボタンの間
+        let oneLine = searchFieldMinWidth + m.searchMenuPart + toggles.reduce(0, +) + buttonsWidth
+            + m.spacing * CGFloat(toggles.count + 1) + m.safety
         if oneLine <= width { return .oneLine }
-        // 2 行の下の行: Spacer・ボタン
-        let bottomLine = m.spacerMin + m.spacing + buttonsWidth + m.safety
+        // 2 行の下の行: ボタンだけ
+        let bottomLine = buttonsWidth + m.safety
         if bottomLine <= width { return .twoLines }
         return .twoLinesIconOnly
     }
@@ -569,17 +623,23 @@ enum ControlsArrangement {
     case twoLinesIconOnly
 }
 
-/// 操作の列の並べ方を見積もるための、字以外の幅 (pt)。足りないと字が切れるので、少し多めにしてある
+/// 操作の列の並べ方を見積もるための、字以外の幅 (pt)。
+/// 見積もりは、字つきと印だけのどちらにするかを選ぶためだけに使う。見積もりが外れても欠けない事は、
+/// 並べ方 (WrappingRow) が受け持つ
 enum ControlsMetrics {
-    /// 部品の間隔 (HStack の spacing)
+    /// 部品の間隔
     static let spacing: CGFloat = 12
-    /// 検索の欄の最小の幅
+    /// 検索の欄の最小の幅 (薄い字が長い言語では、薄い字の幅 + searchPlaceholderPadding まで広げる)
     static let searchMin: CGFloat = 140
+    /// 検索の欄の、薄い字の幅に足す分: 欄の縁の分 18 pt (測った値: 欄 140 pt で、字の入る幅は 122 pt) + ゆとり 2 pt
+    static let searchPlaceholderPadding: CGFloat = 20
+    /// 1 行の形の、検索の欄の上限 (前と同じ見た目にするため)
+    static let searchOneLineMax: CGFloat = 220
     /// 検索の欄の横のメニュー (印だけ) の幅と、欄との間
     static let searchMenu: CGFloat = 30
     static let searchMenuSpacing: CGFloat = 4
-    /// Spacer の最小の幅 (macOS)
-    static let spacerMin: CGFloat = 8
+    /// 検索の欄の横のメニューの分 (メニューの幅 + 欄との間)
+    static let searchMenuPart: CGFloat = searchMenu + searchMenuSpacing
     /// チェックの箱と、箱と字の間
     static let checkbox: CGFloat = 20
     /// ボタンの縁の内側の余白 (左右)・印・印と字の間
