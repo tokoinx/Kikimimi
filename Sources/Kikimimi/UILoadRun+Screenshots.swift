@@ -206,6 +206,8 @@ extension LoadRun {
         _ = await UILoadSelfTest.untilIdle(since: UILoadSelfTest.now())
         await UILoadSelfTest.sleep(0.4)
         _ = await UILoadSelfTest.untilIdle(since: UILoadSelfTest.now())
+        // 落ち着いた場面ごとに、窓の中身が窓の高さに収まっているかを見る (位置だけ。UILoadLayoutWatch.swift)
+        LayoutWatch.look()
     }
 
     /// 一覧を、その行が端に来るように動かし、落ち着くまで待つ。動かせなければ、そのことを出力の行で返す
@@ -227,6 +229,8 @@ extension LoadRun {
         let file = name + ".png"
         Self.live("  draw \(file)")
         defer { Self.live("  drew \(file)") }
+        // 描く直前に、窓の中身が窓の高さに収まっているかを見る (求める高さも。UILoadLayoutWatch.swift)
+        LayoutWatch.look(fitting: true)
         var picture: (data: Data, width: Int, height: Int)?
         var what = ""
         if let frameView = window.contentView?.superview, let p = Self.png(of: frameView) {
@@ -250,6 +254,8 @@ extension LoadRun {
     /// いま何をしているかを、その場で標準エラーへ書く (結果の行は終わりにまとめて出るので、途中で止まったときに
     /// どこで止まったかが分かるように)
     static func live(_ text: String) {
+        // 窓の中身の見張りが、破れた形を初めて見た場面の名前に使う
+        LayoutWatch.scene = text.trimmingCharacters(in: .whitespaces)
         FileHandle.standardError.write(Data(("UI LOAD (live): " + text + "\n").utf8))
     }
 

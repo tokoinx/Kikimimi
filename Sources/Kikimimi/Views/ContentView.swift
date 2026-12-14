@@ -493,6 +493,11 @@ struct RecordingView: View {
                             .font(.callout)
                             .foregroundStyle(.orange)
                             .multilineTextAlignment(.center)
+                            // 行の上限は要る。上限が無いと、macOS が詳細の列のいちばん小さい高さを (とても狭い幅で) 尋ねた時に、
+                            // この知らせが 1 字ずつ折れた高さを答え、列が窓より高くなって、上と下が窓の外へ出る
+                            // (2026-12-14 に見張りが示した値: 日本語・窓 800 pt で、詳細の列が 1042 pt を求め、上へ 95 pt・下へ 147 pt 出た)。
+                            // 3 行にした訳: 13 の言語で、幅 300 pt まで 2 行に収まる。それに 1 行のゆとりを足した
+                            .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

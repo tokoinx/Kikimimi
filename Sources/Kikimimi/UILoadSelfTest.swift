@@ -64,6 +64,9 @@ import KikimimiCore
 /// そのあとに、文字にならなかった所の確認 (UNTRANSCRIBED CHECK。UILoadUntranscribedCheck.swift。絵 64・65) も行う:
 /// 記録を持つ確認用の結果で、知らせの文・「その時刻へ」のメニュー・やり直すボタンの有る無し・跳ぶ先・閉じた事の保存を見る。
 ///
+/// 終わりに、窓の中身が窓の高さに収まっているかの確認 (LAYOUT CHECK。UILoadLayoutWatch.swift。絵 66) も行う:
+/// 落ち着いた場面ごとに見てきた結果と、いちばん小さい窓で画面の言語を全部回した結果 (`--load-only` の時は、後のほうを飛ばす)。
+///
 /// `--load-only` を付けると、重さの測りと絵だけを行い、機能の確認 (保存〜ACTIONS) を飛ばす (重さだけを早く見る時)。
 ///
 /// 終了コードの数と、複数が失敗した時にどれを返すかは、KikimimiCore の `UILoadExit` (UILoadExit.swift) の表に在る。
@@ -147,6 +150,9 @@ enum UILoadSelfTest {
         let language = 30.0
         // 文字にならなかった所の確認の段 (UNTRANSCRIBED CHECK。確認用の結果を 4 つ選び、1 回跳ぶ。ライブラリの読み直し・絵 64・65。数秒) のぶんも足す (untranscribed)
         let untranscribed = 30.0
+        // 窓の中身が窓に収まっているかの確認の段 2 (LAYOUT CHECK。いちばん小さい窓で 13 の言語を回し、言語ごとに 3 つの結果を選ぶ。
+        // 絵 66。数十秒) のぶんも足す (layout)
+        let layout = 120.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)
         let experiment = LoadRun.experimentEnabled ? 100.0 : 0.0
@@ -155,7 +161,7 @@ enum UILoadSelfTest {
         // 本物の LLM の確認の段 (REAL CHAT CHECK。先読み 300 秒 + 問 10 回ほど、それぞれ 240〜360 秒まで) のぶんも足す (realChat)
         let realChat = chatModel != nil && !loadOnly ? 3600.0 : 0.0
         let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers + meeting + voice + target + models + agent
-            + actions + realChat + language + untranscribed
+            + actions + realChat + language + untranscribed + layout
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
@@ -246,6 +252,12 @@ enum UILoadSelfTest {
             lines += realChat.lines
             if realChat.failed { failed.insert(.chat) }
         }
+        // 窓の中身が窓の高さに収まっているかの確認 (LAYOUT CHECK。UILoadLayoutWatch.swift。絵 66): ここまでの落ち着いた場面の全部と、
+        // いちばん小さい窓で画面の言語を全部回した時 (`--load-only` の時は飛ばす)。
+        // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library。終了コードの表は変えていない)
+        let layout = await load.layoutCheck(screenshots: screenshots, loadOnly: loadOnly)
+        lines += layout.lines
+        if layout.failed { failed.insert(.library) }
         // 失敗した確認を集め、返す 1 つを UILoadExit の表 (順) で決める
         if slow { failed.insert(.slow) }
         let code = UILoadExit.decide(failed: failed)

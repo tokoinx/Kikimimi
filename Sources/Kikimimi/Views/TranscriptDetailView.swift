@@ -302,6 +302,12 @@ struct TranscriptControls: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
+                    // 行の上限は要る。上限が無いと、macOS が列のいちばん小さい高さを (とても狭い幅で) 尋ねた時に、
+                    // この文が 1 字ずつ折れた高さを答え、詳細の列が窓より高くなって、上と下が窓の外へ出る
+                    // (2026-12-14 に測った値: ドイツ語・窓 1200x800 で、列が高さ 1348 pt になり、上へ 300 pt 出た)。
+                    // 3 行にした訳: いちばん狭い幅でも、13 の言語で 1〜2 行で収まる (幅 480 pt ほどで 1 行、280 pt まで 2 行)。
+                    // それに 1 行のゆとりを足した。外側の VStack の .fixedSize は変えない (中の文の高さが決まれば、収まる)
+                    .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }

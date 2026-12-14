@@ -208,6 +208,8 @@ extension LoadRun {
         await UILoadSelfTest.sleep(2.2)
         let stillRecording = model.isRecording
         let bandNotice = model.recordingNotice == L("This Mac’s sound stopped partway. The microphone is still being recorded.")
+        // 知らせが出ている所を、窓の中身の見張りにも見せる (録音中は時計が動くので、settle() で落ち着くのは待たない)
+        LayoutWatch.look(fitting: true, scene: "meeting: the notice that this Mac’s sound stopped")
         await UILoadSelfTest.sleep(1.1)
         await model.toggleRecording()
         await settle()

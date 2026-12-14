@@ -23,6 +23,11 @@ struct JobListView: View {
             Label(L("You can also drop audio or video files here"), systemImage: "arrow.down.doc")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                // 行の上限は要る。上限が無いと、macOS が左の列のいちばん小さい高さを (とても狭い幅で) 尋ねた時に、
+                // この案内が 1 字ずつ折れた高さを答え、左の列が窓より高くなる
+                // (2026-12-14 に測った値: 左の列が求める高さが、日本語 506 pt・ドイツ語 806 pt。窓 1200x800 で、下へ 6 pt 出た)。
+                // 3 行にした訳: 13 の言語で、幅 174 pt ほどで 2 行。それに 1 行のゆとりを足した (140 pt まで狭めても 3 行で収まる)
+                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)

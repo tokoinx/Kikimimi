@@ -512,6 +512,8 @@ enum ChatCheck {
     /// 窓の絵を PNG で残す (タイトルバーとツールバーも入るよう、枠の view から撮る)
     static func shot(_ name: String, _ window: NSWindow, _ directory: URL) -> String {
         let file = name + ".png"
+        // 描く直前に、窓の中身が窓の高さに収まっているかを見る (UILoadLayoutWatch.swift)
+        LayoutWatch.look(fitting: true, scene: "draw \(file)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let view = window.contentView?.superview ?? window.contentView else {
             return "UI LOAD: screenshot failed \(file): no view"

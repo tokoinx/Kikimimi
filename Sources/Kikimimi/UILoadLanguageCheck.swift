@@ -217,6 +217,8 @@ extension LoadRun {
     /// メインの窓の絵に、ポップオーバーの窓を、画面の上と同じ位置に重ねて PNG で残す (ポップオーバーは別の窓なので、
     /// メインの窓だけを撮ると写らない)。重ねられない時は、メインの窓だけ。出力の行を返す
     private func compositeShot(_ name: String, main: NSWindow, overlay: NSWindow?, to directory: URL) -> String {
+        // 描く直前に、窓の中身が窓の高さに収まっているかを見る (UILoadLayoutWatch.swift。重ねられずに shot へ回る時は、そこでも見る)
+        LayoutWatch.look(fitting: true, scene: "draw \(name).png")
         guard let overlay, let mainView = main.contentView?.superview ?? main.contentView,
               let overView = overlay.contentView?.superview ?? overlay.contentView,
               let mainRep = Self.bitmap(of: mainView), let overRep = Self.bitmap(of: overView) else {
