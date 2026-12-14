@@ -492,7 +492,7 @@ extension L10nTables {
         "Cancel task": "Annuler la tâche",
         "Show in Finder": "Afficher dans le Finder",
         "You can also drop audio or video files here": "Vous pouvez aussi déposer ici des fichiers audio ou vidéo",
-        "Search all results": "Rechercher dans tous les résultats",
+        "Search all results": "Rechercher partout",
         "No results match “%@”": "Aucun résultat ne correspond à « %@ »",
         "%d match": "%d correspondance",
         "%d matches": "%d correspondances",
