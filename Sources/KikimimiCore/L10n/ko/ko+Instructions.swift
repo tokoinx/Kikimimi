@@ -1,0 +1,37 @@
+// 韓国語 の表のうち、設定の窓の項目の名前と、「指示」の項目 (モデルへの指示・解説)・ほかの項目へ跳ぶ行 (鍵 = 英語、値 = 訳)。
+// AI が訳した物で、その言語を話す人の確認は無い。直す時は、値を書き換える (鍵は変えない)。
+extension L10nTables {
+    static let koInstructions: [String: String] = [
+        "Instructions": "지시문",
+        "Memory": "기억한 내용",
+        "Local LLMs": "로컬 LLM",
+        "Get or delete models…": "모델 받기 또는 삭제…",
+        "Write instructions for this role…": "이 역할의 지시문 작성…",
+        "Show the explanation": "설명 표시",
+        "Hide the explanation": "설명 숨기기",
+        "Instructions to the model (system prompt)": "모델에 대한 지시문 (시스템 프롬프트)",
+        "The app gives the model fixed instructions for each role. What you write here is added to them every time. Leave a field empty to keep the app's own behavior.": "앱은 역할마다 정해진 지시문을 모델에 전달합니다. 여기에 쓴 내용은 매번 그 지시문에 더해집니다. 비워 두면 앱의 원래 동작이 유지됩니다.",
+        "What a system prompt is": "시스템 프롬프트란",
+        "A system prompt is the standing instruction a model reads before every request: its role, what to do, and the form of the answer. In this app, each role (chat, translation, audit) has its own.": "시스템 프롬프트는 모델이 요청을 받을 때마다 먼저 읽는 고정 지시문입니다. 역할, 할 일, 답의 형식이 적혀 있습니다. 이 앱에서는 역할 (채팅, 번역, 점검) 마다 따로 있습니다.",
+        "How to use it": "사용 방법",
+        "1. Choose the role you want to adjust.": "1. 조정할 역할을 선택하십시오.",
+        "2. Write what you want in one or two short sentences.": "2. 원하는 것을 짧은 문장 한두 개로 쓰십시오.",
+        "3. Try it: ask in the chat, translate again, or audit again.": "3. 시험해 보십시오: 채팅에서 묻거나, 다시 번역하거나, 다시 점검합니다.",
+        "4. If the results get worse, clear the field. The app's own behavior comes back.": "4. 결과가 나빠지면 칸을 비우십시오. 앱의 원래 동작으로 돌아갑니다.",
+        "Tips for writing": "작성 요령",
+        "Write one thing per sentence. Say what you want, rather than what you do not want.": "한 문장에 한 가지만 쓰십시오. 원하지 않는 것보다 원하는 것을 쓰십시오.",
+        "Keep it short. Every request carries it, so a long instruction makes the work slower.": "짧게 쓰십시오. 모든 요청에 붙으므로, 지시문이 길면 그만큼 작업이 느려집니다.",
+        "For names and terms, use %1$@ and %2$@ instead. They are made for that.": "이름과 용어는 %1$@ 및 %2$@에 쓰십시오. 그것을 위한 칸입니다.",
+        "When your instruction conflicts with the app's own rules, such as the form of the output, the model is told to keep the app's rules.": "지시문이 앱의 규칙 (출력 형식 등) 과 충돌하면, 앱의 규칙을 지키도록 모델에 알려 두었습니다.",
+        "Added near the end of the chat's instructions, for every answer. Good for tone, length and the language of the answers. It cannot give the chat new abilities.": "답할 때마다 채팅 지시문의 끝부분에 더해집니다. 말투, 길이, 답의 언어를 정하는 데 알맞습니다. 채팅에 새로운 기능을 더할 수는 없습니다.",
+        "Sent with every translation request, before the glossary. Good for tone and wording, such as a polite or a plain style. It is used from the next translation on. Lines already translated stay as they are until you translate them again, and translations the app has remembered are reused as they are.": "번역 요청마다 용어집 앞에 붙습니다. 정중한 문체나 평이한 문체 같은 말투와 표현을 정하는 데 알맞습니다. 다음 번역부터 사용됩니다. 이미 번역한 줄은 다시 번역할 때까지 그대로이며, 앱이 기억한 번역은 그대로 다시 사용됩니다.",
+        "Sent with every audit request. Good for telling the model what kind of recordings these are, and what to leave alone, such as dialect. The audit still reports only clear recognition errors, and fixes the app has learned are applied as before.": "점검 요청마다 붙습니다. 어떤 녹음인지, 무엇을 고치지 않고 둘지 (사투리 등) 를 모델에 알리는 데 알맞습니다. 점검은 여전히 분명한 인식 오류만 알리며, 앱이 학습한 수정도 전과 같이 적용됩니다.",
+        "Example: Answer briefly, and explain technical words in plain language.": "예: 짧게 답하고, 전문 용어는 쉬운 말로 설명한다.",
+        "Example: Use a polite style that learners can read easily.": "예: 학습자도 읽기 쉬운 정중한 문체를 쓴다.",
+        "Example: These are lectures on programming. Leave dialect as it is.": "예: 프로그래밍 강의 녹음입니다. 사투리는 그대로 둔다.",
+        "Show the app's instructions (read-only)": "앱의 지시문 보기 (읽기 전용)",
+        "This is what the app sends for this role with the current settings. It is in English and is not translated.": "현재 설정에서 앱이 이 역할에 보내는 내용입니다. 영어로 되어 있으며 번역하지 않았습니다.",
+        "Names and terms have their own fields:": "이름과 용어에는 전용 칸이 있습니다:",
+        "Clear": "지우기",
+    ]
+}

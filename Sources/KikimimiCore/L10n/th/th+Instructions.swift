@@ -1,0 +1,37 @@
+// タイ語 の表のうち、設定の窓の項目の名前と、「指示」の項目 (モデルへの指示・解説)・ほかの項目へ跳ぶ行 (鍵 = 英語、値 = 訳)。
+// AI が訳した物で、その言語を話す人の確認は無い。直す時は、値を書き換える (鍵は変えない)。
+extension L10nTables {
+    static let thInstructions: [String: String] = [
+        "Instructions": "คำสั่ง",
+        "Memory": "สิ่งที่จำไว้",
+        "Local LLMs": "LLM ในเครื่อง",
+        "Get or delete models…": "ดาวน์โหลดหรือลบโมเดล…",
+        "Write instructions for this role…": "เขียนคำสั่งสำหรับบทบาทนี้…",
+        "Show the explanation": "แสดงคำอธิบาย",
+        "Hide the explanation": "ซ่อนคำอธิบาย",
+        "Instructions to the model (system prompt)": "คำสั่งถึงโมเดล (system prompt)",
+        "The app gives the model fixed instructions for each role. What you write here is added to them every time. Leave a field empty to keep the app's own behavior.": "แอปให้คำสั่งที่กำหนดไว้แก่โมเดลสำหรับแต่ละบทบาท สิ่งที่คุณเขียนที่นี่จะถูกเพิ่มเข้าไปทุกครั้ง เว้นช่องว่างไว้เพื่อคงการทำงานเดิมของแอป",
+        "What a system prompt is": "system prompt คืออะไร",
+        "A system prompt is the standing instruction a model reads before every request: its role, what to do, and the form of the answer. In this app, each role (chat, translation, audit) has its own.": "system prompt คือคำสั่งประจำที่โมเดลอ่านก่อนทุกคำขอ: บทบาท สิ่งที่ต้องทำ และรูปแบบของคำตอบ ในแอปนี้ แต่ละบทบาท (แชต การแปล ตรวจสอบ) มีของตัวเอง",
+        "How to use it": "วิธีใช้",
+        "1. Choose the role you want to adjust.": "1. เลือกบทบาทที่ต้องการปรับ",
+        "2. Write what you want in one or two short sentences.": "2. เขียนสิ่งที่ต้องการเป็นประโยคสั้นๆ หนึ่งหรือสองประโยค",
+        "3. Try it: ask in the chat, translate again, or audit again.": "3. ลองใช้: ถามในแชต แปลใหม่ หรือตรวจสอบใหม่",
+        "4. If the results get worse, clear the field. The app's own behavior comes back.": "4. หากผลลัพธ์แย่ลง ให้ล้างช่อง การทำงานเดิมของแอปจะกลับมา",
+        "Tips for writing": "เคล็ดลับการเขียน",
+        "Write one thing per sentence. Say what you want, rather than what you do not want.": "เขียนหนึ่งเรื่องต่อหนึ่งประโยค บอกสิ่งที่ต้องการ แทนสิ่งที่ไม่ต้องการ",
+        "Keep it short. Every request carries it, so a long instruction makes the work slower.": "เขียนให้สั้น ทุกคำขอจะแนบข้อความนี้ไปด้วย คำสั่งที่ยาวจึงทำให้งานช้าลง",
+        "For names and terms, use %1$@ and %2$@ instead. They are made for that.": "สำหรับชื่อและคำศัพท์ ให้ใช้ %1$@ และ %2$@ แทน ช่องเหล่านั้นทำมาเพื่อสิ่งนี้",
+        "When your instruction conflicts with the app's own rules, such as the form of the output, the model is told to keep the app's rules.": "เมื่อคำสั่งของคุณขัดกับกฎของแอป เช่น รูปแบบของผลลัพธ์ โมเดลได้รับแจ้งให้ยึดกฎของแอป",
+        "Added near the end of the chat's instructions, for every answer. Good for tone, length and the language of the answers. It cannot give the chat new abilities.": "เพิ่มไว้ใกล้ท้ายคำสั่งของแชต สำหรับทุกคำตอบ เหมาะสำหรับน้ำเสียง ความยาว และภาษาของคำตอบ ไม่สามารถเพิ่มความสามารถใหม่ให้แชตได้",
+        "Sent with every translation request, before the glossary. Good for tone and wording, such as a polite or a plain style. It is used from the next translation on. Lines already translated stay as they are until you translate them again, and translations the app has remembered are reused as they are.": "ส่งไปกับทุกคำขอแปล ก่อนอภิธานศัพท์ เหมาะสำหรับน้ำเสียงและการใช้ถ้อยคำ เช่น สำนวนสุภาพหรือเรียบง่าย ใช้ตั้งแต่การแปลครั้งถัดไป บรรทัดที่แปลแล้วจะคงเดิมจนกว่าคุณจะแปลใหม่ และคำแปลที่แอปจำไว้จะถูกใช้ซ้ำตามเดิม",
+        "Sent with every audit request. Good for telling the model what kind of recordings these are, and what to leave alone, such as dialect. The audit still reports only clear recognition errors, and fixes the app has learned are applied as before.": "ส่งไปกับทุกคำขอตรวจสอบ เหมาะสำหรับบอกโมเดลว่าเป็นการบันทึกเสียงแบบใด และสิ่งใดควรคงไว้ เช่น ภาษาถิ่น การตรวจสอบยังคงรายงานเฉพาะข้อผิดพลาดในการรู้จำที่ชัดเจน และการแก้ไขที่แอปเรียนรู้แล้วยังคงใช้เหมือนเดิม",
+        "Example: Answer briefly, and explain technical words in plain language.": "ตัวอย่าง: ตอบสั้นๆ และอธิบายศัพท์เทคนิคด้วยภาษาง่ายๆ",
+        "Example: Use a polite style that learners can read easily.": "ตัวอย่าง: ใช้สำนวนสุภาพที่ผู้เรียนอ่านได้ง่าย",
+        "Example: These are lectures on programming. Leave dialect as it is.": "ตัวอย่าง: นี่คือการบรรยายเรื่องการเขียนโปรแกรม คงภาษาถิ่นไว้ตามเดิม",
+        "Show the app's instructions (read-only)": "แสดงคำสั่งของแอป (อ่านอย่างเดียว)",
+        "This is what the app sends for this role with the current settings. It is in English and is not translated.": "นี่คือสิ่งที่แอปส่งสำหรับบทบาทนี้ด้วยการตั้งค่าปัจจุบัน เป็นภาษาอังกฤษและไม่ได้แปล",
+        "Names and terms have their own fields:": "ชื่อและคำศัพท์มีช่องของตัวเอง:",
+        "Clear": "ล้าง",
+    ]
+}

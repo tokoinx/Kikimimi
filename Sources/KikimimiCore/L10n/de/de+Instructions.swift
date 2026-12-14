@@ -1,0 +1,37 @@
+// ドイツ語 の表のうち、設定の窓の項目の名前と、「指示」の項目 (モデルへの指示・解説)・ほかの項目へ跳ぶ行 (鍵 = 英語、値 = 訳)。
+// AI が訳した物で、その言語を話す人の確認は無い。直す時は、値を書き換える (鍵は変えない)。
+extension L10nTables {
+    static let deInstructions: [String: String] = [
+        "Instructions": "Anweisungen",
+        "Memory": "Gemerktes",
+        "Local LLMs": "Lokale LLMs",
+        "Get or delete models…": "Modelle laden oder löschen…",
+        "Write instructions for this role…": "Anweisungen für diese Rolle schreiben…",
+        "Show the explanation": "Erklärung anzeigen",
+        "Hide the explanation": "Erklärung ausblenden",
+        "Instructions to the model (system prompt)": "Anweisungen an das Modell (System-Prompt)",
+        "The app gives the model fixed instructions for each role. What you write here is added to them every time. Leave a field empty to keep the app's own behavior.": "Die App gibt dem Modell für jede Rolle feste Anweisungen. Was Sie hier schreiben, wird jedes Mal hinzugefügt. Lassen Sie ein Feld leer, um das eigene Verhalten der App beizubehalten.",
+        "What a system prompt is": "Was ein System-Prompt ist",
+        "A system prompt is the standing instruction a model reads before every request: its role, what to do, and the form of the answer. In this app, each role (chat, translation, audit) has its own.": "Ein System-Prompt ist die feste Anweisung, die ein Modell vor jeder Anfrage liest: seine Rolle, was zu tun ist und die Form der Antwort. In dieser App hat jede Rolle (Chat, Übersetzung, Prüfung) ihren eigenen.",
+        "How to use it": "So verwenden Sie es",
+        "1. Choose the role you want to adjust.": "1. Wählen Sie die Rolle, die Sie anpassen möchten.",
+        "2. Write what you want in one or two short sentences.": "2. Schreiben Sie in ein oder zwei kurzen Sätzen, was Sie möchten.",
+        "3. Try it: ask in the chat, translate again, or audit again.": "3. Probieren Sie es aus: Fragen Sie im Chat, übersetzen Sie erneut oder prüfen Sie erneut.",
+        "4. If the results get worse, clear the field. The app's own behavior comes back.": "4. Wenn die Ergebnisse schlechter werden, leeren Sie das Feld. Das eigene Verhalten der App kehrt zurück.",
+        "Tips for writing": "Tipps zum Schreiben",
+        "Write one thing per sentence. Say what you want, rather than what you do not want.": "Schreiben Sie eine Sache pro Satz. Sagen Sie, was Sie möchten, statt was Sie nicht möchten.",
+        "Keep it short. Every request carries it, so a long instruction makes the work slower.": "Fassen Sie sich kurz. Jede Anfrage trägt den Text mit, daher macht eine lange Anweisung die Arbeit langsamer.",
+        "For names and terms, use %1$@ and %2$@ instead. They are made for that.": "Für Namen und Begriffe verwenden Sie stattdessen %1$@ und %2$@. Dafür sind sie gemacht.",
+        "When your instruction conflicts with the app's own rules, such as the form of the output, the model is told to keep the app's rules.": "Wenn Ihre Anweisung den eigenen Regeln der App widerspricht, etwa der Form der Ausgabe, wird das Modell angewiesen, die Regeln der App einzuhalten.",
+        "Added near the end of the chat's instructions, for every answer. Good for tone, length and the language of the answers. It cannot give the chat new abilities.": "Wird bei jeder Antwort gegen Ende der Chat-Anweisungen hinzugefügt. Gut für Ton, Länge und Sprache der Antworten. Es kann dem Chat keine neuen Fähigkeiten geben.",
+        "Sent with every translation request, before the glossary. Good for tone and wording, such as a polite or a plain style. It is used from the next translation on. Lines already translated stay as they are until you translate them again, and translations the app has remembered are reused as they are.": "Wird mit jeder Übersetzungsanfrage vor dem Glossar gesendet. Gut für Ton und Wortwahl, etwa einen höflichen oder schlichten Stil. Es gilt ab der nächsten Übersetzung. Bereits übersetzte Zeilen bleiben, wie sie sind, bis Sie sie erneut übersetzen, und von der App gemerkte Übersetzungen werden unverändert wiederverwendet.",
+        "Sent with every audit request. Good for telling the model what kind of recordings these are, and what to leave alone, such as dialect. The audit still reports only clear recognition errors, and fixes the app has learned are applied as before.": "Wird mit jeder Prüfungsanfrage gesendet. Gut, um dem Modell zu sagen, was für Aufnahmen es sind und was es unverändert lassen soll, etwa Dialekt. Die Prüfung meldet weiterhin nur eindeutige Erkennungsfehler, und von der App gelernte Korrekturen werden wie bisher angewendet.",
+        "Example: Answer briefly, and explain technical words in plain language.": "Beispiel: Antworte kurz und erkläre Fachwörter in einfacher Sprache.",
+        "Example: Use a polite style that learners can read easily.": "Beispiel: Verwende einen höflichen Stil, den Lernende gut lesen können.",
+        "Example: These are lectures on programming. Leave dialect as it is.": "Beispiel: Das sind Vorlesungen über Programmierung. Lass Dialekt unverändert.",
+        "Show the app's instructions (read-only)": "Anweisungen der App anzeigen (nur lesen)",
+        "This is what the app sends for this role with the current settings. It is in English and is not translated.": "Das sendet die App mit den aktuellen Einstellungen für diese Rolle. Es ist auf Englisch und wird nicht übersetzt.",
+        "Names and terms have their own fields:": "Für Namen und Begriffe gibt es eigene Felder:",
+        "Clear": "Leeren",
+    ]
+}

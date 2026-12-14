@@ -528,13 +528,14 @@ struct ChatLLMMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
 
-    /// 選択。「LLM を追加…」を選んだ時は、値を変えずに設定の LLM のタブを開く
+    /// 選択。「LLM を追加…」を選んだ時は、値を変えずに設定の「モデル」を開く
     private var selection: Binding<String> {
         Binding(
             get: { model.chatLLMModelID },
             set: { value in
                 if value == AppModel.addLLMTag {
-                    model.settingsTab = .llm
+                    // LLM の取得・手元のファイルの追加は「モデル」の項目に在る
+                    model.settingsTab = .models
                     openSettings()
                 } else {
                     model.chatLLMModelID = value

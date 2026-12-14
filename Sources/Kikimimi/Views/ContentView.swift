@@ -258,14 +258,15 @@ struct ModelBar: View {
         TimeFormat.bytes(Int64(model.currentModel.approxMB) * 1_000_000)
     }
 
-    /// 監査・翻訳の LLM のピッカーの選択。「LLM を追加…」を選んだ時は、値を変えずに設定の LLM のタブを開く。
+    /// 監査・翻訳の LLM のピッカーの選択。「LLM を追加…」を選んだ時は、値を変えずに設定の「モデル」を開く。
     /// 手元に LLM が無い時は「LLM なし」
     private var llmSelection: Binding<String> {
         Binding(
             get: { model.auditLLMMenuChoices.isEmpty ? AppModel.noLLMTag : model.llmModelID },
             set: { value in
                 if value == AppModel.addLLMTag {
-                    model.settingsTab = .llm
+                    // LLM の取得・手元のファイルの追加は「モデル」の項目に在る
+                    model.settingsTab = .models
                     openSettings()
                 } else if value != AppModel.noLLMTag {
                     model.llmModelID = value

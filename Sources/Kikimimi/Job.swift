@@ -268,11 +268,15 @@ enum ModelAvailability: Equatable {
     case downloading(Double)
 }
 
-/// 設定のウインドウのタブ
-enum SettingsTab: Hashable {
+/// 設定のウインドウの項目 (左の列の並び)。`llm` は「監査・翻訳」(チャットの `[[open settings=llm]]` の行き先)
+enum SettingsTab: Hashable, CaseIterable {
     case general
     case transcription
     case llm
+    case chat
+    case instructions
+    case memory
+    case models
 }
 
 /// スレッドをまたいで最新の値を受け渡す入れ物

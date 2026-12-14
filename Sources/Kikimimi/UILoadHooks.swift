@@ -135,6 +135,32 @@ enum UILoadHooks {
     /// 本物のボタンを押せなかった時に、LANGUAGE CHECK が使う
     static var setLanguageDetailsShown: (@MainActor (Bool) -> Void)?
 
+    // MARK: 設定の窓 (SETTINGS CHECK が見る。どれも確認の最中だけ入れる)
+
+    /// 解説の「?」(ExplainButton) が入れる口: 題 → 小さな窓を出す (true)・閉じる (false)
+    static var setExplainShown: [String: @MainActor (Bool) -> Void] = [:]
+    /// 解説の小さな窓を描いた時の文 (題 → 文)
+    static var explainSeen: [String: String] = [:]
+    /// 「指示」の解説の箱を開け閉めする口 (InstructionsSettingsForm から)
+    static var setInstructionsGuideShown: (@MainActor (Bool) -> Void)?
+    /// 「指示」の解説の箱を描いたか (確認が false に戻してから見る)
+    static var instructionsGuideDrawn = false
+    /// 「アプリの指示 (読むだけ)」を開け閉めする口 (役目の名前 → 口)
+    static var setBuiltInShown: [String: @MainActor (Bool) -> Void] = [:]
+    /// 「アプリの指示 (読むだけ)」に描いた文 (役目の名前 → 文)
+    static var builtInSeen: [String: String] = [:]
+    /// 設定の左の列で、2 行に入り切らずに切れた項目の名前
+    static var settingsSidebarClipped: Set<String> = []
+    /// 設定の左の列の名前を測った数 (名前ごとの回数。測られていない時に「切れていない」と取り違えないため)
+    static var settingsSidebarMeasured: Set<String> = []
+
+    /// 左の列の項目の名前を測った (SettingsSidebarName から)
+    static func settingsSidebarName(_ name: String, clipped: Bool) {
+        guard isActive else { return }
+        settingsSidebarMeasured.insert(name)
+        if clipped { settingsSidebarClipped.insert(name) } else { settingsSidebarClipped.remove(name) }
+    }
+
     /// ツールバーのモデルのピッカーを描いた (ModelBar から)
     static func modelBarShown(_ seen: ModelBarSeen) {
         if isActive { modelBar = seen }

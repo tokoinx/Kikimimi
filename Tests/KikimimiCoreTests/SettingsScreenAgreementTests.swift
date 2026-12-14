@@ -18,16 +18,37 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
         try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
-    /// 画面のコード (Sources/Kikimimi/Views/ の全部と KikimimiApp.swift)。
+    /// 画面のコード (Sources/Kikimimi/Views/ の下の全部 (下のフォルダも) と KikimimiApp.swift)。
     /// チャットの窓 (ChatView.swift) は除く (チャットの文が在るので、そこに在っても設定の画面と同じとは言えない)
     static func screenSources() throws -> String {
         let views = root.appendingPathComponent("Sources/Kikimimi/Views")
-        let files = try FileManager.default.contentsOfDirectory(at: views, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "ChatView.swift" }
+        guard let walker = FileManager.default.enumerator(at: views, includingPropertiesForKeys: nil) else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        var files: [URL] = []
+        for case let url as URL in walker where url.pathExtension == "swift" && url.lastPathComponent != "ChatView.swift" {
+            files.append(url)
+        }
         XCTAssertFalse(files.isEmpty)
+        // 設定の窓のフォルダの中も読んでいる (下のフォルダを読み落とさない)
+        XCTAssertTrue(files.contains { $0.lastPathComponent == "SettingsView.swift" }, "the settings window files were not read")
         var text = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
         text += "\n" + (try read("Sources/Kikimimi/KikimimiApp.swift"))
         return text
+    }
+
+    /// 設定の窓のフォルダ
+    static let settingsFolder = "Sources/Kikimimi/Views/Settings"
+
+    /// 設定の窓のコード (Sources/Kikimimi/Views/Settings/ の全部。骨組みの SettingsView.swift と、項目ごとのファイル)
+    static func settingsSources() throws -> String {
+        let folder = root.appendingPathComponent(settingsFolder)
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        XCTAssertTrue(files.contains { $0.lastPathComponent == "SettingsView.swift" }, "SettingsView.swift must be in \(settingsFolder)")
+        XCTAssertGreaterThan(files.count, 1, "the panes of the settings window must be in \(settingsFolder)")
+        return try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
     }
 
     // MARK: 食い違い 1: ラベル
@@ -49,7 +70,7 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
 
     /// 訳す先の名前が入る文は、設定の画面のスイッチも、チャットの札も、同じ関数 (SettingLabels.autoTranslate) で作る
     func testAutoTranslateLabelIsBuiltInOnePlace() throws {
-        let settings = try Self.read("Sources/Kikimimi/Views/SettingsView.swift")
+        let settings = try Self.settingsSources()
         let chatView = try Self.read("Sources/Kikimimi/Views/ChatView.swift")
         XCTAssertTrue(settings.contains("Toggle(SettingLabels.autoTranslate(target: model.translationLanguage), isOn: $model.autoTranslate)"),
                       "the auto-translate switch in Settings must use SettingLabels.autoTranslate(target:)")
@@ -79,7 +100,7 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
         XCTAssertEqual(items.first { $0.key == "modelID" }?.label(translationLanguage: "ja"), "文字起こしのモデル")
         XCTAssertEqual(items.first { $0.key == "llmModelID" }?.label(translationLanguage: "ja"), "監査・翻訳の LLM")
         XCTAssertEqual(items.first { $0.key == "chatLLMModelID" }?.label(translationLanguage: "ja"), "チャットの LLM")
-        let settings = try Self.read("Sources/Kikimimi/Views/SettingsView.swift")
+        let settings = try Self.settingsSources()
         XCTAssertTrue(settings.contains("Picker(L(\"Transcription model\"), selection: $model.modelID)"))
         XCTAssertTrue(settings.contains("Picker(L(\"Audit & translation LLM\"), selection: $model.llmModelID)"))
         XCTAssertTrue(settings.contains("Picker(L(\"Chat LLM\"), selection: $model.chatLLMModelID)"))
@@ -139,7 +160,7 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
     }
 
     func testSettingsViewDisablesSettingsOnlyThroughTheAvailabilityFunction() throws {
-        let source = try Self.read("Sources/Kikimimi/Views/SettingsView.swift")
+        let source = try Self.settingsSources()
         var unknown: [String] = []
         var throughFunction: [String] = []
         for argument in Self.disabledArguments(in: source) {
@@ -150,7 +171,7 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
                 unknown.append(argument)
             }
         }
-        XCTAssertEqual(unknown, [], "a new .disabled( in SettingsView.swift. If it stops a setting's control, use model.unavailableReason(for: .<setting>) != nil (AppModel+Chat.swift), so the chat card follows it too. If it does not stop a setting, add it to ChatSettingsLabelGuardTests.notSettingDisables")
+        XCTAssertEqual(unknown, [], "a new .disabled( in the settings window (Sources/Kikimimi/Views/Settings). If it stops a setting's control, use model.unavailableReason(for: .<setting>) != nil (AppModel+Chat.swift), so the chat card follows it too. If it does not stop a setting, add it to ChatSettingsLabelGuardTests.notSettingDisables")
         XCTAssertEqual(Set(throughFunction), ["autoVADOff", "useAdapter"])
         for name in throughFunction { XCTAssertNotNil(SettingKey(rawValue: name), name) }
     }
@@ -223,13 +244,33 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
     }
 
     func testSettingsFieldUsesTheRuleOnChange() throws {
-        let settings = try Self.read("Sources/Kikimimi/Views/SettingsView.swift")
+        let settings = try Self.settingsSources()
         XCTAssertTrue(settings.contains(".onChange(of: model.initialPrompt) { old, new in"))
         XCTAssertTrue(settings.contains("rule.fieldValue(new: new, old: old)"))
         XCTAssertTrue(settings.contains("if kept != new { model.initialPrompt = kept }"))
         // 保存の時・読む時には切らない
         let model = try Self.read("Sources/Kikimimi/AppModel.swift")
         XCTAssertTrue(model.contains("var initialPrompt: String { didSet { save(initialPrompt, .initialPrompt) } }"))
+    }
+
+    /// 「指示」の 3 つの欄 (チャット・翻訳・監査) も、語彙のヒントと同じに、設定の定義の決まりを onChange で通す。
+    /// 保存の時・読む時には切らない
+    func testInstructionsFieldsUseTheRuleOnChange() throws {
+        let settings = try Self.settingsSources()
+        let model = try Self.read("Sources/Kikimimi/AppModel.swift")
+        for key in [SettingKey.chatInstructions, .translationInstructions, .auditInstructions] {
+            let name = key.rawValue
+            XCTAssertTrue(settings.contains(".onChange(of: model.\(name)) { old, new in"), name)
+            XCTAssertTrue(settings.contains("guard let rule = SettingKey.\(name).textRule else { return }"), name)
+            XCTAssertTrue(settings.contains("if kept != new { model.\(name) = kept }"), name)
+            XCTAssertTrue(model.contains("var \(name): String { didSet { save(\(name), .\(name)) } }"), name)
+            // 欄は、その値に束ねてある
+            XCTAssertTrue(settings.contains("text: $model.\(name))"), name)
+            // 決まりは 600 字・改行可
+            let rule = try XCTUnwrap(key.textRule, name)
+            XCTAssertEqual(rule.maxLength, 600, name)
+            XCTAssertTrue(rule.allowsNewlines, name)
+        }
     }
 
     // MARK: 食い違い 4: 画面の部品の置き忘れ

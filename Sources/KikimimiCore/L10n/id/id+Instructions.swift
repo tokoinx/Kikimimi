@@ -1,0 +1,37 @@
+// インドネシア語 の表のうち、設定の窓の項目の名前と、「指示」の項目 (モデルへの指示・解説)・ほかの項目へ跳ぶ行 (鍵 = 英語、値 = 訳)。
+// AI が訳した物で、その言語を話す人の確認は無い。直す時は、値を書き換える (鍵は変えない)。
+extension L10nTables {
+    static let idInstructions: [String: String] = [
+        "Instructions": "Instruksi",
+        "Memory": "Yang diingat",
+        "Local LLMs": "LLM lokal",
+        "Get or delete models…": "Unduh atau hapus model…",
+        "Write instructions for this role…": "Tulis instruksi untuk peran ini…",
+        "Show the explanation": "Tampilkan penjelasan",
+        "Hide the explanation": "Sembunyikan penjelasan",
+        "Instructions to the model (system prompt)": "Instruksi untuk model (prompt sistem)",
+        "The app gives the model fixed instructions for each role. What you write here is added to them every time. Leave a field empty to keep the app's own behavior.": "Aplikasi memberi model instruksi tetap untuk setiap peran. Yang Anda tulis di sini ditambahkan setiap kali. Biarkan kolom kosong untuk mempertahankan perilaku asli aplikasi.",
+        "What a system prompt is": "Apa itu prompt sistem",
+        "A system prompt is the standing instruction a model reads before every request: its role, what to do, and the form of the answer. In this app, each role (chat, translation, audit) has its own.": "Prompt sistem adalah instruksi tetap yang dibaca model sebelum setiap permintaan: perannya, apa yang harus dilakukan, dan bentuk jawabannya. Di aplikasi ini, setiap peran (obrolan, terjemahan, audit) punya sendiri.",
+        "How to use it": "Cara menggunakannya",
+        "1. Choose the role you want to adjust.": "1. Pilih peran yang ingin Anda sesuaikan.",
+        "2. Write what you want in one or two short sentences.": "2. Tulis yang Anda inginkan dalam satu atau dua kalimat pendek.",
+        "3. Try it: ask in the chat, translate again, or audit again.": "3. Coba: bertanya di obrolan, terjemahkan lagi, atau audit lagi.",
+        "4. If the results get worse, clear the field. The app's own behavior comes back.": "4. Jika hasilnya memburuk, kosongkan kolom. Perilaku asli aplikasi kembali.",
+        "Tips for writing": "Kiat menulis",
+        "Write one thing per sentence. Say what you want, rather than what you do not want.": "Tulis satu hal per kalimat. Katakan yang Anda inginkan, bukan yang tidak Anda inginkan.",
+        "Keep it short. Every request carries it, so a long instruction makes the work slower.": "Buat singkat. Setiap permintaan membawanya, jadi instruksi yang panjang membuat pekerjaan lebih lambat.",
+        "For names and terms, use %1$@ and %2$@ instead. They are made for that.": "Untuk nama dan istilah, gunakan %1$@ dan %2$@. Kolom itu dibuat untuk itu.",
+        "When your instruction conflicts with the app's own rules, such as the form of the output, the model is told to keep the app's rules.": "Jika instruksi Anda bertentangan dengan aturan aplikasi, seperti bentuk keluaran, model diminta mempertahankan aturan aplikasi.",
+        "Added near the end of the chat's instructions, for every answer. Good for tone, length and the language of the answers. It cannot give the chat new abilities.": "Ditambahkan di dekat akhir instruksi obrolan, untuk setiap jawaban. Cocok untuk nada, panjang, dan bahasa jawaban. Tidak dapat memberi obrolan kemampuan baru.",
+        "Sent with every translation request, before the glossary. Good for tone and wording, such as a polite or a plain style. It is used from the next translation on. Lines already translated stay as they are until you translate them again, and translations the app has remembered are reused as they are.": "Dikirim bersama setiap permintaan terjemahan, sebelum glosarium. Cocok untuk nada dan pilihan kata, seperti gaya sopan atau sederhana. Dipakai mulai terjemahan berikutnya. Baris yang sudah diterjemahkan tetap seperti semula sampai Anda menerjemahkannya lagi, dan terjemahan yang diingat aplikasi dipakai ulang apa adanya.",
+        "Sent with every audit request. Good for telling the model what kind of recordings these are, and what to leave alone, such as dialect. The audit still reports only clear recognition errors, and fixes the app has learned are applied as before.": "Dikirim bersama setiap permintaan audit. Cocok untuk memberi tahu model jenis rekaman apa ini dan apa yang dibiarkan apa adanya, seperti dialek. Audit tetap hanya melaporkan kesalahan pengenalan yang jelas, dan koreksi yang dipelajari aplikasi tetap diterapkan seperti sebelumnya.",
+        "Example: Answer briefly, and explain technical words in plain language.": "Contoh: Jawab singkat, dan jelaskan kata teknis dengan bahasa sederhana.",
+        "Example: Use a polite style that learners can read easily.": "Contoh: Gunakan gaya sopan yang mudah dibaca pelajar.",
+        "Example: These are lectures on programming. Leave dialect as it is.": "Contoh: Ini rekaman kuliah pemrograman. Biarkan dialek apa adanya.",
+        "Show the app's instructions (read-only)": "Tampilkan instruksi aplikasi (hanya baca)",
+        "This is what the app sends for this role with the current settings. It is in English and is not translated.": "Inilah yang dikirim aplikasi untuk peran ini dengan pengaturan saat ini. Dalam bahasa Inggris dan tidak diterjemahkan.",
+        "Names and terms have their own fields:": "Nama dan istilah punya kolom sendiri:",
+        "Clear": "Kosongkan",
+    ]
+}
