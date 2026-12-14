@@ -1,13 +1,13 @@
-# Skill `kikimimi-verify` に、まだ入れていない直し (続き 39 と、続き 41 の分)
+# Skill `kikimimi-verify` に、まだ入れていない直し (続き 39・続き 41・続き 43 の分)
 
-書いた日: 2026-12-08 (続き 41 の分 = 終わりの「置き換え 7」を、同じ日に足した)
+書いた日: 2026-12-08 (続き 41 の分 = 「置き換え 7」を、同じ日に足した)。続き 43 の分 = 終わりの「置き換え 8」は、2026-12-14 に足した (値は 12-09 の物)。
 
-`.claude/skills/kikimimi-verify/SKILL.md` は、続き 39 (チャットを「頼まれた事を行う」エージェントに) と、続き 41 (言語の確かめ) の値に、まだ直していません。
+`.claude/skills/kikimimi-verify/SKILL.md` は、続き 39 (チャットを「頼まれた事を行う」エージェントに)・続き 41 (言語の確かめ)・続き 43 (文字にならなかった話し声の知らせ) の値に、まだ直していません。
 エージェントのセッションから `.claude/` の下へ書こうとすると、フックが拒みます (回り道はしていません)。
 直す所と文を、ここに置きます。入れ方は 2 つです: 利用者が自分でエディタで入れる。または、書き込みを許してから、エージェントに「`docs/SKILL-PENDING.md` を Skill に入れて」と頼む。
 入れ終わったら、このファイルは消し、`docs/HANDOFF.md` の 2 か所 (「利用者が決める事」と「続けるのに要る参照」) の指しも消します。
 
-- 置き換え 1〜6 を、上から順に当てます。「前」の文は、2026-12-08 の時点の Skill に、どれも 1 回だけ在る事を確かめてあります (行の番号は、その時の物)。置き換え 7 (続き 41 の分) は、1〜6 を当てた後の文に足します。
+- 置き換え 1〜6 を、上から順に当てます。「前」の文は、2026-12-08 の時点の Skill に、どれも 1 回だけ在る事を確かめてあります (行の番号は、その時の物)。置き換え 7 (続き 41 の分) は、1〜6 を当てた後の文に足します。置き換え 8 (続き 43 の分) は、1〜7 を当てた後の文に足します。
 - 数は、2026-12-07 23:05〜12-08 00:06 に、最後の木で走らせた出力から写しました (M1・16 GB)。
 - 「完了」の条件 (`CLAUDE.md` の 4 つの OK と終了コード 0) は、変えません。
 
@@ -131,4 +131,37 @@
 ```
 - 言語の判定だけを測る (2026-12-08 続き 41 に足した。`LanguageSelfTest.swift`。文字起こしはしない。窓は開かず、音も鳴らない): `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-language <音声のフォルダ> [--model <bin>] [--vad <bin>] [--report <json>] [--strict] [--short-speech <秒>]`。**いつ使うか: 言語の決まり (`SpokenLanguageDecision`・`SpokenLanguageRules`)・窓の選び方・`WhisperContext` の言語の道 (`planLanguage`・`analyzeChunks`)・混ざりの確かめ (`MixedProbe`) を変えた時。** フォルダの音声 (wav・aiff・m4a・mp3) を名前の順に読み、1 つにつき 4 行: (a) `setting=auto path=probe` (混ざりの自動判定あり)・(b) `setting=ja path=probe` (固定。食い違いを見る)・(c) `setting=auto path=windows` (混ざりの自動判定なし)・(d) `setting=ko path=windows` (固定。段を踏む判定)。フォルダに `expect.json` (`{"<ファイル名>": {"outcome": "single", "languages": ["ko"], "also": [...]}}`) が在れば、(a) と (c) の行の頭に `ok ` か `NG ` が付き、終わりに `LANGUAGE SUMMARY: path=probe|windows files N, decided N (correct N), uncertain N, noSpeech N, mismatched-with-expect N, median N ms` の 2 行が出る。`--short-speech 0` は、短い録音でも判定する (決まりそのものを見る時に使う)。終了コード: 0 = 測れた (期待と合わなくても 0。測りなので)・1 = モデルが無い・読めないファイルが在る・2 = `--strict` を付けていて、期待と合わない行が在る。測りの音声は、リポジトリに無い (読み上げ `say` の音声は、macOS の使用許諾で公開できない。手元で作る)。27 個で 2 分 23 秒、`--short-speech 0` で 6 分 19 秒 (1 回ずつ。M1、Large v3 Turbo)。
 - `--selftest-whisper` は、同じ日から、終わりに `LANGUAGE ANALYSIS: setting=… policy=… outcome=… languages=… used=… mismatch=… windows=… speech=… top=… reasons=… ms=… provider=…` の 1 行と、`DECISION: kind=… status=… selected=… provider=… ms=… next=… target=…` の行を出す。多言語のモデルなのに判定の記録が無い時と、記録の形が正しくない時は、`SELFTEST FAILED` で 1 (いつも見る)。`--expect-language <コード>` を付けると、その言語 1 つに決まっていない時と、その言語で文字にしていない時も `SELFTEST FAILED`。
+```
+
+---
+
+## 置き換え 8 (続き 43 の分。2026-12-09。置き換え 1〜7 を当てた後の文に、3 か所足す)
+
+数は、2026-12-09 に、`cf543a0` の木で走らせた `make check-ui` (3000 行・音声と絵つき) の出力から写しました (M1・16 GB)。その出力は、もう手元に無く (12-09 から 12-14 まで作業が止まっている間に、一時の置き場が片づけられた)、値は `docs/HANDOFF-ARCHIVE.md` の 2026-12-09 (続き 43) に写した物です。絵 (`build/ui-shots` の 58 枚) は残っています。
+
+### 8a (3 章。置き換え 7a で足した段落の終わり「…`--chat-model` を付けた時は、OK の行 24 個・絵 63 枚。」の後に、段落を足す)
+
+```
+2026-12-09 (続き 43) から、`UNTRANSCRIBED CHECK OK` (文字にならなかった所の知らせ。`UILoadUntranscribedCheck.swift`) も出る。Whisper・LLM・マイクは使わず、確認用の結果 (長さ 180 秒・3 秒ごとの行・記録「話し声 160 秒・3 か所・15.6 秒」) を入れて、窓の中身を見る。段ごとに `UNTRANSCRIBED CHECK: <段の名前>: ok (…)` か `NG (…)` の 1 行 (7 行)。段は、`a Japanese result with 3 places shows the notice` (題・文・勧めの文・メニューの 3 項目・やり直すボタン) / `choosing the second place shows the row at or before its time` (一覧と再生位置が動き、再生は始まらない) / `a result transcribed with Japanese + English offers no retry` / `no record shows no notice; more places than kept adds the last item` (「ほか 2 か所」) / `the English suggestion is not shown while the notice is shown` / `closing hides the notice and is kept when the library is read again` (`document.json` の 2 つの項目・別の `LibraryStore` で読み直す・項目の無い古いファイル) / `the results the check added are removed`。5 つ目の段は、知らせが出ている間は「英語が多い」の案内が出ず、知らせを閉じると案内が出る事を、案内が自分を確認に知らせる口 (`UILoadHooks.mixedSuggestionJobID`) で見る (閉じた後に案内が出なければ、落ちる)。出力の括弧の中に、案内の条件が読む値 (言語・音声・閉じた印など) が出るので、NG の時は、ここを読んで、どの条件で案内が出なかったかを見る。落ちると `UNTRANSCRIBED CHECK FAILED: <段の名前>` で、終了コードは、保存の確認と同じ 7。OK の行は、全部で 24 個 (`… CHECK OK` の 23 行と `UI LOAD OK`)。絵は 58 枚 (`64-untranscribed-notice.png`・`65-untranscribed-notice-narrow.png` が足される)。`--chat-model` を付けた時は、OK の行 25 個・絵 65 枚。
+```
+
+### 8b (5 章。絵の表。置き換え 7b で足した `63-language-analysis.png` の行の後に 2 行を足す。加えて、表の下の「- 12・13 のシートには…」の行の後に、1 行を足す)
+
+表に足す 2 行:
+
+```
+| `64-untranscribed-notice.png` | 結果の画面 (確認用の結果「Untranscribed check ja (self-test)」)。再生の棒の下に、薄い青の帯: 左に吹き出しの印、太字の題「話し声があるのに、文字にならなかった所が 3 か所あります。」、薄い字で「合わせて約 16 秒の話し声です。…結果は変えていません。」と「日本語と英語が混ざっている時は、…」、その下の行に、ボタン「その時刻へ」「日本語＋英語でやり直す」、右上に ×。一覧は、00:15 の次が 00:27 (間が、文字の無い所)。字の切れ・重なりが無い事を見る |
+| `65-untranscribed-notice-narrow.png` | 64 と同じ結果を、横 880 pt の窓 (いちばん狭い窓) で撮った物。帯の中の題・2 つの文は、どれも 1 行で入り、ボタン 2 つと × も見える。操作の列は 2 段 (印だけのボタン) で、その下に「この結果は日本語なので、訳す所がありません。訳す先を変えると訳せます。」。出力に `UI LOAD: narrow window: asked 880, got 880 (65-untranscribed-notice-narrow.png)` が出る |
+```
+
+表の下に足す 1 行:
+
+```
+- ドイツ語・英語の画面 (`--ui-language de` など) では、訳す所が無い結果 (操作の列の下に「この結果は、すでに〇〇語です。…」の 1 行が出る結果) を選ぶと、窓の中身がくずれる (前から在る。2026-12-09 に見つけた。直していない)。この為、絵 03・48・64・65 では、結果の上の部分が窓の上へ押し出されて写らない。ほかの言語の見た目を、この 4 枚で見る事は、まだ出来ない。また、2 章の「ほかの言語の見た目を見る時」の 300 行の命令は、言語に関わらず、終了コード 7 で終わる (3000 行の結果が要る 4 つの段 = OUTLINE・ASK・MINUTES・SPEAKERS が、`the large result has 300 rows` で落ちる。前から)。字の切れを見るだけなら 300 行で足りるが、終了コードは当てにできない。
+```
+
+### 8c (6 章。置き換え 7c で足した `--selftest-whisper` の行の後に、行を足す)
+
+```
+- `--selftest-whisper` は、2026-12-09 (続き 43) から、文字にならなかった所の 1 行も出す: `UNTRANSCRIBED: speech=<話し声の秒>s rows=<行の数> no_text=<文字の無い秒>s places=<数えた所の数> place_seconds=<数えた所の秒> limit=<知らせる下限の秒> notice=yes|no map=reused|computed ms=<ミリ秒> at=<所の始めの時刻>+<話し声の秒>,…` (例: `UNTRANSCRIBED: speech=263.7s rows=39 no_text=26.6s places=7 place_seconds=23.5 limit=10.0 notice=yes map=computed ms=4856 at=0:29.4+2.9,0:58.0+6.2,…`)。`map=reused` は、混ざりの確かめ・言語の確かめ・「日本語＋英語」の道の VAD の区切りを使い回した時 (足した時間は 0)、`map=computed` は、文字起こしの後に VAD を 1 回走らせた時で、`ms` が、その時間。数えなかった時は `UNTRANSCRIBED: not assessed (<理由>)` (理由は `NO_VAD_MODEL`・`VAD_FAILED`・`CANCELLED` など。設定で VAD を切にした時も `NO_VAD_MODEL`)。来歴の行は `DECISION: kind=untranscribedSpeech status=… selected=… provider=rule:untranscribed-speech ms=… next=… target=…` (例: `DECISION: kind=untranscribedSpeech status=selected selected=notice provider=rule:untranscribed-speech ms=4856 next=NOTICE_UNTRANSCRIBED target=selftest-1`)。知らせる = `status=selected` (`next=NOTICE_UNTRANSCRIBED`)・知らせない = `none` (`next=NO_NOTICE`)・数えなかった = `unsupported`。`--report` の JSON には `untranscribed` (`speechSeconds`・`uncoveredSeconds`・`holeSeconds`・`limitSeconds`・`notify`・`reusedMap`・`elapsedMs`・`holes` = `start`・`end`・`speech`。数えなかった時は `notAssessedReason`) が入る。どれも参考の行で、`SELFTEST FAILED` と終了コードには入らない (`WhisperSelfTest.swift` を読んで見た)。数えた値を、アプリと同じ決まりの見本で数え直す道具は `tools/language-clips/untranscribed.py` (使い方は `tools/language-clips/README.md` の「文字にならなかった所の数え直し」)。数え方 (`UntranscribedSpeech.swift`) を変えた時は、`/usr/bin/python3 -I tools/language-clips/untranscribed.py --self-test` で `SELF-TEST OK (22 cases)` を見て、見本の決まりも同じに直す。
 ```
