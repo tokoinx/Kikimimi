@@ -625,7 +625,7 @@ enum ControlsArrangement {
 
 /// 操作の列の並べ方を見積もるための、字以外の幅 (pt)。
 /// 見積もりは、字つきと印だけのどちらにするかを選ぶためだけに使う。見積もりが外れても欠けない事は、
-/// 並べ方 (WrappingRow) が受け持つ
+/// 並べ方 (WrappingRow) が受け持つ。ただ、外れると見た目が崩れる (ボタンが 2 行に分かれる) ので、測った値に合わせる
 enum ControlsMetrics {
     /// 部品の間隔
     static let spacing: CGFloat = 12
@@ -642,10 +642,13 @@ enum ControlsMetrics {
     static let searchMenuPart: CGFloat = searchMenu + searchMenuSpacing
     /// チェックの箱と、箱と字の間
     static let checkbox: CGFloat = 20
-    /// ボタンの縁の内側の余白 (左右)・印・印と字の間
-    static let button: CGFloat = 34
-    /// メニューの矢印と、その前の間 (「やり直す」「書き出す」)
-    static let menuIndicator: CGFloat = 14
+    /// ボタンの縁の内側の余白 (左右)・印・印と字の間。
+    /// 2026-12-14 に測った値: 字つきのふつうのボタンは、字の幅 + 40〜41 pt (前の 34 では、1 つにつき 5.5〜7 pt 足りなかった)
+    static let button: CGFloat = 41
+    /// メニューの矢印と、その前の間 (「やり直す」「訳す先」「書き出す」)。
+    /// 2026-12-14 に測った値: メニューのボタンは、字の幅 + 49〜51 pt (前の 34 + 14 = 48 では、1〜3 pt 足りなかった)。
+    /// button (41) と合わせて、測った値の広いほう (51) になる値にしてある
+    static let menuIndicator: CGFloat = 10
     /// 見積もりの余り (迷う幅のときは、次の並べ方に落とす)
     static let safety: CGFloat = 12
 }
