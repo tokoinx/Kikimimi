@@ -214,6 +214,9 @@ extension SettingKey {
         // チャットで頼んだ事をすぐ行うか: チャットからは決して変えない (自分の守りを、答えで外させない)
         case .chatAutoApply:
             return nil
+        // 役目ごとの利用者の指示: チャットからは決して変えない (モデルが、自分への指示を [[set …]] で書き換えないように)
+        case .chatInstructions, .auditInstructions, .translationInstructions:
+            return nil
         case .autoAudit:
             return ChatSettingPresentation(labelKey: LKey("Audit after transcription (check for repetitions and mishearings)"),
                                            summary: "After transcription, the LLM checks for repetitions and mishearings.",

@@ -217,6 +217,18 @@ extension AppModel {
         job.transcript = transcript
     }
 
+    /// 監査の設定。アプリが監査の設定を作る所は、ここの 1 つ (利用者が設定に書いた監査への指示も、ここで入れる)
+    func makeAuditOptions(glossary: String, ledger: CorrectionLedger?, decisions: [String: Bool],
+                          contextCheck: Bool) -> AuditOptions {
+        AuditOptions(glossary: glossary, ledger: ledger, decisions: decisions, contextCheck: contextCheck,
+                     instructions: auditInstructions)
+    }
+
+    /// 翻訳の設定。アプリが翻訳の設定を作る所は、ここの 1 つ (全体の翻訳・行の翻訳と訳し直し。利用者の翻訳への指示も、ここで入れる)
+    func makeTranslationOptions(glossary: String) -> TranslationOptions {
+        TranslationOptions(glossary: glossary, instructions: translationInstructions)
+    }
+
     func runPost(_ task: PostTask, for job: Job) async {
         // 仕事が終わった (出来た・失敗した・やめた・始められなかった) 事を、チャットの札に知らせる。
         // 一番先に書くので、一番後に走る (下の defer で postState を idle に戻した後)
@@ -269,9 +281,9 @@ extension AppModel {
             case .audit:
                 job.postState = .running(.audit, message: L("Auditing…"), progress: nil)
                 let segments = transcript.segmentsBeforeAudit
-                let options = AuditOptions(glossary: glossary, ledger: learned,
-                                           decisions: transcript.audit?.userDecisions ?? [:],
-                                           contextCheck: contextCheck)
+                let options = makeAuditOptions(glossary: glossary, ledger: learned,
+                                               decisions: transcript.audit?.userDecisions ?? [:],
+                                               contextCheck: contextCheck)
                 // 前に LLM で監査してあれば、やり直しの結果は最後にまとめて反映する
                 // (途中で規則だけの結果を反映すると、前の LLM の直しといっしょに訳まで外れてしまう。中止したら前の結果のまま)
                 let hadLLMAudit = transcript.audit?.model != nil
@@ -366,7 +378,7 @@ extension AppModel {
                 job.postState = .running(.translate, message: preparing ? L("Translating… (loading the LLM)") : L("Translating…"), progress: nil)
                 let segments = transcript.segments
                 let sources = Dictionary(segments.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
-                let options = TranslationOptions(glossary: glossary)
+                let options = makeTranslationOptions(glossary: glossary)
                 // 覚えた訳 (訳す先が同じ物の写し)。全体の翻訳・「〇〇語で訳し直す」は、記憶を引く
                 let memory = translationMemoryLookup(target: target)
                 let apply: @MainActor ([TranslationResult]) -> Void = { batch in
@@ -452,7 +464,7 @@ extension AppModel {
                 let redo = job.lineRedo.intersection(only)
                 let segments = Translator.clearingTranslations(of: redo, in: transcript.segments)
                 let sources = Dictionary(segments.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
-                let options = TranslationOptions(glossary: glossary)
+                let options = makeTranslationOptions(glossary: glossary)
                 // 覚えた訳: 訳の無い 1 行だけを訳す時は引く。利用者が自分で押した「この文を訳し直す」の文は引かない
                 // (機械の訳を見たい時の逃げ道)。前の訳でまとめていた区間を全部含めて、引かない区間にする
                 let memory = translationMemoryLookup(target: lineTarget)

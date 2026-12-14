@@ -24,10 +24,16 @@ import Foundation
     // チャット
     case chatLLMModelID
     case chatAutoApply
+    /// 利用者がチャットの役目に書いた指示 (システム・プロンプトに足す文。チャットの一覧には出さない)
+    case chatInstructions
     case autoAudit
     case auditContextCheck
+    /// 利用者が監査の役目に書いた指示 (チャットの一覧には出さない)
+    case auditInstructions
     case translationLanguage
     case autoTranslate
+    /// 利用者が翻訳の役目に書いた指示 (チャットの一覧には出さない)
+    case translationInstructions
     case useLedger
     case reuseTranslationMemory
     case useAdapter
@@ -96,9 +102,19 @@ extension SettingKind {
 public struct SettingTextRule: Sendable, Equatable {
     /// 長さの上限 (文字数)
     public let maxLength: Int
+    /// 改行 (LF) を入れてよいか (役目ごとの指示の欄)。入れてよい時は、CRLF・CR を LF に直し、
+    /// LF は制御文字と見なさない。タブなど、ほかの制御文字は、今までどおり空白にする
+    public let allowsNewlines: Bool
 
-    public init(maxLength: Int) {
+    public init(maxLength: Int, allowsNewlines: Bool = false) {
         self.maxLength = maxLength
+        self.allowsNewlines = allowsNewlines
+    }
+
+    /// この決まりで入れられない文字か (改行を許す時は、LF を除く)
+    func blocks(_ scalar: Unicode.Scalar) -> Bool {
+        if allowsNewlines && scalar == "\n" { return false }
+        return Self.isControl(scalar)
     }
 
     /// 入れられない文字か (C0・DEL・C1 と、文の向きを変える印。向きの印は、見た目をごまかせるため)
@@ -109,19 +125,23 @@ public struct SettingTextRule: Sendable, Equatable {
 
     /// チャットの案: 決まりに合うか (上限を超える文や、制御文字の在る文は断る)
     public func accepts(_ value: String) -> Bool {
-        value.count <= maxLength && !value.unicodeScalars.contains(where: { Self.isControl($0) })
+        value.count <= maxLength && !value.unicodeScalars.contains(where: { blocks($0) })
     }
 
     /// 設定の欄: 打った後の文 `new` と打つ前の文 `old` から、残す文を返す。
     /// - 制御文字は、空白 1 つに替える (貼り付けた改行やタブで、語がくっつかないように)。
     /// - 上限を超えていて、`old` より長くなる入力は受け付けない (`old` を返す)。
     /// - 上限を超えていても、`old` より短くなる編集は受ける (前から保存してある長い値を、勝手に切らない。短くはできる)
+    /// - 改行を許す時は、先に CRLF・CR を LF に直す (LF は残す)
     public func fieldValue(new: String, old: String) -> String {
         var cleaned = new
-        if new.unicodeScalars.contains(where: { Self.isControl($0) }) {
+        if allowsNewlines && cleaned.unicodeScalars.contains("\r") {
+            cleaned = cleaned.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        }
+        if cleaned.unicodeScalars.contains(where: { blocks($0) }) {
             var scalars = String.UnicodeScalarView()
-            for scalar in new.unicodeScalars {
-                scalars.append(Self.isControl(scalar) ? " " : scalar)
+            for scalar in cleaned.unicodeScalars {
+                scalars.append(blocks(scalar) ? " " : scalar)
             }
             cleaned = String(scalars)
         }
@@ -193,6 +213,11 @@ extension SettingKey {
         case .chatAutoApply:
             // チャットで頼んだ設定を、押さずにすぐ変える (既定は入。チャットからは決して変えない)
             return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
+        case .chatInstructions, .auditInstructions, .translationInstructions:
+            // 役目ごとの利用者の指示: 600 字まで・改行を入れられる。既定は空 (今までと同じ動き)。
+            // 確認用の起動も空にする (本物の設定に書いてある指示が、確認の結果を変えないように)
+            return SettingDefinition(kind: .text(UserInstructions.rule), defaultValue: .string(""),
+                                     selfTestValue: .string(""))
         case .autoAudit:
             return SettingDefinition(kind: .toggle, defaultValue: .bool(true))
         case .auditContextCheck:
@@ -240,7 +265,7 @@ extension SettingKey {
         // チャットの LLM も直さない (消えた GGUF は、アプリの refreshLLMInstalled() が「同じ」に戻す)
         case .chatLLMModelID: return raw
         case .translationLanguage: return TranslationTarget.normalized(raw)
-        case .initialPrompt, .practice: return raw
+        case .initialPrompt, .practice, .chatInstructions, .auditInstructions, .translationInstructions: return raw
         case .preferAccuracy, .useVAD, .autoVADOff, .filterHallucinations, .hideFillers, .autoMixedLanguage, .livePreview,
              .chatAutoApply, .autoAudit, .auditContextCheck, .autoTranslate, .useLedger, .reuseTranslationMemory, .useAdapter,
              .showBilingual, .showNotes, .showOutline, .notesWidth, .practiceDictation:

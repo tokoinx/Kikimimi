@@ -9,12 +9,13 @@ final class SettingsGuardTests: XCTestCase {
     // MARK: 定義の中身
 
     func testKeys() {
-        XCTAssertEqual(SettingKey.allCases.count, 27)
+        XCTAssertEqual(SettingKey.allCases.count, 30)
         XCTAssertEqual(SettingKey.allCases.map(\.rawValue), [
             "uiLanguage", "languageCode", "modelID", "preferAccuracy", "useVAD", "autoVADOff",
             "filterHallucinations", "hideFillers", "autoMixedLanguage", "livePreview", "initialPrompt", "llmModelID",
-            "chatLLMModelID", "chatAutoApply",
-            "autoAudit", "auditContextCheck", "translationLanguage", "autoTranslate", "useLedger", "reuseTranslationMemory",
+            "chatLLMModelID", "chatAutoApply", "chatInstructions",
+            "autoAudit", "auditContextCheck", "auditInstructions", "translationLanguage", "autoTranslate",
+            "translationInstructions", "useLedger", "reuseTranslationMemory",
             "useAdapter", "showBilingual", "showNotes", "showOutline", "notesWidth", "practice", "practiceDictation"
         ])
     }
@@ -40,9 +41,15 @@ final class SettingsGuardTests: XCTestCase {
         XCTAssertEqual(SettingKey.initialPrompt.definition, SettingDefinition(kind: .text(SettingTextRule(maxLength: 400)), defaultValue: .string("")))
         XCTAssertEqual(SettingKey.notesWidth.definition, SettingDefinition(kind: .number(220...520), defaultValue: .double(320)))
         XCTAssertEqual(SettingKey.practice.definition, SettingDefinition(kind: .json, defaultValue: nil))
-        // 確認用の起動で決まった値を持つのは、この 3 つだけ
+        // 役目ごとの利用者の指示: 600 字・改行可・既定は空・確認用の起動も空
+        for key in [SettingKey.chatInstructions, .auditInstructions, .translationInstructions] {
+            XCTAssertEqual(key.definition, SettingDefinition(kind: .text(SettingTextRule(maxLength: 600, allowsNewlines: true)),
+                                                             defaultValue: .string(""), selfTestValue: .string("")), key.rawValue)
+        }
+        // 確認用の起動で決まった値を持つのは、この 6 つだけ
         let fixed = SettingKey.allCases.filter { $0.definition.selfTestValue != nil }
-        XCTAssertEqual(fixed, [.uiLanguage, .translationLanguage, .reuseTranslationMemory])
+        XCTAssertEqual(fixed, [.uiLanguage, .chatInstructions, .auditInstructions, .translationLanguage,
+                               .translationInstructions, .reuseTranslationMemory])
         XCTAssertEqual(SettingKey.reuseTranslationMemory.definition.selfTestValue, .bool(true))
         // 選択肢の出所
         XCTAssertEqual(SettingChoices.uiLanguages.values, UILanguage.allCases.map(\.rawValue))
@@ -66,7 +73,9 @@ final class SettingsGuardTests: XCTestCase {
         ])
         XCTAssertEqual(items.count, 24)
         // 頼んだ事をすぐ行うかの鍵 (chatAutoApply) も、リサーチの鍵と同じく、チャットから決して変えない
-        XCTAssertEqual(ChatSettingsCatalog.excludedKeys, ["chatResearch", "chatAutoApply", "notesWidth", "practice"])
+        // 役目ごとの利用者の指示も、チャットから決して変えない (モデルが自分への指示を書き換えないように)
+        XCTAssertEqual(ChatSettingsCatalog.excludedKeys, ["chatResearch", "chatAutoApply", "chatInstructions", "auditInstructions",
+                                                          "translationInstructions", "notesWidth", "practice"])
         // チャットに出す物は、どれも一覧に入る (数と JSON の設定には、出し方を付けない)
         XCTAssertEqual(SettingKey.allCases.filter { $0.chatPresentation != nil }.map(\.rawValue), items.map(\.key))
         for item in items {

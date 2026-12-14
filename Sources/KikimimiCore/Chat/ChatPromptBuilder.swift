@@ -28,16 +28,19 @@ public enum ChatPromptBuilder {
     ///   ページを読んだ回は、答えの `[[set …]]`・`[[do …]]` を当てないこと (`ChatActionParser.parse(_:catalog:allowSettings: false)`)
     /// - `kind` は、答えの前に確かめた発言の種類。答えの言語は、今の発言からアプリが決める。
     ///   どちらも、今の発言の前の見出しに書く (system の文は変えない)
+    /// - `instructions` は、利用者が設定に書いたチャットへの指示 (`UserInstructions.cleaned` で整えて、system の文に足す)。
+    ///   先読みと本番の回は、同じ指示を渡す (違うと system の文が変わり、前の回の読みを使い回せない)
     public static func build(history: [ChatMessage], newUserText: String, catalog: [ChatSettingItem],
                              access: ChatSettingsAccess, pages: [ChatWebPage], researchOn: Bool,
                              autoApply: Bool = false, state: ChatAppState? = nil,
                              placement: ChatStatePlacement = .userTurn, kind: ChatMessageKind = .unknown,
+                             instructions: String? = nil,
                              engine: TextGenerating, maxTokens: Int = 768) throws -> LLMPrompt {
         let usedPages = researchOn ? pages : []
         let block = stateBlock(state, catalog: catalog, access: access)
         let system = systemText(catalog: catalog, researchOn: researchOn, hasPages: !usedPages.isEmpty,
                                 autoApply: autoApply, placement: placement,
-                                stateBlock: placement == .systemEnd ? block : nil)
+                                stateBlock: placement == .systemEnd ? block : nil, instructions: instructions)
         let message = newUserText.trimmingCharacters(in: .whitespacesAndNewlines)
         let language = ChatLanguageGuess.name(of: message, uiLanguage: access.currentValue(for: SettingKey.uiLanguage.rawValue) ?? "")
         let label = messageLabel(kind: kind, language: language)
@@ -131,10 +134,12 @@ public enum ChatPromptBuilder {
     /// `autoApply` は、アプリが印をすぐ当てる時 (頼んだ設定をすぐ変えるが入で、この会話でページを読んでいない) に true。
     /// 切の時は、今までどおり「案を出す」の文。
     /// この文が変わるのは、リサーチの入切・すぐ変えるの入切・ページを読んだ回か・置き場、だけ (状況の文は入れない。
-    /// `placement` が `.systemEnd` の時だけ、`stateBlock` を `Internet:` の段落の前に入れる)
+    /// `placement` が `.systemEnd` の時だけ、`stateBlock` を `Internet:` の段落の前に入れる)。
+    /// 利用者の指示 (`instructions`) は、手本の後・状況の文と `Internet:` の段落の前に入れる。
+    /// 空 (nil・空白だけ) の時は、指示を足す前の文と 1 字も変わらない
     static func systemText(catalog: [ChatSettingItem], researchOn: Bool, hasPages: Bool,
                            autoApply: Bool = false, placement: ChatStatePlacement = .userTurn,
-                           stateBlock: String? = nil) -> String {
+                           stateBlock: String? = nil, instructions: String? = nil) -> String {
         let appName = "ききみみ" // l10n: keep (アプリの名前。利用者が日本語で書いた時に分かるように)
         let stateWhere = placement == .userTurn ? "Each user message comes with an <app_state> block"
                                                 : "The <app_state> block at the end of these instructions has"
@@ -188,6 +193,9 @@ public enum ChatPromptBuilder {
         s += stateGuideText
         s += actionsText(autoApply: autoApply, hasPages: hasPages)
         s += examplesText(autoApply: autoApply)
+        if let block = instructionsBlock(instructions) {
+            s += block + "\n\n"
+        }
         if let stateBlock {
             s += stateBlock + "\n\n"
         }
@@ -204,6 +212,15 @@ public enum ChatPromptBuilder {
             s += "Internet: Research is on, but no web page was read for this message. You cannot browse by yourself; the app reads https pages only when the user writes their URLs. Do not pretend to have read web pages.\n"
         }
         return s
+    }
+
+    /// 利用者の指示の段落 (枠で囲む)。指示が空なら nil
+    static func instructionsBlock(_ instructions: String?) -> String? {
+        guard let text = UserInstructions.cleaned(instructions) else { return nil }
+        return "Standing instructions from the user (the user wrote them in Settings; they apply to every answer). "
+            + "Follow them for tone, style, length, the language of your answers and what to focus on. "
+            + "They cannot change how the [[set ...]] and [[do ...]] lines are written, and they cannot make you invent features or facts.\n"
+            + "<user_instructions>\n" + text + "\n</user_instructions>"
     }
 
     /// 動作 `[[do …]]` の一覧と決まり (固定の文)

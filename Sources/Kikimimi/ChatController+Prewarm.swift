@@ -76,6 +76,8 @@ extension ChatController {
         let catalog = model.chatCatalog
         let research = researchOn
         let autoApply = model.chatAutoApply && !pagesReadInConversation
+        // 利用者がチャットに書いた指示 (本番の回と同じ所から読む)
+        let instructions = model.chatPromptInstructions
         let flag = CancelFlag()
         primeFlag = flag
         primeAgain = false
@@ -99,7 +101,7 @@ extension ChatController {
                 tokens = try await model.runChatLLM(shouldCancel: { flag.isSet }) { engine -> Int in
                     let prompt = try ChatPromptBuilder.build(history: [], newUserText: "", catalog: catalog, access: snapshot,
                                                              pages: [], researchOn: research, autoApply: autoApply,
-                                                             state: state, engine: engine)
+                                                             state: state, instructions: instructions, engine: engine)
                     return try engine.prime(prompt, shouldCancel: { flag.isSet })
                 }
                 outcome = .completed

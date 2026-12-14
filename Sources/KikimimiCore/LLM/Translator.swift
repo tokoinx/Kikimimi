@@ -18,15 +18,19 @@ public struct TranslationOptions: Sendable {
     /// 訳の記憶の中の似た文を、手本として指示文に足す件数の上限 (実験。既定は 0 = 切)。
     /// 0 の時は、指示文も訳も、この口を足す前と 1 字も変わらない。評価の `--eval-llm … --memory … --examples N` で入にする
     public var memoryExamples: Int
+    /// 利用者が設定に書いた翻訳への指示 (文体・言い回し)。指示文の user の部分の、いちばん前に入れる。
+    /// 空 (nil・空白だけ) の時は、指示文は、この口を足す前と 1 字も変わらない
+    public var instructions: String?
 
     public init(glossary: String? = nil, maxLinesPerChunk: Int = 10, maxTokensPerChunk: Int = 500, contextLines: Int = 3,
-                splitRetry: Bool = true, memoryExamples: Int = 0) {
+                splitRetry: Bool = true, memoryExamples: Int = 0, instructions: String? = nil) {
         self.glossary = glossary
         self.maxLinesPerChunk = maxLinesPerChunk
         self.maxTokensPerChunk = maxTokensPerChunk
         self.contextLines = contextLines
         self.splitRetry = splitRetry
         self.memoryExamples = memoryExamples
+        self.instructions = instructions
     }
 }
 
@@ -263,10 +267,15 @@ public enum Translator {
     /// 指示文の user の部分。terms (訳語の対) は、この 1 回に送る行に出る物だけを渡す (`checkedTranslateLines`)。
     /// terms が空の時は、対を入れる前の指示文と 1 字も変わらない (評価の前後を比べるため)。
     /// examples (記憶の似た文の手本) も同じく、空の時は手本を入れる前の指示文と 1 字も変わらない。
-    /// 手本は、訳語の対の後・直前の行の前に置く
+    /// 手本は、訳語の対の後・直前の行の前に置く。
+    /// instructions (利用者の指示) は、いちばん前 (用語集の前) に置く。空の時は、指示を入れる前の文と 1 字も変わらない
     static func userPrompt(lines: [String], context: [(source: String, translation: String)], glossary: String?,
-                           terms: [TermPair] = [], examples: [MemoryExample] = []) -> String {
+                           terms: [TermPair] = [], examples: [MemoryExample] = [], instructions: String? = nil) -> String {
         var parts: [String] = []
+        if let text = UserInstructions.cleaned(instructions) {
+            parts.append("Instructions from the user about style and wording (follow them, but keep the output format and the rules above):\n"
+                + text)
+        }
         if let g = glossaryText(glossary, without: terms) {
             parts.append("Glossary (keep exactly as written): \(g)")
         }
@@ -758,7 +767,9 @@ public enum Translator {
         // 出力の上限 (budget) は、下で指示文の長さを数えて決めるので、対・手本で指示文が伸びた分も引かれる
         // (上限の 2 つ目の式は送る行の長さだけで決まるので、指示文が伸びても、文脈の長さが足りる限り変わらない)
         let used = TermPair.matching(terms, in: lines.joined(separator: "\n"))
-        let user = userPrompt(lines: lines, context: context, glossary: options.glossary, terms: used, examples: examples)
+        // 利用者の指示も、ここで入れる (ふつうの訳・1 文だけ訳す・文に分けた訳し直しは、どれもここを通る)
+        let user = userPrompt(lines: lines, context: context, glossary: options.glossary, terms: used, examples: examples,
+                              instructions: options.instructions)
         let shots = TranslationExamples.examples(for: target)
         let sourceTokens = lines.reduce(0) { $0 + generator.tokenCount($1) }
         let exampleTokens = shots.reduce(0) { $0 + generator.tokenCount($1.user) + generator.tokenCount($1.assistant) + 16 }

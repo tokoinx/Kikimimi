@@ -27,6 +27,10 @@ extension AppModel {
     /// チャットから変える案を出せる設定の一覧
     var chatCatalog: [ChatSettingItem] { ChatSettingsCatalog.items() }
 
+    /// チャットの指示の文に足す、利用者の指示 (設定の「指示」のチャットの欄)。
+    /// 先読み (`ChatController.prewarm`) と本番の回 (`runTurn`) は、どちらもここを読む (同じ system の文にするため)
+    var chatPromptInstructions: String { chatInstructions }
+
     /// チャットに見せる、今の設定の値 (`ChatSettingsAccess` の形。toggle は "on" / "off")。一覧に無い鍵は nil
     func currentValue(for key: String) -> String? {
         guard let setting = SettingKey(rawValue: key) else { return nil }
@@ -111,6 +115,9 @@ extension AppModel {
                               })
         // 頼んだ事をすぐ行うか: チャットからは決して触れない (ChatSettingsCatalog.excludedKeys にも入っている。applyChatSetting も断る)
         case .chatAutoApply: return nil
+        // 役目ごとの利用者の指示: チャットからは決して触れない (モデルが自分への指示を書き換えないように。
+        // チャットの一覧にも出さない = ChatSettingsCatalog.excludedKeys に入っている)
+        case .chatInstructions, .auditInstructions, .translationInstructions: return nil
         case .autoAudit: return toggle(\.autoAudit)
         case .auditContextCheck: return toggle(\.auditContextCheck)
         case .translationLanguage: return text(\.translationLanguage, accepts: { TranslationTarget.all.contains($0) })
@@ -151,7 +158,8 @@ extension AppModel {
         // 差分が 1 つも入っていない時は、「差分を使う」は働かない
         case .useAdapter: return hasAdapter || hasTranslationAdapter ? nil : .noAdapter
         case .uiLanguage, .languageCode, .modelID, .preferAccuracy, .useVAD, .filterHallucinations, .hideFillers,
-             .autoMixedLanguage, .livePreview, .initialPrompt, .llmModelID, .chatLLMModelID, .chatAutoApply, .autoAudit, .auditContextCheck, .translationLanguage,
+             .autoMixedLanguage, .livePreview, .initialPrompt, .llmModelID, .chatLLMModelID, .chatAutoApply, .chatInstructions,
+             .auditInstructions, .translationInstructions, .autoAudit, .auditContextCheck, .translationLanguage,
              .autoTranslate, .useLedger, .reuseTranslationMemory, .showBilingual, .showNotes, .showOutline, .notesWidth,
              .practice, .practiceDictation:
             return nil

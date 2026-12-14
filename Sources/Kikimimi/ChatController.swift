@@ -309,6 +309,8 @@ final class ChatController {
         let autoApply = model.chatAutoApply
         let pagesBefore = pagesReadInConversation
         let promptAutoApply = autoApply && !pagesBefore && pages.isEmpty
+        // 利用者がチャットに書いた指示 (先読みと同じ所から読む。違うと system の文が変わり、先読みが無駄になる)
+        let instructions = model.chatPromptInstructions
         // 頼んでいるかの確かめの依頼 (今の発言だけから作る)
         let intentPrompt = ChatIntentCheck.prompt(userText: text)
         // 確かめの答え (頼んでいる = true。走らせなかった・答えが無い時は nil)
@@ -393,7 +395,7 @@ final class ChatController {
                     let prompt = try ChatPromptBuilder.build(history: history, newUserText: text, catalog: catalog,
                                                              access: snapshot, pages: pages, researchOn: research,
                                                              autoApply: promptAutoApply, state: state, kind: kind,
-                                                             engine: engine)
+                                                             instructions: instructions, engine: engine)
                     let answer = try engine.generate(prompt, shouldCancel: { flag.isSet }, onText: { full in
                         if firstText.value == nil, !full.isEmpty { firstText.value = Date() }
                         latest.value = full

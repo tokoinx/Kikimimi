@@ -136,6 +136,11 @@ final class AppModel {
     var chatLLMModelID: String { didSet { save(chatLLMModelID, .chatLLMModelID) } }
     /// チャットで頼んだ設定を、押さずにすぐ変える (既定は入。チャットの答えからは決して変えない)
     var chatAutoApply: Bool { didSet { save(chatAutoApply, .chatAutoApply) } }
+    // 役目ごとの利用者の指示 (設定の「指示」。システム・プロンプトに足す文)。チャットからは変えない。
+    // 決まり (600 字・改行可) は欄が `.onChange` で使い、LLM に渡す前に `UserInstructions.cleaned` で整える
+    var chatInstructions: String { didSet { save(chatInstructions, .chatInstructions) } }
+    var auditInstructions: String { didSet { save(auditInstructions, .auditInstructions) } }
+    var translationInstructions: String { didSet { save(translationInstructions, .translationInstructions) } }
     var autoAudit: Bool { didSet { save(autoAudit, .autoAudit) } }
     /// 監査で、録音の話題を聞き、同じ音の語を話の流れで見直す (`AuditOptions.contextCheck`。切なら前の作りの監査)
     var auditContextCheck: Bool { didSet { save(auditContextCheck, .auditContextCheck) } }
@@ -310,6 +315,9 @@ final class AppModel {
         // チャットの LLM も、ここでは直さない (消えた GGUF は refreshLLMInstalled() が「同じ」に戻す)
         chatLLMModelID = settings.string(.chatLLMModelID) ?? ""
         chatAutoApply = settings.bool(.chatAutoApply)
+        chatInstructions = settings.string(.chatInstructions) ?? ""
+        auditInstructions = settings.string(.auditInstructions) ?? ""
+        translationInstructions = settings.string(.translationInstructions) ?? ""
         autoAudit = settings.bool(.autoAudit)
         auditContextCheck = settings.bool(.auditContextCheck)
         autoTranslate = settings.bool(.autoTranslate)

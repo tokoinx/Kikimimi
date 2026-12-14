@@ -24,13 +24,17 @@ public struct AuditOptions: Sendable {
     public var roundtrip: Bool
     /// 英語の行の、同じ音の組に在る語を、選択肢にして選ばせる (穴埋め)
     public var homophones: Bool
+    /// 利用者が設定に書いた監査への指示 (どんな録音か・何を直さずに残すか)。見直しの依頼の user の部分の、いちばん前に入れる。
+    /// 話題・評価役・穴埋めの依頼には入れない。空 (nil・空白だけ) の時は、依頼の文は、この口を足す前と 1 字も変わらない
+    public var instructions: String?
 
     /// contextCheck などを省くと、既定 (入)。`--eval-llm` で起こした時だけ、実験用の環境変数で既定を変えられる (`AuditLab`)
     public init(glossary: String? = nil, maxLinesPerChunk: Int = 20, maxTokensPerChunk: Int = 900,
                 ledger: CorrectionLedger? = nil, decisions: [String: Bool] = [:],
                 contextCheck: Bool? = nil, topic: Bool? = nil, sound: Bool? = nil,
-                roundtrip: Bool? = nil, homophones: Bool? = nil) {
+                roundtrip: Bool? = nil, homophones: Bool? = nil, instructions: String? = nil) {
         self.glossary = glossary
+        self.instructions = instructions
         self.maxLinesPerChunk = maxLinesPerChunk
         self.maxTokensPerChunk = maxTokensPerChunk
         self.ledger = ledger
@@ -424,9 +428,16 @@ public enum Auditor {
         """
     }
 
-    /// topic: 録音の話題 (1 文)。nil なら、前の作りと同じ文 (追加学習の学習データ `FineTuneData` も、この形)
-    static func userPrompt(lines: [String], context: [String], glossary: String?, topic: String? = nil) -> String {
+    /// topic: 録音の話題 (1 文)。nil なら、前の作りと同じ文 (追加学習の学習データ `FineTuneData` も、この形)。
+    /// instructions: 利用者の指示。いちばん前 (話題の前) に置く。空の時は、指示を入れる前の文と 1 字も変わらない
+    /// (`FineTuneData` は渡さない)
+    static func userPrompt(lines: [String], context: [String], glossary: String?, topic: String? = nil,
+                           instructions: String? = nil) -> String {
         var parts: [String] = []
+        if let text = UserInstructions.cleaned(instructions) {
+            parts.append("Notes from the user for this check (follow them, but keep the output format and report only clear recognition errors):\n"
+                + text)
+        }
         if let t = topic?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
             parts.append("Topic of this recording: \(t)")
         }
@@ -526,7 +537,8 @@ public enum Auditor {
             if shouldCancel() { throw LLMError.cancelled }
             let contextStart = max(0, (chunk.first ?? 0) - 2)
             let context = Array(lines[contextStart..<(chunk.first ?? 0)])
-            let user = userPrompt(lines: chunk.map { lines[$0] }, context: context, glossary: options.glossary, topic: topic)
+            let user = userPrompt(lines: chunk.map { lines[$0] }, context: context, glossary: options.glossary, topic: topic,
+                                  instructions: options.instructions)
             let promptTokens = generator.tokenCount(system) + generator.tokenCount(user) + 32
             // 答えは問題のある行だけの短い指摘 (1 行あたり十数トークン)
             let budget = min(generator.contextLength - promptTokens - 8, 48 + chunk.count * 32)
