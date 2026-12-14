@@ -235,7 +235,8 @@ extension L10nTables {
         "%d×": "%d×",
         "%.1f×": "%.1f×",
         "Segments": "Segmentos",
-        "Search results": "Resultados de la búsqueda",
+        // 欄の薄い字 (結果の画面の検索の欄)。「結果を検索」という動作の意味で訳す。名詞の「検索の結果」ではない (docs/L10N.md の「欄の薄い字」)
+        "Search results": "Buscar en los resultados",
         "Timestamps": "Marcas de tiempo",
         "Bilingual": "Bilingüe",
         "Show the original and the %@ translation side by side": "Mostrar el original y la traducción (%@) en paralelo",

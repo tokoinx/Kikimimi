@@ -16,6 +16,7 @@ extension JA {
         "%.1f×": "%.1f倍速",
         "Segments": "区間",
         // 操作の列
+        // 欄の薄い字 (結果の画面の検索の欄)。「結果を検索」という動作の意味で訳す。名詞の「検索の結果」ではない (docs/L10N.md の「欄の薄い字」)
         "Search results": "結果を検索",
         "Timestamps": "時刻",
         "Bilingual": "対訳",
