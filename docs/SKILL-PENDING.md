@@ -314,7 +314,7 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 | `84-training-test-start.png` | テストの項目の始める前 (問題集 3 つ・行の数と時間の目安・「テストを始める」・「まだテストしていません。」) |
 | `85-training-test-worse.png` | 翻訳が「悪くなった」結果 (判定の札・見出し・数の変化) |
 | `86-training-test-lines.png` | 前と違った行を開いた形と、「この状態を保存…」「テストの前の状態に戻す…」・前の結果の一覧 |
-| `87-training-test-<コード>.png` (13 枚) | 13 の画面の言語のテストの結果。札・数の名前・ボタンが切れていない事を見る。窓の題は、画面の言語を変えても「育成」のまま (既知の制限) |
+| `87-training-test-<コード>.png` (13 枚) | 13 の画面の言語のテストの結果。札・数の名前・ボタンが切れていない事を見る。窓の題も、その言語の名前になる (2026-12-15 の 3 回目の直しから。それまでは「育成」のまま) |
 ```
 
 ### 12d (3 章の終了コードの表の 7 の行。置き換え 11c で直した行)
@@ -361,4 +361,24 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 
 ```
 | 5 | 重い | `UI LOAD: SLOW (…)` (落ちたのが重さだけの時は、加えて `UI LOAD: SLOW ONLY (no other check failed)`) |
+```
+
+## 置き換え 14 (続き 47 の 3 回目の分。2026-12-15。置き換え 1〜13 を当てた後の文に、足す)
+
+### 14a (3 章。置き換え 12b で足した段落の後に、段落を足す)
+
+```
+2026-12-15 (続き 47 の 3 回目) から、`TRAINING CHECK` の段は 26 個 (テストの段に、割り込み・読めない結果・履歴に無い状態の 3 つと、窓の題の段が足された)。数は、`4354eee` の `make check-ui` (12-15 20:31〜20:47、M1・16 GB) から: 育成の確認 138.4 秒 (テストの段 33.9 秒・13 の言語 79.7 秒)、OK の行は 27 個のまま、終了コード 0。`REAL EXAM CHECK SKIPPED (no --exam-model)` の 1 行が、`REAL CHAT CHECK SKIPPED` の後に出る (OK の行の数には入らない)。
+同じ日から、`--exam-model <gguf>` を付けると、本物の LLM で窓「育成」のテストの道を通す (REAL EXAM。`UILoadRealExamCheck.swift`)。**いつ使うか: テストの道 (`AppModel+Exam.swift`・`Views/Training/TrainingTestPane.swift`・`KikimimiCore/Growth/` の ExamRunner・比べ・保存) や、LLM の道 (`LLMService`・`LlamaEngine`) を変えた時。** CI では走らない (本物のモデルが要る)。モデルは読むだけ。命令: `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 3000 --audio Tests/Fixtures/mixed-en-ja.wav --screenshots <置き場> --only training --exam-model <gguf>` (全部の確認に付けた時は、REAL CHAT の後に走る)。4B で 355.4 秒 (`--only training` で、育成の確認と合わせて 10 分ほど)。付けない時・`--load-only` の時は SKIPPED の 1 行だけで、終了コードは変わらない。出力の読み方:
+  - 初めの行 `REAL EXAM: model file <名前> (<GB> GB), shown as “<名前>”`。ファイルの名前が一覧の LLM と合えば、確認の間だけその LLM として出す。合わない時は `REAL EXAM NOTE: the model name shown is the selected one (…), the file is …` の行が出る。
+  - 固い行 `REAL EXAM: <見た事>: ok|FAILED (<値>)`: 始めて 1 問終わる (300 秒まで)・「中止」で止まり結果が増えない (60 秒まで)・終わりまで走り役目 2 つと行の数がそろい、テストの版が履歴に在る (900 秒まで)・見積もりが実測に変わる・同じテストがもう 1 度走る。1 つでも FAILED なら `REAL EXAM CHECK FAILED: <初めの物>` で、終了コードは育成の確認と同じ 7。
+  - 知らせの行 `REAL EXAM INFO: …` (見出しの数と、役目ごとの秒/行) と `REAL EXAM NOTE: same state twice: audit <札>, translation <札>, <n> changed lines`: LLM の出来とゆれ。落とさない。報告には、そのまま写す。
+  - 全部 ok なら `REAL EXAM CHECK OK`。絵は `88-training-test-real.png` (2 回目の前の結果)、2 回で違う行があった時は `89-training-test-real-lines.png` も。
+```
+
+### 14b (5 章。絵の表。置き換え 12c で足した行の後に、行を足す)
+
+```
+| `88-training-test-real.png` | (`--exam-model` の時だけ) 本物の LLM で走らせた「標準・短い」の結果。見出しの数・時間の目安が実測に変わった形 |
+| `89-training-test-real-lines.png` | (`--exam-model` の時で、同じ状態の 2 回で違う行があった時だけ) 前と違った行を開いた形 |
 ```
