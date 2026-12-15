@@ -300,3 +300,33 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 - 1 つの段だけを見る時 (途中の確かめ): `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 3000 --audio Tests/Fixtures/mixed-en-ja.wav --screenshots <置き場> --only training`。重さの測り・絵の 01〜78・ほかの確認を飛ばし、確認用の結果を入れてから、その段 (今は `training` だけ) を走らせて終わる。出力の初めに `PARTIAL CHECK (only: training)`、成功の終わりに `PARTIAL CHECK OK (training)` が出て、終了コードは 0。`UI LOAD OK` は出ない。失敗は、その段の今の終了コード (育成は 7)。知らない段の名前は `PARTIAL CHECK FAILED: unknown part …` で 7。
 - **`--only` の出力は「完了」の証拠にしない。** 「完了」は、今までどおり、全部の確認 (`make check-ui` か、上の命令の `--only` 無し) の `UI LOAD OK` と終了コード 0 で見る。`--only` は速さを測らないので、札 (重い仕事の順番) は要らないが、札が在る間は始めない。
 ```
+
+### 12b (3 章。置き換え 11a で足した段落の後に、段落を足す)
+
+```
+2026-12-15 (続き 47) から、窓「育成」の確認 `TRAINING CHECK` が足された (`UILoadTrainingCheck.swift`・`UILoadTrainingTestCheck.swift`)。出る OK の行は `CHECK OK` 26 行と `UI LOAD OK` で、合わせて 27 個 (続き 46 までの 26 個に `TRAINING CHECK OK` が足された)。段ごとに `TRAINING: <段> ok (…)` の行が出る (22 段)。テストの段 (9〜12) は、偽の LLM で短いテストを走らせ、結果と版・「悪くなった」と前と違った行・テストの前の状態に戻す・「止める」を見る。`TRAINING:   the training check took N s` が、育成の確認の秒 (12-15 の手元で 106.9 秒)。落ちると `TRAINING CHECK FAILED: <段の名前>` で、終了コード 7。
+```
+
+### 12c (5 章。絵の表。置き換え 11b で足した行の後に、行を足す)
+
+```
+| `79-training-overview.png` 〜 `82-training-restore-confirm.png`、`83-training-overview-<コード>.png` (13 枚) | 窓「育成」の概要・解説の箱・履歴・確かめの紙と、13 の言語の概要。頭の箱の上の縁が、窓の題の帯に隠れていない事を見る |
+| `84-training-test-start.png` | テストの項目の始める前 (問題集 3 つ・行の数と時間の目安・「テストを始める」・「まだテストしていません。」) |
+| `85-training-test-worse.png` | 翻訳が「悪くなった」結果 (判定の札・見出し・数の変化) |
+| `86-training-test-lines.png` | 前と違った行を開いた形と、「この状態を保存…」「テストの前の状態に戻す…」・前の結果の一覧 |
+| `87-training-test-<コード>.png` (13 枚) | 13 の画面の言語のテストの結果。札・数の名前・ボタンが切れていない事を見る。窓の題は、画面の言語を変えても「育成」のまま (既知の制限) |
+```
+
+### 12d (3 章の終了コードの表の 7 の行。置き換え 11c で直した行)
+
+前:
+
+```
+| 7 | 保存の確認に失敗 (窓の中身の見張りと、設定の窓の確認も) | `LIBRARY CHECK FAILED: …`・`LAYOUT CHECK FAILED: <段の名前>`・`SETTINGS CHECK FAILED: <段の名前>` |
+```
+
+後:
+
+```
+| 7 | 保存の確認に失敗 (窓の中身の見張りと、設定の窓・育成の窓の確認も) | `LIBRARY CHECK FAILED: …`・`LAYOUT CHECK FAILED: <段の名前>`・`SETTINGS CHECK FAILED: <段の名前>`・`TRAINING CHECK FAILED: <段の名前>` |
+```
