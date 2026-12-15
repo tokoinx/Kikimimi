@@ -305,6 +305,8 @@ build/Kikimimi.app/Contents/MacOS/Kikimimi --eval-llm ~/Library/Application\ Sup
 
 **標準のテスト (アプリに入っている問題集。2026-12-15)**: `Kikimimi --exam <standard-short|standard-full> (--rules-only | --model <モデル.gguf>) [--cpu] [--report <出力.json>] [--baseline <前の結果.json>]` は、アプリに埋めてある決まった問題で、監査と翻訳を続けて測ります。場面のファイルを渡す必要はありません。条件は `--eval-llm` と同じです (設定・学習した直し・覚えた訳は読みません)。`standard-short` は監査 12 場面 50 行と翻訳 16 問題 34 行 (Qwen3.5 4B・M1 で約 3 分)、`standard-full` は監査 30 場面 259 行と、同じ翻訳 34 行です。`--baseline` を付けると、役目ごとに「良くなった・変わらない・悪くなった・比べられない」を出し、どちらかの役目が悪くなっていれば終了コード 3 で止まります。問題の中身が違う結果どうしは「比べられない」になります。これは、モデルを育てる画面 (窓「育成」の「テスト」と「履歴」) の土台で、同じ仕組みが、モデルの状態 (メモリ・辞書・スイッチ・差分) を残す・比べる・戻す案を作る所まで入っています (`Sources/KikimimiCore/Growth/`)。標準の場面 (`Tests/Fixtures/llm-eval/`) を直した時は、`/usr/bin/python3 -I tools/llm-eval/embed_exams.py` を走らせ、作られた `BuiltInExamsGenerated.swift` も一緒に commit します (ずれていると、`swift test` が落ちます)。
 
+**自己改善の案を作って測る道具 (コアだけ。画面は、まだ在りません。2026-12-15)**: `Kikimimi --improve <モデル.gguf> (--pairs <組の一覧.json> | --memory <translation-memory.json>) [--instructions <メモリ (翻訳) の文>] [--language <画面の言語のコード。既定 ja>] [--no-measure] [--show-prompt] [--report <出力.json>] [--work <作業用のフォルダー>] [--cpu]` は、利用者が直した訳 (訳の記憶のうち、評価用に取り分けていない物だけ) から、(1) LLM に「メモリ (翻訳) に足す短い決まり」の案を書かせ、(2) 何度も同じ語に置き換えられた組を数えて「訳語」の案を出し、(3) 案を 1 つ当てた仮の状態で、自分の問題集 (取り分けた直しから作る物) と標準・短い (翻訳だけ) を走らせて、今の状態と比べた判定を印刷します。採用はしません (設定・記憶・版には書きません。書くのは `--report` と、`--work` の中の案と結果の置き場だけ。無ければ一時のフォルダーを作り、場所を印刷します)。`--pairs` は `source`・`sourceLanguage`・`target`・`machine` (直す前の機械の訳)・`person` (利用者の訳) の一覧で、見本は `Tests/Fixtures/improve-pairs-synthetic-ja.json` (作り物の 24 組) です。`--show-prompt` で、決まりを書かせる依頼の文の全部を印刷します。案は人が読んで決める物で、小さな LLM が使える案を書けるかは、まだ分かっていません。仕組みは `Sources/KikimimiCore/Growth/Improvement*.swift` です。
+
 **翻訳を 13 言語で測る**: 翻訳の場面に `target` (訳す先。無ければ日本語) と `references` (人の訳) を書くと、訳す先ごとに、訳せた行・その言語だった行 (日本語は文字の種類、ほかは macOS の言語の判定)・数と語が残ったか・原文の写し・同じ語句の繰り返し・chrF (人の訳との近さ、0〜100。コーパスの点) を数え、表に出します。`--baseline` は訳す先ごとに比べ、どれかが悪くなった (chrF は 1 点より大きく下がった) ら終了コード 3 です。公開の対訳データ WMT24++ から 13 の問題 (各 30 行) を作って、まとめて測る手順は `tools/translation-eval/README.md` に在ります。
 結果 (`--report`) には問題ごとの LLM の訳そのもの (`translationOutputs`) が残るので、採点の決まりを直した後は `--eval-llm none --rescore <結果.json>` (フォルダごとなら `evaluate.py --rescore <結果のフォルダ>`) で、LLM を回さずに採点し直せます。千の区切り (4,000・4.000・4 000) は外してから数を比べます。
 **関門を LLM なしで測る**: `--eval-llm none --gate <問題か結果>` (フォルダごとなら `evaluate.py --gate <フォルダ>`) は、人の訳 (問題) か LLM の訳 (結果) に関門を掛けて、印の数を数えます。
@@ -773,6 +775,7 @@ Sources/
     LLMSelfTest.swift    --selftest-llm (診断・CI 用)
     LLMEvalRunner.swift  --eval-llm (評価ハーネス)、--export-translation-eval (取り分けた直しを問題にする)
     ExamTool.swift       --exam (アプリに入っている標準のテストを走らせ、前の結果と比べる)
+    ImproveTool.swift    --improve (直した訳から自己改善の案を作り、仮の状態でテストして印刷する)
     TrainingExport.swift --export-training (監査の追加学習用のデータの書き出し)、--export-translation-training (翻訳の追加学習用)
     WhisperSelfTest.swift  --selftest-whisper (診断・CI 用)
     LanguageSelfTest.swift  --selftest-language (言語の判定だけを測る。文字起こしはしない。診断用)

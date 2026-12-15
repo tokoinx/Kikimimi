@@ -9,6 +9,7 @@ import SwiftUI
 /// `--selftest-ui-load` は、ふつうに起動して、数千行の結果を出したまま再生や文字起こしと同じ変化を起こし、画面が固まらないかを測る。
 /// `--eval-llm` は、決まった場面で監査役・翻訳役を動かして成績を数える (評価ハーネス)。
 /// `--exam` は、アプリに入れた標準のテストを、`--eval-llm` と同じ条件で走らせる (ExamTool.swift)。
+/// `--improve` は、直した訳から自己改善の案を作り、テストで測って印刷する (出来ばえを見る道具。ImproveTool.swift)。
 /// `--outline-llm` は、決まった場面で要約とチャプターを作って印刷する (出来ばえを見る道具)。
 /// `--ask-llm` は、決まった場面で文字起こしへの質問に答えて印刷する (出来ばえを見る道具)。
 /// `--minutes-llm` は、決まった場面で議事録を作って印刷する (出来ばえを見る道具)。
@@ -55,6 +56,11 @@ enum KikimimiMain {
         // 標準のテスト (アプリに入れた問題集) を、--eval-llm と同じ条件で走らせる (画面は出さない。設定・台帳・記憶は読まない)
         if args.contains("--exam") {
             exit(ExamTool.run(arguments: args))
+        }
+        // 直した訳から自己改善の案を作り、仮の状態でテストして印刷する (出来ばえを人が見る道具。画面は出さない。
+        // 利用者の設定・記憶・版には書かない)
+        if args.contains("--improve") {
+            exit(ImproveTool.run(arguments: args))
         }
         // 要約とチャプターを、本物の LLM で場面ごとに作って印刷する (出来ばえを人が見る道具。画面は出さない)
         if args.contains("--outline-llm") {

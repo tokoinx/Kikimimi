@@ -1,0 +1,226 @@
+import Foundation
+import KikimimiCore
+import KikimimiLLM
+
+/// `Kikimimi --improve <model.gguf> (--pairs <組の一覧.json> | --memory <translation-memory.json>)
+///          [--instructions <今のメモリ (翻訳) の文>] [--language <画面の言語のコード。既定 ja>]
+///          [--no-measure] [--show-prompt] [--report <結果.json>] [--work <作業用のフォルダー>] [--cpu]`
+///
+/// 自己改善のコア (`ImprovementRunner`) を、本物の LLM で 1 回走らせ、出来ばえを人が読む道具 (画面は出さない)。
+/// `--pairs` は、読みやすい一覧 (source・sourceLanguage・target・machine・person) から訳の記憶を組み立てる
+/// (日付は決まった時刻から 1 分ずつ。取り分けは、いつもの決まりで付く)。`--memory` は、訳の記憶のファイルを読むだけ。
+/// 状態は、既定の設定 + 渡したメモリ + 組み立てた記憶 (覚えた訳を使う設定は入)。問題集は、取り分けた物から作る
+/// 「自分の問題集」と、標準・短い (翻訳だけ)。
+/// 書くのは `--report` と `--work` (案と、案のテストの結果の置き場。無ければ一時のフォルダーを作り、終わりに場所を印刷する) だけ。
+/// 利用者の本物の置き場 (`~/Library/Application Support/Kikimimi/`) には書かない。
+/// 終了コード: 0 = 走り切った (案が 0 個でも 0)。1 = 引数や読み込みの失敗・LLM の失敗
+enum ImproveTool {
+    static func run(arguments args: [String]) -> Int32 {
+        let usage = "usage: Kikimimi --improve <model.gguf> (--pairs <pairs.json> | --memory <translation-memory.json>)"
+            + " [--instructions <text>] [--language <code, default ja>] [--no-measure] [--show-prompt]"
+            + " [--report <out.json>] [--work <folder>] [--cpu]"
+        func value(_ flag: String) -> String? {
+            guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        let modelPath = value("--improve").map(expand) ?? ""
+        let pairsPath = value("--pairs").map(expand)
+        let memoryPath = value("--memory").map(expand)
+        guard !modelPath.isEmpty, (pairsPath == nil) != (memoryPath == nil) else {
+            log(usage)
+            return 1
+        }
+        guard FileManager.default.fileExists(atPath: modelPath) else {
+            log("IMPROVE FAILED: the model was not found: \(modelPath)")
+            return 1
+        }
+        let code = value("--language") ?? "ja"
+        guard let language = UILanguage(rawValue: code) else {
+            log("IMPROVE FAILED: unknown language code \(code) (known: "
+                + UILanguage.allCases.map(\.rawValue).joined(separator: ", ") + ")")
+            return 1
+        }
+        // 記憶 (読むだけ)
+        let memory: TranslationMemory
+        do {
+            if let pairsPath {
+                let samples = try ImprovementSample.decodeList(Data(contentsOf: URL(fileURLWithPath: pairsPath)))
+                memory = ImprovementSample.memory(samples, start: ImprovementSample.fixedStart)
+                log("pairs: \(samples.count) from \(pairsPath)")
+            } else {
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                memory = try decoder.decode(TranslationMemory.self,
+                                            from: Data(contentsOf: URL(fileURLWithPath: memoryPath ?? "")))
+                log("memory: \(memoryPath ?? "") (read only)")
+            }
+        } catch {
+            log("IMPROVE FAILED: could not read the pairs or the memory: \(error.localizedDescription)")
+            return 1
+        }
+        let instructions = value("--instructions") ?? ""
+        let modelName = (modelPath as NSString).lastPathComponent
+        let size = ((try? FileManager.default.attributesOfItem(atPath: modelPath))?[.size] as? NSNumber)?.int64Value ?? 0
+        let state = ModelState(settings: [.reuseTranslationMemory: .bool(true), .translationInstructions: .string(instructions)],
+                               memory: memory, base: BaseModels(llm: ModelFileReference(fileName: modelName, size: size)))
+        let own = OwnExamBuilder.build(ledger: CorrectionLedger(), memory: memory, cleanLines: [])
+        let standard = ExamSet(id: BuiltInExams.shortID + "-translation", translation: BuiltInExams.standardShort.translation)
+        let exams = (own.translation.isEmpty ? [] : [own]) + [standard]
+        // 置き場 (作業用のフォルダーの中だけ)
+        let work: URL
+        if let path = value("--work") {
+            work = URL(fileURLWithPath: expand(path))
+        } else {
+            work = FileManager.default.temporaryDirectory.appendingPathComponent("kikimimi-improve-" + UUID().uuidString.lowercased())
+        }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Kikimimi").standardizedFileURL.path ?? ""
+        if !support.isEmpty, work.standardizedFileURL.path.hasPrefix(support) {
+            log("IMPROVE FAILED: --work must not be inside the app's own folder (\(support))")
+            return 1
+        }
+        let proposals = ImprovementProposalStore(directory: work.appendingPathComponent("proposals"))
+        let results = ExamResultStore(directory: work.appendingPathComponent("results"))
+
+        log("IMPROVE: model \(modelName) (\(size) bytes)")
+        log("IMPROVE: memory \(memory.sentences.count) sentences, \(memory.sentences.filter(\.heldOut).count) held out, "
+            + "\(memory.terms.count) terms; instructions \(UserInstructions.cleaned(instructions)?.count ?? 0) characters")
+        log("IMPROVE: rule language \(language.rawValue); measure \(args.contains("--no-measure") ? "no" : "yes")")
+        for exam in exams {
+            log("IMPROVE: exam \(exam.id): \(exam.cases(for: .translation)) cases, \(exam.lines(for: .translation)) lines"
+                + " (fingerprint \(exam.fingerprint.prefix(12)))")
+        }
+        if case .success(let m) = ImprovementMaterial.select(from: memory) {
+            let estimate = ImprovementRunner.estimatedSeconds(materialLines: m.entries.count, proposals: 2, exams: exams,
+                                                              modelBytes: size, measured: nil)
+            log(String(format: "IMPROVE: estimate %.0f s (if 2 proposals)", estimate))
+        }
+        do {
+            let started = Date()
+            let engine = try LlamaEngine(modelPath: modelPath,
+                                         options: LlamaOptions(gpuLayers: args.contains("--cpu") ? 0 : -1, adapterPath: nil))
+            log(String(format: "IMPROVE: loaded %@ in %.1f s", engine.modelDescription, Date().timeIntervalSince(started)))
+            let request = ImprovementRequest(state: state, exams: exams, language: language, generator: engine,
+                                             modelName: modelName, proposals: proposals, results: results,
+                                             measure: !args.contains("--no-measure"), date: Date())
+            var lastStage: ImprovementStage?
+            var lastIndex: Int?
+            var lastLines = -1
+            let run = try ImprovementRunner.run(request, onProgress: { p in
+                if p.stage != lastStage || p.proposalIndex != lastIndex {
+                    lastStage = p.stage
+                    lastIndex = p.proposalIndex
+                    lastLines = -1
+                    log("IMPROVE: stage \(p.stage.rawValue)"
+                        + (p.proposalIndex.map { " \($0)/\(p.proposalCount ?? 0)" } ?? ""))
+                }
+                if p.linesTotal > 0, p.linesDone != lastLines, p.linesDone % 10 == 0 || p.linesDone == p.linesTotal {
+                    lastLines = p.linesDone
+                    log("IMPROVE:   lines \(p.linesDone)/\(p.linesTotal)")
+                }
+            })
+            report(run, showPrompt: args.contains("--show-prompt"))
+            if let path = value("--report") {
+                try ImprovementProposal.encoder().encode(run).write(to: URL(fileURLWithPath: expand(path)), options: .atomic)
+                log("IMPROVE: report \(path)")
+            }
+            log("IMPROVE: work folder \(work.path)")
+            log(String(format: "IMPROVE: done in %.1f s", Date().timeIntervalSince(started)))
+            return 0
+        } catch {
+            log("IMPROVE FAILED: \(error.localizedDescription)")
+            log("IMPROVE: work folder \(work.path)")
+            return 1
+        }
+    }
+
+    /// 結果を印刷する (英語。行の頭に IMPROVE:)
+    static func report(_ run: ImprovementRun, showPrompt: Bool) {
+        log("IMPROVE: target \(run.target ?? "-"); material used \(run.materialUsed) of \(run.materialAvailable)"
+            + " (memory \(run.materialTotal), held out and excluded \(run.heldOutExcluded))")
+        log("IMPROVE: retranslated pairs that differ from the person's translation: \(run.retranslated.count)")
+        for (i, p) in run.retranslated.enumerated() {
+            log(String(format: "IMPROVE:   [%d] closeness %.1f", i + 1, p.closeness))
+            log("IMPROVE:     source:  \(p.source)")
+            log("IMPROVE:     machine: \(p.machine)")
+            log("IMPROVE:     person:  \(p.person)")
+        }
+        log("IMPROVE: pairs shown to the LLM: \(run.shownPairs.count)")
+        if showPrompt, let system = run.ruleSystem, let user = run.ruleUser {
+            log("IMPROVE: --- rule prompt (system) ---")
+            for line in system.components(separatedBy: "\n") { log("IMPROVE: | " + line) }
+            log("IMPROVE: --- rule prompt (user) ---")
+            for line in user.components(separatedBy: "\n") { log("IMPROVE: | " + line) }
+            log("IMPROVE: --- grammar ---")
+            for line in ImprovementPrompt.grammar.components(separatedBy: "\n") { log("IMPROVE: | " + line) }
+        }
+        if let raw = run.rawAnswer {
+            log("IMPROVE: --- raw answer (rules) ---")
+            for line in raw.components(separatedBy: "\n") { log("IMPROVE: > " + line) }
+        } else {
+            log("IMPROVE: raw answer (rules): (not asked)")
+        }
+        log("IMPROVE: counted replacements (3 or more corrections): \(run.replacements.count)")
+        for r in run.replacements {
+            log("IMPROVE:   \(r.before) -> \(r.after): \(r.support.count) corrections; candidates ["
+                + r.candidates.joined(separator: " | ") + "]; chosen " + (r.chosen ?? "-"))
+        }
+        for (i, answer) in run.choiceAnswers.enumerated() {
+            log("IMPROVE:   choice answer \(i + 1): \(answer.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+        log("IMPROVE: proposals: \(run.proposals.count)")
+        for p in run.proposals {
+            switch p.kind {
+            case .translationRule:
+                log("IMPROVE:   [rule] \(p.rule ?? "")")
+            case .term:
+                let t = p.term
+                log("IMPROVE:   [term] \(t?.source ?? "") => \(t?.translation ?? "") (\(p.target))"
+                    + (t?.replacing.map { " replacing \($0)" } ?? ""))
+            }
+            log("IMPROVE:     support \(p.support); evidence \(p.evidence.count); hash \(p.contentHash.prefix(12))")
+            if let reason = p.notApplied { log("IMPROVE:     not applied: \(text(reason))") }
+            for m in p.measurements {
+                log("IMPROVE:     \(m.examID) \(m.role.rawValue): \(m.verdict.rawValue)"
+                    + (m.matchingLines.map { " (lines with the term: \($0))" } ?? ""))
+                for c in m.changes {
+                    log("IMPROVE:       " + (c.target.map { "\($0): " } ?? "") + "\(c.name) "
+                        + String(format: "%.2f -> %.2f", c.before, c.after) + (c.improved ? " (better)" : " (worse)"))
+                }
+            }
+        }
+        log("IMPROVE: rejected: \(run.rejected.count)")
+        for r in run.rejected { log("IMPROVE:   [\(r.kind.rawValue)] \(r.reason.rawValue): \(r.text)") }
+        for n in run.notices { log("IMPROVE: notice: \(text(n))") }
+        for stage in ImprovementStage.allCases {
+            if let s = run.seconds[stage.rawValue] { log(String(format: "IMPROVE: seconds %@ %.1f", stage.rawValue, s)) }
+        }
+        if run.cancelled { log("IMPROVE: cancelled") }
+    }
+
+    static func text(_ reason: ImprovementNotApplied) -> String {
+        switch reason {
+        case .memoryFull(let current, let limit): return "the memory is full (\(current) of \(limit) characters)"
+        case .reuseOff: return "reusing remembered translations is off, so terms have no effect"
+        case .noEffect: return "no effect (the same content is already there)"
+        case .empty: return "empty"
+        }
+    }
+
+    static func text(_ notice: ImprovementNotice) -> String {
+        switch notice {
+        case .notEnoughMaterial(let have, let need): return "not enough corrections (\(have), need \(need))"
+        case .nearlySame(let pairs): return "the current translations are nearly the same as the corrections (\(pairs) differ)"
+        case .promptTooLong: return "the request does not fit the context even with fewer examples"
+        case .memoryFull(let current, let limit): return "the memory is full (\(current) of \(limit) characters)"
+        case .termsNeedReuse: return "reusing remembered translations is off, so no term proposals"
+        case .cancelled: return "cancelled"
+        }
+    }
+
+    private static func expand(_ path: String) -> String { (path as NSString).expandingTildeInPath }
+
+    private static func log(_ line: String) {
+        FileHandle.standardOutput.write(Data((line + "\n").utf8))
+    }
+}
