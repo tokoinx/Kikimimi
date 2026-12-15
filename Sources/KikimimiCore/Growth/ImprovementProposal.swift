@@ -1,0 +1,246 @@
+import Foundation
+
+// 段 3「自己改善」: 利用者が直した訳から、モデル自身が「こう変えると良くなりそうだ」という案を作り、
+// テストで測ってから見せる。採用するかは人が決める (この回は、採用して本物を変える道を作らない)
+
+/// 案の種類
+@frozen public enum ImprovementKind: String, Codable, Sendable, CaseIterable {
+    /// メモリ (翻訳) に足す、短い決まりの 1 文
+    case translationRule
+    /// 辞書に足す、訳語の 1 組
+    case term
+}
+
+/// 案の状態
+@frozen public enum ImprovementStatus: String, Codable, Sendable {
+    /// まだ決めていない
+    case new
+    /// 採用した
+    case adopted
+    /// 見送った
+    case dismissed
+}
+
+/// 訳語の案の中身
+public struct ImprovementTerm: Codable, Hashable, Sendable {
+    /// 原語
+    public var source: String
+    /// 訳語
+    public var translation: String
+    /// 訳す先の言語のコード (そろえた物)
+    public var target: String
+    /// 今の辞書に在る、同じ原語の訳語 (在れば = 入れ替えの案)
+    public var replacing: String?
+
+    public init(source: String, translation: String, target: String, replacing: String? = nil) {
+        self.source = source
+        self.translation = translation
+        self.target = target
+        self.replacing = replacing
+    }
+}
+
+/// 案の元になった直し 1 つ
+public struct ImprovementEvidence: Codable, Hashable, Sendable {
+    /// 原文
+    public var source: String
+    /// モデルの訳 (決まりの案は、今のモデルで訳し直した訳。訳語の案は、直す前の機械の訳)
+    public var machine: String
+    /// 利用者の訳
+    public var person: String
+
+    public init(source: String, machine: String, person: String) {
+        self.source = source
+        self.machine = machine
+        self.person = person
+    }
+}
+
+/// 測った判定 (`ExamVerdict` の写しと、走らせなかった訳)
+@frozen public enum ImprovementVerdict: String, Codable, Sendable {
+    case better
+    case same
+    case worse
+    /// 比べられない (問題集の中身・数が違う)
+    case notComparable
+    /// 問題集に、その役目の問題が無い (走らせていない)
+    case noCases
+    /// 訳語の案で、問題集に、その原語が出る行が無い (走らせていない。「変わらない」とは別)
+    case noMatchingLines
+
+    public init(_ verdict: ExamVerdict) {
+        switch verdict {
+        case .better: self = .better
+        case .same: self = .same
+        case .worse: self = .worse
+        case .notComparable: self = .notComparable
+        }
+    }
+
+    /// 走らせて比べた判定か (走らせていない時は false)
+    public var wasRun: Bool {
+        switch self {
+        case .better, .same, .worse, .notComparable: return true
+        case .noCases, .noMatchingLines: return false
+        }
+    }
+}
+
+/// 変わった数の短い写し (結果の置き場は 100 件で古い物が消えるので、案の側にも残す)
+public struct ImprovementCountChange: Codable, Hashable, Sendable {
+    public var name: String
+    public var target: String?
+    public var before: Double
+    public var after: Double
+    public var improved: Bool
+
+    public init(name: String, target: String?, before: Double, after: Double, improved: Bool) {
+        self.name = name
+        self.target = target
+        self.before = before
+        self.after = after
+        self.improved = improved
+    }
+
+    public init(_ change: ExamCountChange) {
+        self.init(name: change.name, target: change.target, before: change.before, after: change.after,
+                  improved: change.improved)
+    }
+}
+
+/// 案を 1 つの問題集・1 つの役目で測った結果
+public struct ImprovementMeasurement: Codable, Hashable, Sendable {
+    public var examID: String
+    public var examFingerprint: String
+    public var role: ModelRole
+    public var verdict: ImprovementVerdict
+    /// 訳語の案で、その原語が出る行の数 (決まりの案は nil)
+    public var matchingLines: Int?
+    /// 前と後の結果の id (案のテストの結果の置き場。走らせなかった時は nil)
+    public var beforeResultID: String?
+    public var afterResultID: String?
+    /// 変わった数
+    public var changes: [ImprovementCountChange]
+
+    public init(examID: String, examFingerprint: String, role: ModelRole, verdict: ImprovementVerdict,
+                matchingLines: Int? = nil, beforeResultID: String? = nil, afterResultID: String? = nil,
+                changes: [ImprovementCountChange] = []) {
+        self.examID = examID
+        self.examFingerprint = examFingerprint
+        self.role = role
+        self.verdict = verdict
+        self.matchingLines = matchingLines
+        self.beforeResultID = beforeResultID
+        self.afterResultID = afterResultID
+        self.changes = changes
+    }
+}
+
+/// 案 1 つ (`ImprovementProposalStore` に 1 ファイルで置く)
+public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
+    /// 書き方の番号
+    public static let currentFormat = 1
+    /// 元になった直しを、いくつまで持つか
+    public static let evidenceLimit = 3
+
+    public var id: String
+    public var format: Int
+    public var created: Date
+    public var kind: ImprovementKind
+    /// 決まりの文 (決まりの案だけ)
+    public var rule: String?
+    /// 訳語 (訳語の案だけ)
+    public var term: ImprovementTerm?
+    /// 訳す先の言語のコード
+    public var target: String
+    /// 元になった直し (3 つまで)
+    public var evidence: [ImprovementEvidence]
+    /// 支えた直しの数
+    public var support: Int
+    /// 測った時の、翻訳の役目の指紋 (`ModelState.fingerprint(for: .translation)`)
+    public var stateFingerprint: String
+    /// 当てられなかった訳 (当てられた時は nil)
+    public var notApplied: ImprovementNotApplied?
+    /// 測った結果 (問題集 × 役目)
+    public var measurements: [ImprovementMeasurement]
+    public var status: ImprovementStatus
+    /// 採用・見送りを決めた日
+    public var decided: Date?
+    /// 採用の前に残した版の id (アプリが後で入れる)
+    public var versionBeforeAdoption: String?
+    /// そろえた中身のハッシュ (`contentHash(...)`)
+    public var contentHash: String
+
+    public init(id: String = UUID().uuidString.lowercased(), created: Date = Date(), kind: ImprovementKind,
+                rule: String? = nil, term: ImprovementTerm? = nil, target: String, evidence: [ImprovementEvidence] = [],
+                support: Int = 0, stateFingerprint: String = "", notApplied: ImprovementNotApplied? = nil,
+                measurements: [ImprovementMeasurement] = [], status: ImprovementStatus = .new, decided: Date? = nil,
+                versionBeforeAdoption: String? = nil) {
+        self.id = id
+        format = Self.currentFormat
+        self.created = created
+        self.kind = kind
+        self.rule = rule
+        self.term = term
+        self.target = TranslationMemory.normalizedTarget(target)
+        self.evidence = Array(evidence.prefix(Self.evidenceLimit))
+        self.support = support
+        self.stateFingerprint = stateFingerprint
+        self.notApplied = notApplied
+        self.measurements = measurements
+        self.status = status
+        self.decided = decided
+        self.versionBeforeAdoption = versionBeforeAdoption
+        contentHash = Self.contentHash(kind: kind, rule: rule, term: term)
+    }
+
+    /// 決まりの案を作る
+    public static func rule(_ text: String, target: String, created: Date = Date()) -> ImprovementProposal {
+        ImprovementProposal(created: created, kind: .translationRule, rule: text, target: target)
+    }
+
+    /// 訳語の案を作る
+    public static func term(_ term: ImprovementTerm, created: Date = Date()) -> ImprovementProposal {
+        ImprovementProposal(created: created, kind: .term, term: term, target: term.target)
+    }
+
+    // MARK: そろえる・ハッシュ
+
+    /// 決まりの文をそろえる: NFKC・小文字・続く空白を 1 つ・前後の空白を取る・文末の句読点を取る
+    public static func normalizedRule(_ text: String) -> String {
+        var s = text.precomposedStringWithCompatibilityMapping.lowercased()
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        while let last = s.unicodeScalars.last,
+              CharacterSet.punctuationCharacters.contains(last) || CharacterSet.whitespacesAndNewlines.contains(last) {
+            s.unicodeScalars.removeLast()
+        }
+        return s
+    }
+
+    /// 訳語の語をそろえる: NFKC・小文字・続く空白を 1 つ・前後の空白を取る
+    public static func normalizedTerm(_ text: String) -> String {
+        text.precomposedStringWithCompatibilityMapping.lowercased()
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    /// そろえた中身のハッシュ。決まり = そろえた文。訳語 = そろえた原語 + 訳す先 + そろえた訳語
+    public static func contentHash(kind: ImprovementKind, rule: String?, term: ImprovementTerm?) -> String {
+        switch kind {
+        case .translationRule:
+            return ModelDigest.sha256(normalizedRule(rule ?? ""))
+        case .term:
+            guard let term else { return ModelDigest.sha256("") }
+            return ModelDigest.sha256(normalizedTerm(term.source) + "\u{1}" + TranslationMemory.normalizedTarget(term.target)
+                                      + "\u{1}" + normalizedTerm(term.translation))
+        }
+    }
+
+    /// 決め終わったか (採用・見送り)
+    public var isDecided: Bool { status != .new }
+
+    // MARK: 読み書き
+
+    public static func encoder() -> JSONEncoder { ExamResult.encoder() }
+
+    public static func decoder() -> JSONDecoder { ExamResult.decoder() }
+}
