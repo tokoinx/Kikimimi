@@ -102,6 +102,8 @@ enum UILoadSelfTest {
         let loadOnly = arguments.contains("--load-only")
         // `--chat-model <gguf>`: 最後に、本物の LLM でチャットの本当の道を通す (UILoadRealChatCheck.swift。無ければ飛ばす)
         let chatModel = value(after: "--chat-model", in: arguments)
+        // `--exam-model <gguf>`: 本物の LLM で、窓「育成」のテストの道を通す (UILoadRealExamCheck.swift。無ければ飛ばす)
+        let examModel = value(after: "--exam-model", in: arguments)
         // `--only <段>`: その段だけを走らせる (今は training だけ)。重さを測らず、ほかの確認も行わない。
         // 途中の確かめ用で、「完了」の証拠には使わない (成功しても UI LOAD OK を出さない)
         let only = value(after: "--only", in: arguments)
@@ -168,15 +170,17 @@ enum UILoadSelfTest {
         let catchUp = 20.0
         // 本物の LLM の確認の段 (REAL CHAT CHECK。先読み 300 秒 + 問 10 回ほど、それぞれ 240〜360 秒まで) のぶんも足す (realChat)
         let realChat = chatModel != nil && !loadOnly ? 3600.0 : 0.0
+        // 本物の LLM のテストの段 (REAL EXAM CHECK。始めて中止 300 + 60 秒、短いテスト 2 回、それぞれ 900 秒まで) のぶんも足す (realExam)
+        let realExam = examModel != nil && !loadOnly ? 2400.0 : 0.0
         let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers + meeting + voice + target + models + agent
-            + actions + realChat + language + untranscribed + layout + settings + training
+            + actions + realChat + realExam + language + untranscribed + layout + settings + training
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
         }
         Task { @MainActor in
             await run(rows: rows, audio: audio, screenshots: screenshots, header: header,
-                      reportPath: reportPath, loadOnly: loadOnly, chatModel: chatModel, only: only)
+                      reportPath: reportPath, loadOnly: loadOnly, chatModel: chatModel, examModel: examModel, only: only)
         }
     }
 
@@ -187,7 +191,7 @@ enum UILoadSelfTest {
 
     @MainActor
     private static func run(rows: Int, audio: URL?, screenshots: URL?, header: [String],
-                            reportPath: String?, loadOnly: Bool, chatModel: String?, only: String?) async {
+                            reportPath: String?, loadOnly: Bool, chatModel: String?, examModel: String?, only: String?) async {
         // 実行機の 1 行 (CI と手元を比べるため)
         var lines = header + [environmentDetailLine]
         // 一覧が、絵を残すときに動かす口を入れる (一覧が出る前に)
@@ -219,7 +223,7 @@ enum UILoadSelfTest {
         // `--only`: 下ごしらえ (確認用の結果を入れる) だけを行い、その段を走らせて終わる
         if let only {
             await runOnly(only, load: load, model: model, libraryRoot: libraryRoot, screenshots: screenshots,
-                          lines: lines, reportPath: reportPath)
+                          lines: lines, reportPath: reportPath, examModel: examModel)
         }
         // 画面を使わずに、一覧の行を作る手間を測る
         lines += load.costReport()
@@ -265,6 +269,15 @@ enum UILoadSelfTest {
             lines += realChat.lines
             if realChat.failed { failed.insert(.chat) }
         }
+        // 本物の LLM のテストの確認 (REAL EXAM CHECK。UILoadRealExamCheck.swift。絵 88・89): REAL CHAT の後に。
+        // `--exam-model` が無い時は SKIPPED の 1 行だけ。失敗した時の終了コードは、育成の確認と同じ (UILoadExit.library)
+        if loadOnly {
+            lines.append("REAL EXAM CHECK SKIPPED (load only)")
+        } else {
+            let realExam = await load.realExamCheck(modelPath: examModel, screenshots: screenshots)
+            lines += realExam.lines
+            if realExam.failed { failed.insert(.library) }
+        }
         // 窓の中身が窓の高さに収まっているかの確認 (LAYOUT CHECK。UILoadLayoutWatch.swift。絵 66): ここまでの落ち着いた場面の全部と、
         // いちばん小さい窓で画面の言語を全部回した時 (`--load-only` の時は飛ばす)。
         // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library。終了コードの表は変えていない)
@@ -307,7 +320,7 @@ enum UILoadSelfTest {
     /// (UI LOAD OK は出さない。全部の確認と取り違えないため)。失敗は、その段の今の決まりの終了コード
     @MainActor
     private static func runOnly(_ only: String, load: LoadRun, model: AppModel, libraryRoot: URL, screenshots: URL?,
-                                lines: [String], reportPath: String?) async -> Never {
+                                lines: [String], reportPath: String?, examModel: String?) async -> Never {
         var lines = lines
         var code = UILoadExit.ok
         switch only {
@@ -316,6 +329,10 @@ enum UILoadSelfTest {
             let check = await load.trainingCheck(screenshots: screenshots)
             lines += check.lines
             if check.failed { code = .library }
+            // 育成の段の後に、本物の LLM のテストの確認 (`--exam-model` が無い時は SKIPPED の 1 行だけ)
+            let realExam = await load.realExamCheck(modelPath: examModel, screenshots: screenshots)
+            lines += realExam.lines
+            if realExam.failed { code = .library }
         default:
             lines.append("PARTIAL CHECK FAILED: unknown part “\(only)” (known: training)")
             code = .library

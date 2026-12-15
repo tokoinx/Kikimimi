@@ -173,7 +173,18 @@ extension AppModel {
     }
 
     /// 選んでいる LLM (監査・翻訳・要約・議事録・結果への質問。チャットの LLM が「同じ」なら、チャットも)
-    var currentLLM: LLMSelection { llmSelection(id: llmModelID) }
+    var currentLLM: LLMSelection {
+        // 本物の LLM でテストの道を通す確認 (UILoadRealExamCheck) の間だけ、渡された gguf を使う (設定には書かない)。
+        // ファイルの名前が一覧の LLM と合えば、その LLM として出す。合わなければ、選んでいる LLM の名前のまま
+        // (確認は、そう 1 行書く)
+        if UILoadHooks.isActive, let url = UILoadHooks.realExamModel {
+            let selected = llmSelection(id: llmModelID)
+            let spec = LLMCatalog.spec(id: url.deletingPathExtension().lastPathComponent)
+            return LLMSelection(id: spec?.id ?? selected.id, name: spec?.displayName ?? selected.name, url: url,
+                                spec: spec ?? selected.spec)
+        }
+        return llmSelection(id: llmModelID)
+    }
 
     /// チャットの LLM。設定が空 (「監査・翻訳と同じ」) なら、監査・翻訳の LLM
     var chatLLM: LLMSelection {
@@ -207,7 +218,13 @@ extension AppModel {
         return customLLMFiles.contains(selection.url.lastPathComponent)
     }
 
-    var isLLMInstalled: Bool { isInstalled(currentLLM) }
+    var isLLMInstalled: Bool {
+        // 本物の LLM でテストの道を通す確認の間は、渡された gguf が在るか
+        if UILoadHooks.isActive, let url = UILoadHooks.realExamModel {
+            return FileManager.default.fileExists(atPath: url.path)
+        }
+        return isInstalled(currentLLM)
+    }
 
     /// チャットの LLM が手元に在るか (チャットの窓は、こちらを見る)
     var isChatLLMInstalled: Bool {
