@@ -222,6 +222,7 @@ struct TrainingExamResultSection: View {
                 case .loading:
                     ProgressView()
                         .controlSize(.small)
+                        .selfTestMark("training.test.loading")
                 case .failed:
                     Text(L("Could not read this result."))
                         .font(.callout)
@@ -327,6 +328,7 @@ struct TrainingExamResultSection: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .lineLimit(3)
+                        .selfTestMark("training.test.notInHistory")
                 } else if let reason = model.trainingBlockedReason {
                     Text(reason)
                         .font(.caption)
@@ -357,6 +359,12 @@ struct TrainingRoleResult: View {
                 if let comparison {
                     HStack(spacing: 4) {
                         TrainingBadge(text: TrainingText.verdictName(comparison.verdict))
+                            .selfTestMark("training.test.verdict." + role.rawValue)
+                            .task(id: TrainingText.verdictName(comparison.verdict)) {
+                                if UILoadHooks.isActive {
+                                    UILoadHooks.trainingBadgeDrawn[role.rawValue] = TrainingText.verdictName(comparison.verdict)
+                                }
+                            }
                         // 判定の決まり (どの数が判定を変えるか)
                         ExplainButton(title: L("How the verdict is decided"), text: verdictRule)
                     }
@@ -404,6 +412,7 @@ struct TrainingRoleResult: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(comparison.lines.prefix(Self.lineLimit).enumerated()), id: \.offset) { _, line in
                             TrainingChangedLine(line: line, expected: expected(line))
+                                .selfTestMark("training.test.changedLine")
                         }
                         if comparison.lines.count > Self.lineLimit {
                             Text(L("Showing the first %1$d of %2$d lines.", Self.lineLimit, comparison.lines.count))
@@ -577,6 +586,7 @@ struct TrainingEarlierResultsSection: View {
                         Button(L("Delete…")) { deleteTarget = summary }
                             .fixedSize()
                             .disabled(model.training.isTesting)
+                            .selfTestMark("training.test.delete." + summary.id)
                     }
                     // 役目ごとの判定 (役目の名前を添える)
                     let verdicts = model.training.verdicts[summary.id] ?? []

@@ -54,6 +54,9 @@ struct TrainingView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: SettingsView.windowSize.width, height: SettingsView.windowSize.height)
+        // 窓の題を、画面の言語に合わせる。Window(L("Training")) の題は、窓を作った時の言語のまま変わらない
+        // (12-15 の確認の、ドイツ語などの絵で「育成」のまま)。言語を読んで、変わった時に作り直させる
+        .navigationTitle(Self.title(model.uiLanguage))
         // 開いた時に、置き場から一覧を読み直す (ほかの道で版や結果が増えた時のため)
         .onAppear { model.training.reload() }
         // 紙 (保存・戻す確かめ・名前) は、窓の根に 1 つだけ置き、出す物は AppModel.training.sheet で決める
@@ -68,6 +71,14 @@ struct TrainingView: View {
                     .id(model.uiLanguage)
             }
         }
+    }
+}
+
+extension TrainingView {
+    /// 窓の題 (language は、変わった時に題を作り直させるために受け取る。文は L が今の言語で出す)
+    static func title(_ language: UILanguage) -> String {
+        _ = language
+        return L("Training")
     }
 }
 

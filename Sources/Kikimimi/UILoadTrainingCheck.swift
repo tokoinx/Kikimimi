@@ -124,6 +124,8 @@ extension LoadRun {
         var missingInLanguages: [String] = []
         var unmeasured: [String] = []
         var clipped: [String] = []
+        // 窓の題 (画面の言語に合わせて変わるか。言語ごとに、題と、その言語の「育成」の文)
+        var wrongTitles: [String] = []
         for language in UILanguage.allCases {
             let code = language.rawValue
             Self.live("training: language \(code)")
@@ -131,6 +133,9 @@ extension LoadRun {
             UILoadHooks.settingsSidebarMeasured = []
             model.uiLanguage = language
             await settle()
+            if let window = trainingWindow(), window.title != L("Training") {
+                wrongTitles.append("\(code): “\(window.title)” (expected “\(L("Training"))”)")
+            }
             for (index, section) in TrainingSection.allCases.enumerated() {
                 guard let window = trainingWindow() else { break }
                 _ = await selectTraining(section, index: index, in: window)
@@ -157,6 +162,8 @@ extension LoadRun {
         step("each pane shows its main parts in every screen language", missingInLanguages.isEmpty,
              missingInLanguages.isEmpty ? "\(UILanguage.allCases.count) languages"
                 : "missing: " + missingInLanguages.prefix(12).joined(separator: ", "))
+        step("the window title follows the screen language", wrongTitles.isEmpty,
+             wrongTitles.isEmpty ? "\(UILanguage.allCases.count) languages" : wrongTitles.prefix(6).joined(separator: ", "))
         step("the sidebar names fit in two lines in every screen language", unmeasured.isEmpty && clipped.isEmpty,
              (clipped.isEmpty ? "none cut" : "cut: " + clipped.joined(separator: "; "))
                 + (unmeasured.isEmpty ? "" : ", not measured: " + unmeasured.joined(separator: "; ")))
@@ -171,7 +178,7 @@ extension LoadRun {
     // MARK: 概要
 
     private func overviewSteps(step: (String, Bool, String) -> Void, note: (String) -> Void, screenshots: URL?) async {
-        guard let window = await openTraining(.overview) else {
+        guard await openTraining(.overview) != nil else {
             step("the Overview pane opens", false, "no Training window")
             return
         }

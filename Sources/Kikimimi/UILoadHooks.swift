@@ -186,6 +186,9 @@ enum UILoadHooks {
     static var trainingLinesShown: Set<String> = []
     /// 「テスト」の「前と違った行」を開け閉めする口 (役目の名前 → 口)
     static var setTrainingLinesShown: [String: @MainActor (Bool) -> Void] = [:]
+    /// 「テスト」の結果の判定の札が描いた文 (役目の名前 → 札の文。札の部品が、描く時に入れる)。
+    /// 確認は、まず読み上げの木から札の枠の中の文を読み、読めない時だけ、これを使う (どちらで読んだかを出力に書く)
+    static var trainingBadgeDrawn: [String: String] = [:]
 
     /// 左の列の項目の名前を測った (SettingsSidebarName から)
     static func settingsSidebarName(_ name: String, clipped: Bool) {
