@@ -121,7 +121,7 @@ extension L10nTables {
         "Audit: found %1$d of %2$d": "Rà soát: tìm thấy %1$d trên %2$d",
         "Before": "Trước",
         "Broke a correct line": "Làm hỏng một dòng đúng",
-        "Check with a test…": "Kiểm tra bằng bài kiểm tra…",
+        "Check with a test…": "Chạy bài kiểm tra…",
         "Check with “Standard, detailed”": "Kiểm tra với “Chuẩn, chi tiết”",
         "Compared with": "So với",
         "Copied from the source": "Sao chép từ bản gốc",
