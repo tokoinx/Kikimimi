@@ -35,6 +35,8 @@ final class TrainingStore {
     var isRestoring = false
     /// 窓で開いている項目
     var section: TrainingSection = .overview
+    /// 窓に出している紙 (保存・戻す確かめ・名前。nil = 出していない)
+    var sheet: TrainingSheet?
     /// 版を保存・戻す・消す・名前を変えるたびに増える (画面が「今との違い」を作り直す合図)
     var revision = 0
     /// 差分の SHA-256 を数え終えるたびに増える (画面が今の状態を作り直す合図)

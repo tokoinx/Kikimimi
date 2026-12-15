@@ -37,8 +37,13 @@ extension LoadRun {
         let sectionBefore = model.training.section
         let importingBefore = model.importingAdapter
         let noticeBefore = model.training.notice
+        // 確認用の「文字起こし中」の結果は、戻すのを止める (それは正しい)。戻す段の間だけ「中止」にし、終わりに戻す
+        // (「終わった」にすると、ライブラリに保存されるので、中止にする)
+        let busyJobs = model.jobs.filter { $0.isActive }
+        let busyStatus = busyJobs.map(\.status)
         LayoutWatch.paused = true
         defer {
+            for (job, status) in zip(busyJobs, busyStatus) { job.status = status }
             LayoutWatch.paused = false
             for window in TrainingWindow.all() { window.close() }
             for window in settingsWindows() { window.close() }
@@ -48,6 +53,7 @@ extension LoadRun {
             model.training.section = sectionBefore
             model.importingAdapter = importingBefore
             model.training.notice = noticeBefore
+            model.training.sheet = nil
             model.training.use(root: nil)
             try? FileManager.default.removeItem(at: temp)
         }
@@ -96,7 +102,7 @@ extension LoadRun {
         await overviewSteps(step: step, note: { lines.append($0) }, screenshots: screenshots)
 
         // 3〜6. 履歴
-        await historySteps(step: step, note: { lines.append($0) }, screenshots: screenshots,
+        await historySteps(step: step, note: { lines.append($0) }, screenshots: screenshots, busyJobs: busyJobs,
                            problems: &problems, tally: &tally, leaves: &leaves)
 
         // 7. 13 の画面の言語で、3 つの項目を見る。絵 83 は言語ごとの「概要」
@@ -151,7 +157,6 @@ extension LoadRun {
             return
         }
         // (a) 部品の値: 上から下まで動かして、全部の行を作らせる
-        UILoadHooks.trainingPartsSeen = [:]
         await scrollForm(in: window, toBottom: true)
         await scrollForm(in: window, toBottom: false)
         let seen = UILoadHooks.trainingPartsSeen
@@ -212,7 +217,7 @@ extension LoadRun {
 
     // MARK: 履歴
 
-    private func historySteps(step: (String, Bool, String) -> Void, note: (String) -> Void, screenshots: URL?,
+    private func historySteps(step: (String, Bool, String) -> Void, note: (String) -> Void, screenshots: URL?, busyJobs: [Job],
                               problems: inout LayoutProblems, tally: inout WidthTally, leaves: inout Int) async {
         guard let window = await openTraining(.history) else {
             step("the History pane opens", false, "no Training window")
@@ -247,13 +252,30 @@ extension LoadRun {
         }
 
         // 4. 戻す: 確かめの紙 → 「戻す」→ 値が戻る・「戻す前」の版が 1 つ出来る・設定の窓の欄も戻る
+        // 確認用の「文字起こし中」の結果が在る間は戻せない事を先に見て、その結果を「中止」にしてから戻す
+        let blockedByJob = model.trainingBlockedReason
+        for job in busyJobs { job.status = .cancelled }
+        await settle()
+        note("TRAINING:   before going back: \(busyJobs.count) running self-test jobs blocked it (“\(blockedByJob ?? "-")”), "
+             + "now \(model.trainingBlockedReason.map { "still blocked: “\($0)”" } ?? "not blocked")")
         let versionsBefore = model.training.versions.count
         var restoreHow = "no button"
+        trainingWindow()?.makeKeyAndOrderFront(nil)
+        await settle()
         if let window = trainingWindow(), let button = SelfTestMark.button("training.history.restore", in: window) {
             restoreHow = SelfTestUI.press(button) ? "pressed" : "not pressed"
         }
-        let sheetShown = await SelfTestUI.wait(seconds: 10) {
+        var sheetShown = await SelfTestUI.wait(seconds: 5) {
             trainingWindow()?.attachedSheet != nil && UILoadHooks.trainingConfirmSeen != nil
+        }
+        if !sheetShown {
+            // 紙が付かない時は、アプリを前に出して、もう少し待つ
+            NSApp.activate(ignoringOtherApps: true)
+            trainingWindow()?.makeKeyAndOrderFront(nil)
+            restoreHow += ", then activated the app"
+            sheetShown = await SelfTestUI.wait(seconds: 5) {
+                trainingWindow()?.attachedSheet != nil && UILoadHooks.trainingConfirmSeen != nil
+            }
         }
         await settle()
         let confirm = UILoadHooks.trainingConfirmSeen ?? []
@@ -293,8 +315,9 @@ extension LoadRun {
 
         // 5. 仕事中の印を立てると、戻すボタンが押せず、理由が出る
         model.importingAdapter = true
-        UILoadHooks.trainingBlockedSeen = nil
-        _ = await SelfTestUI.wait(seconds: 5) { UILoadHooks.trainingBlockedSeen != nil }
+        _ = await SelfTestUI.wait(seconds: 5) {
+            UILoadHooks.trainingBlockedSeen != nil && UILoadHooks.trainingBlockedSeen == model.trainingBlockedReason
+        }
         await settle()
         let blockedButton = trainingWindow().flatMap { SelfTestMark.button("training.history.restore", in: $0) }
         let reason = UILoadHooks.trainingBlockedSeen
@@ -329,6 +352,7 @@ extension LoadRun {
         }
         _ = await SelfTestUI.wait(seconds: 5) { model.training.versions.count == countBeforeDelete - 1 }
         await settle()
+        note("TRAINING:   sheets: " + (trainingSheetHow.isEmpty ? "none shown" : trainingSheetHow.joined(separator: "; ")))
         step("rename and delete a saved state",
              newLabel == renameLabel && model.training.versions.count == countBeforeDelete - 1
                 && !model.training.versions.contains { $0.id == target?.id },
@@ -392,10 +416,25 @@ extension LoadRun {
 
     /// 目印のボタンで紙を出し、欄に文を入れて、紙の既定のボタンを押す。出来なければ、その訳の文 (出来たら nil)
     private func typeIntoTrainingSheet(mark: String, text: String, in window: NSWindow) async -> String? {
+        // 紙は、前に出ている窓にしか付かない事が在るので、先に前へ出す
+        window.makeKeyAndOrderFront(nil)
+        await settle()
         guard let button = SelfTestMark.button(mark, in: window), SelfTestUI.press(button) else { return "the \(mark) button was not pressed" }
-        guard await SelfTestUI.wait(seconds: 5, until: { window.attachedSheet != nil }), let sheet = window.attachedSheet else {
-            return "the sheet is not shown"
+        var shownAfter = "the press"
+        if !(await SelfTestUI.wait(seconds: 3, until: { window.attachedSheet != nil })) {
+            // 紙が付かない時は、アプリを前に出して、もう少し待つ (どちらで出たかを、出力に書く)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            shownAfter = "activating the app"
+            _ = await SelfTestUI.wait(seconds: 3) { window.attachedSheet != nil }
         }
+        guard let sheet = window.attachedSheet else {
+            let others = NSApplication.shared.windows.filter { $0.isVisible && $0 !== window }
+                .map { "\(type(of: $0))\($0.sheetParent != nil ? " (sheet)" : "")" }
+            return "the sheet is not shown (app active \(NSApp.isActive), window key \(window.isKeyWindow), "
+                + "sheet content \(UILoadHooks.trainingSheetShown ?? "none"), other windows: " + others.joined(separator: ", ") + ")"
+        }
+        trainingSheetHow.append("\(mark): shown after \(shownAfter)")
         await settle()
         guard let field = SelfTestUI.field(labeled: L("Name (optional)"), in: sheet) ?? SelfTestUI.editableFields(in: sheet).first,
               SelfTestUI.focus(field), SelfTestUI.replaceFocusedText(with: text, in: sheet) else {
@@ -407,6 +446,13 @@ extension LoadRun {
         _ = await SelfTestUI.wait(seconds: 5) { window.attachedSheet == nil }
         await settle()
         return nil
+    }
+
+    /// 紙がどの道で出たか (出力に書く)
+    @MainActor static var trainingSheetHowStore: [String] = []
+    var trainingSheetHow: [String] {
+        get { Self.trainingSheetHowStore }
+        set { Self.trainingSheetHowStore = newValue }
     }
 
     /// 置き場の中身 (道 → 大きさと日付)。ModelVersions と ExamResults の下だけ

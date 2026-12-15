@@ -6,8 +6,6 @@ struct TrainingOverviewPane: View {
     @Environment(AppModel.self) private var model
     /// 解説の箱を開いているか
     @State private var showsGuide = false
-    /// 「今の状態を保存…」の紙を出している
-    @State private var savingSheet = false
 
     var body: some View {
         Form {
@@ -39,13 +37,9 @@ struct TrainingOverviewPane: View {
             }
             TrainingPartsSection()
             TrainingLastTestSection()
-            TrainingLastSavedSection(savingSheet: $savingSheet)
+            TrainingLastSavedSection()
         }
         .formStyle(.grouped)
-        .sheet(isPresented: $savingSheet) {
-            TrainingSaveSheet { savingSheet = false }
-                .environment(model)
-        }
         .onAppear {
             if UILoadHooks.isActive {
                 let binding = $showsGuide
@@ -360,7 +354,6 @@ struct TrainingBadge: View {
 /// 節「最後に保存した状態」: 日付・札・その後に変えた所。「今の状態を保存…」
 struct TrainingLastSavedSection: View {
     @Environment(AppModel.self) private var model
-    @Binding var savingSheet: Bool
     /// いちばん新しい版の状態 (版の id と、読んだ状態)
     @State private var saved: (id: String, state: ModelState)?
 
@@ -383,7 +376,7 @@ struct TrainingLastSavedSection: View {
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Button(L("Save the current state…")) { savingSheet = true }
+                Button(L("Save the current state…")) { model.training.sheet = .save }
                     .disabled(model.training.isWorking || model.training.versionStore == nil)
                     .selfTestMark("training.overview.save")
                 Spacer(minLength: 0)

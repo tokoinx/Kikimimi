@@ -176,6 +176,8 @@ enum UILoadHooks {
     static var trainingConfirmSeen: [String]?
     /// 窓の中の知らせに出した文
     static var trainingNoticeSeen: String?
+    /// 「育成」の窓で出ている紙の名前 (save・restore・rename。紙の中身が出た時に入れ、消えた時に nil)
+    static var trainingSheetShown: String?
 
     /// 左の列の項目の名前を測った (SettingsSidebarName から)
     static func settingsSidebarName(_ name: String, clipped: Bool) {

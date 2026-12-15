@@ -56,6 +56,40 @@ struct TrainingView: View {
         .frame(width: SettingsView.windowSize.width, height: SettingsView.windowSize.height)
         // 開いた時に、置き場から一覧を読み直す (ほかの道で版や結果が増えた時のため)
         .onAppear { model.training.reload() }
+        // 紙 (保存・戻す確かめ・名前) は、窓の根に 1 つだけ置き、出す物は AppModel.training.sheet で決める
+        // (チャットの窓・結果の画面の紙と同じ形。項目の中の @State で出す形では、確認の時に紙が出なかった)
+        .sheet(isPresented: Binding(
+            get: { model.training.sheet != nil },
+            set: { if !$0 { model.training.sheet = nil } }
+        )) {
+            if let shown = model.training.sheet {
+                TrainingSheetContent(shown: shown)
+                    .environment(model)
+                    .id(model.uiLanguage)
+            }
+        }
+    }
+}
+
+/// 窓「育成」の紙の中身
+struct TrainingSheetContent: View {
+    @Environment(AppModel.self) private var model
+    let shown: TrainingSheet
+
+    var body: some View {
+        Group {
+            switch shown {
+            case .save:
+                TrainingSaveSheet { model.training.sheet = nil }
+            case .restore(let proposal):
+                TrainingRestoreConfirm(proposal: proposal) { model.training.sheet = nil }
+            case .rename(let info):
+                TrainingRenameSheet(info: info) { model.training.sheet = nil }
+            }
+        }
+        // 確認の最中だけ、出ている紙の名前を覚える
+        .onAppear { if UILoadHooks.isActive { UILoadHooks.trainingSheetShown = shown.id } }
+        .onDisappear { if UILoadHooks.isActive { UILoadHooks.trainingSheetShown = nil } }
     }
 }
 

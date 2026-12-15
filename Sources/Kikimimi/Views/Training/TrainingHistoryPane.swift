@@ -6,11 +6,6 @@ struct TrainingHistoryPane: View {
     @Environment(AppModel.self) private var model
     /// 選んでいる版の id
     @State private var selection: String?
-    @State private var savingSheet = false
-    /// 戻すか確かめている案
-    @State private var restoreProposal: TrainingRestoreProposal?
-    /// 名前を変えている版
-    @State private var renameTarget: ModelVersionInfo?
     /// 消すか確かめている版
     @State private var deleteTarget: ModelVersionInfo?
 
@@ -24,7 +19,7 @@ struct TrainingHistoryPane: View {
                 Text(L("History"))
                     .font(.title3.weight(.semibold))
                 Spacer(minLength: 8)
-                Button(L("Save the current state…")) { savingSheet = true }
+                Button(L("Save the current state…")) { model.training.sheet = .save }
                     .fixedSize()
                     .disabled(model.training.isWorking || model.training.versionStore == nil)
                     .selfTestMark("training.history.save")
@@ -51,7 +46,7 @@ struct TrainingHistoryPane: View {
                 .selfTestMark("training.history.list")
                 Divider()
                 if let id = selection, let info = versions.first(where: { $0.id == id }) {
-                    TrainingVersionDetail(info: info, restore: { prepareRestore(info) }, rename: { renameTarget = info },
+                    TrainingVersionDetail(info: info, restore: { prepareRestore(info) }, rename: { model.training.sheet = .rename(info) },
                                           delete: { deleteTarget = info })
                 } else {
                     Text(L("Choose a state to see how it differs from now."))
@@ -82,18 +77,6 @@ struct TrainingHistoryPane: View {
                 selection = new.first
             }
         }
-        .sheet(isPresented: $savingSheet) {
-            TrainingSaveSheet { savingSheet = false }
-                .environment(model)
-        }
-        .sheet(item: $restoreProposal) { proposal in
-            TrainingRestoreConfirm(proposal: proposal) { restoreProposal = nil }
-                .environment(model)
-        }
-        .sheet(item: $renameTarget) { info in
-            TrainingRenameSheet(info: info) { renameTarget = nil }
-                .environment(model)
-        }
         .alert(L("Delete this saved state?"), isPresented: Binding(
             get: { deleteTarget != nil },
             set: { if !$0 { deleteTarget = nil } }
@@ -113,7 +96,22 @@ struct TrainingHistoryPane: View {
     /// 「この状態に戻す…」: 案を作って、確かめの紙を出す
     private func prepareRestore(_ info: ModelVersionInfo) {
         Task {
-            restoreProposal = await model.prepareTrainingRestore(info)
+            if let proposal = await model.prepareTrainingRestore(info) { model.training.sheet = .restore(proposal) }
+        }
+    }
+}
+
+/// 窓「育成」で出す紙の種類
+enum TrainingSheet: Identifiable {
+    case save
+    case restore(TrainingRestoreProposal)
+    case rename(ModelVersionInfo)
+
+    var id: String {
+        switch self {
+        case .save: return "save"
+        case .restore(let proposal): return "restore." + proposal.id
+        case .rename(let info): return "rename." + info.id
         }
     }
 }
@@ -199,6 +197,9 @@ struct TrainingVersionDetail: View {
                         .font(.callout.weight(.semibold))
                     differences
                 }
+                // 字の描く枠は、字の形によって、左へ少しはみ出す (pt・vi・th の見出しで 2 pt。2026-12-15 の確認)。
+                // スクロールの縁で切れないように、左右に少し余白を取る
+                .padding(.horizontal, 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             WrappingRow(spacing: 10, lineSpacing: 6) {
