@@ -3,14 +3,55 @@ import KikimimiCore
 import KikimimiLLM
 
 /// `Kikimimi --exam <standard-short|standard-full> [--rules-only | --model <model.gguf>] [--cpu]
-///          [--report <結果.json>] [--baseline <前の結果.json>]`
+///          [--report <結果.json>] [--baseline <前の結果.json>]
+///          [--roles <translation|audit>] [--instructions <文>] [--audit-instructions <文>] [--rule <訳す先>=<文>]…`
 ///
 /// 標準のテスト (アプリに入れた問題集 `BuiltInExams`) を、画面を出さずに走らせる。
 /// 条件は、今の `--eval-llm` と同じ (`ExamConditions.evalDefaults`。利用者の設定・台帳・記憶を読まない・書かない)。
 /// 走らせる口は、次の回の画面が呼ぶ物と同じ (`ExamRunner`)。`--report` に結果 (`ExamResult`) を書き、
 /// `--baseline` が在れば、役目ごとの判定 (`ExamComparison`) を 1 行ずつ書く。終了コード: 悪くなった = 3、使い方の誤り = 2、
-/// 失敗 = 1、ほかは 0
+/// 失敗 = 1、ほかは 0。
+///
+/// 条件を渡す口 (依頼の文を測るため): `--roles` はその役目だけを走らせる。`--instructions`・`--audit-instructions` は
+/// メモリ (翻訳・監査) の文、`--rule <訳す先>=<文>` (何度でも) は覚えた決まり (この時は、覚えた訳を使う、を入にする)。
+/// どれかを渡すと、条件はモデルの状態の形 (`ExamConditions(state:)`) で作る (語彙のヒント・台帳・記憶の文は空)。
+/// 何も渡さない時は、今までと同じ (`evalDefaults`)
 enum ExamTool {
+    /// 値を何度でも取る引数 (`--rule`)
+    static func values(_ name: String, in args: [String]) -> [String] {
+        args.indices.filter { args[$0] == name && $0 + 1 < args.count }.map { args[$0 + 1] }
+    }
+
+    /// 渡した条件から、テストの条件を作る (何も渡さない時は nil = `evalDefaults`)
+    static func conditions(instructions: String?, auditInstructions: String?, rules: [(target: String, text: String)])
+        -> ExamConditions? {
+        guard instructions != nil || auditInstructions != nil || !rules.isEmpty else { return nil }
+        var memory = TranslationMemory()
+        for rule in rules { memory.setRule(text: rule.text, target: rule.target) }
+        let state = ModelState(settings: [.initialPrompt: .string(""), .useLedger: .bool(false),
+                                          .auditContextCheck: .bool(true),
+                                          .auditInstructions: .string(auditInstructions ?? ""),
+                                          .translationInstructions: .string(instructions ?? ""),
+                                          .reuseTranslationMemory: .bool(!rules.isEmpty)],
+                               memory: memory)
+        return ExamConditions(state: state)
+    }
+
+    /// 訳す先ごとの、前の結果と違った行の数 (同じ問題・同じ行で、訳が違う物。訳せなかった行も 1 つの訳として比べる)
+    static func differingLines(before: ExamTranslationPart, after: ExamTranslationPart) -> [String: (differ: Int, of: Int)] {
+        func key(_ l: TranslationLineOutcome) -> String { l.caseID + "|" + l.lines.map(String.init).joined(separator: ",") }
+        var old: [String: TranslationLineOutcome] = [:]
+        for l in before.lines { old[key(l)] = l }
+        var out: [String: (differ: Int, of: Int)] = [:]
+        for l in after.lines {
+            var cell = out[l.target] ?? (0, 0)
+            cell.of += 1
+            if old[key(l)]?.output != l.output || old[key(l)] == nil { cell.differ += 1 }
+            out[l.target] = cell
+        }
+        return out
+    }
+
     static func run(arguments args: [String]) -> Int32 {
         func value(_ name: String) -> String? {
             guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
@@ -38,16 +79,40 @@ enum ExamTool {
                 return 1
             }
         }
-        let conditions = ExamConditions.evalDefaults
-        let roles = rulesOnly ? exam.roles.filter { $0 == .audit } : exam.roles
+        var rules: [(target: String, text: String)] = []
+        for raw in values("--rule", in: args) {
+            guard let eq = raw.firstIndex(of: "="), !raw[..<eq].isEmpty, !raw[raw.index(after: eq)...].isEmpty else {
+                log("usage: --rule <target>=<text> (for example --rule en=Use the plain form.)")
+                return 2
+            }
+            rules.append((String(raw[..<eq]), String(raw[raw.index(after: eq)...])))
+        }
+        let given = conditions(instructions: value("--instructions"), auditInstructions: value("--audit-instructions"),
+                               rules: rules)
+        let conditions = given ?? ExamConditions.evalDefaults
+        var roles = rulesOnly ? exam.roles.filter { $0 == .audit } : exam.roles
+        if let only = value("--roles") {
+            guard let role = exam.roles.first(where: { $0.rawValue == only }) else {
+                log("usage: --roles <\(exam.roles.map(\.rawValue).joined(separator: "|"))>")
+                return 2
+            }
+            roles = roles.filter { $0 == role }
+        }
         log("exam: \(exam.id) (fingerprint \(exam.fingerprint.prefix(12)))")
         for role in exam.roles {
             log("  \(role.rawValue): \(exam.cases(for: role)) cases, \(exam.lines(for: role)) lines, estimated "
                 + String(format: "%.0f s", exam.estimatedSeconds(for: role))
                 + (exam.isReferenceOnly(role) ? " (reference only: fewer than \(ExamTiming.referenceLineMinimum) lines)" : "")
-                + (roles.contains(role) ? "" : " (skipped: --rules-only)"))
+                + (roles.contains(role) ? "" : (rulesOnly ? " (skipped: --rules-only)" : " (skipped: --roles)")))
         }
-        log("conditions: same as --eval-llm (no settings, learned corrections or translation memory)")
+        if given != nil {
+            log("conditions: no settings, learned corrections or remembered translations, plus:")
+            if let text = value("--instructions") { log("  translation memory: \(text)") }
+            if let text = value("--audit-instructions") { log("  audit memory: \(text)") }
+            for rule in rules { log("  learned rule (\(rule.target)): \(rule.text)") }
+        } else {
+            log("conditions: same as --eval-llm (no settings, learned corrections or translation memory)")
+        }
         do {
             var engine: LlamaEngine?
             if let modelPath {
@@ -92,6 +157,13 @@ enum ExamTool {
             }
             guard let baseline else { return 0 }
             log("compared with \(baseline.model) (\(baseline.examID), \(ISO8601DateFormatter().string(from: baseline.date))):")
+            if let before = baseline.translation, let after = translation {
+                let differ = differingLines(before: before, after: after)
+                log("  translation lines that differ from the baseline, by target:")
+                for target in differ.keys.sorted() {
+                    if let cell = differ[target] { log("    \(target): \(cell.differ) of \(cell.of)") }
+                }
+            }
             var worse = false
             for c in ExamComparison.compare(before: baseline, after: result) {
                 log("  \(c.role.rawValue): \(verdictText(c.verdict))")
