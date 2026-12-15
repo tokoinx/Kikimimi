@@ -154,19 +154,89 @@ final class ModelVersionStoreTests: XCTestCase {
         }
     }
 
-    func testUnreadableIndexIsSetAside() throws {
-        let saved = try store.save(plain(), origin: .manual)
+    /// 3 つ残す (手・戻す前・テスト)。日付はずらす
+    private func threeVersions() throws -> [ModelVersionInfo] {
+        let a = try store.save(plain(), label: "first", origin: .manual, date: ModelStateTests.date)
+        let b = try store.save(plain(settings: [.useVAD: .bool(false)]), origin: .beforeRestore,
+                               date: ModelStateTests.date.addingTimeInterval(60))
+        let c = try store.save(plain(settings: [.initialPrompt: .string("x")]), label: "third", origin: .exam,
+                               date: ModelStateTests.date.addingTimeInterval(120))
+        return [c.info, b.info, a.info]
+    }
+
+    /// (a) 読めない index は、名前を変えてよけ、版のフォルダーの info.json から一覧を作り直す (札・出どころ・日付が同じ)
+    func testUnreadableIndexIsSetAsideAndRebuilt() throws {
+        let saved = try threeVersions()
         try Data("{ not json".utf8).write(to: store.indexURL)
         let listing = store.list()
-        XCTAssertEqual(listing.versions, [])
+        XCTAssertEqual(listing.versions, saved)
         let aside = try XCTUnwrap(listing.setAside)
         XCTAssertTrue(aside.lastPathComponent.hasPrefix("index.unreadable-"))
         XCTAssertEqual(try String(contentsOf: aside, encoding: .utf8), "{ not json")
-        // 版のフォルダーは消さない (手で戻せる)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: store.stateURL(saved.info.id).path))
-        // その後は、空の一覧から続けられる
-        let next = try store.save(plain(settings: [.useVAD: .bool(false)]), origin: .manual)
-        XCTAssertEqual(store.list().versions.map(\.id), [next.info.id])
+        // (d) 作り直した後の保存・消すは、今までどおり
+        let next = try store.save(plain(settings: [.useVAD: .bool(true), .modelID: .string("small")]), origin: .manual,
+                                  date: ModelStateTests.date.addingTimeInterval(180))
+        XCTAssertEqual(store.list().versions.map(\.id), [next.info.id] + saved.map(\.id))
+        XCTAssertNil(store.list().setAside)
+        try store.delete(saved[1].id)
+        XCTAssertEqual(store.list().versions.map(\.id), [next.info.id, saved[0].id, saved[2].id])
+    }
+
+    /// (b) index が無い時も、同じに作り直す
+    func testMissingIndexIsRebuilt() throws {
+        let saved = try threeVersions()
+        try FileManager.default.removeItem(at: store.indexURL)
+        let listing = store.list()
+        XCTAssertEqual(listing.versions, saved)
+        XCTAssertNil(listing.setAside)
+        XCTAssertEqual(try store.rename(saved[2].id, label: "renamed").label, "renamed")
+        // 札を変えると、info.json も変わる (もう一度 index を消しても、新しい札が残る)
+        try FileManager.default.removeItem(at: store.indexURL)
+        XCTAssertEqual(store.list().versions.last?.label, "renamed")
+    }
+
+    /// (c) info.json の無いフォルダー (前の形) も、state.json が読めれば一覧に出る (札は空・出どころは manual・日付はファイルの日付)。
+    /// state.json も読めないフォルダーは、読めないの印で出る。index に載っていないフォルダーも、次の一覧に入る
+    func testFoldersWithoutInfoAreListed() throws {
+        let saved = try threeVersions()
+        try FileManager.default.removeItem(at: store.infoURL(saved[1].id))
+        let fileDate = ModelStateTests.date.addingTimeInterval(30)
+        try FileManager.default.setAttributes([.modificationDate: fileDate], ofItemAtPath: store.stateURL(saved[1].id).path)
+        // index に載っていない、壊れたフォルダー (保存の途中で止まった物)
+        let orphan = "0000aaaa-orphan"
+        try FileManager.default.createDirectory(at: store.versionURL(orphan), withIntermediateDirectories: true)
+        try Data("half".utf8).write(to: store.stateURL(orphan))
+        try FileManager.default.removeItem(at: store.indexURL)
+        let listed = store.list().versions
+        XCTAssertEqual(Set(listed.map(\.id)), Set(saved.map(\.id) + [orphan]))
+        let old = try XCTUnwrap(listed.first { $0.id == saved[1].id })
+        XCTAssertEqual(old.label, "")
+        XCTAssertEqual(old.origin, .manual)
+        XCTAssertEqual(old.saved, fileDate)
+        XCTAssertEqual(old.fingerprints, saved[1].fingerprints)
+        XCTAssertEqual(old.summary, saved[1].summary)
+        XCTAssertFalse(old.isUnreadable)
+        XCTAssertTrue(try XCTUnwrap(listed.first { $0.id == orphan }).isUnreadable)
+        // 読める index が在っても、載っていないフォルダーは一覧に入る
+        _ = try store.rename(saved[0].id, label: "write the index")
+        let extra = "0000bbbb-extra"
+        try FileManager.default.createDirectory(at: store.versionURL(extra), withIntermediateDirectories: true)
+        try plain().canonicalData().write(to: store.stateURL(extra))
+        XCTAssertTrue(store.list().versions.contains { $0.id == extra && !$0.isUnreadable })
+    }
+
+    /// (d) 作り直した後も、自動の版は新しい 20 個まで
+    func testAutomaticLimitAfterRebuild() throws {
+        for i in 0..<5 {
+            try store.save(plain(settings: [.initialPrompt: .string("a\(i)")]), origin: .exam,
+                           date: ModelStateTests.date.addingTimeInterval(Double(i)))
+        }
+        try FileManager.default.removeItem(at: store.indexURL)
+        for i in 5..<(ModelVersionStore.automaticLimit + 2) {
+            try store.save(plain(settings: [.initialPrompt: .string("a\(i)")]), origin: .beforeRestore,
+                           date: ModelStateTests.date.addingTimeInterval(Double(i)))
+        }
+        XCTAssertEqual(store.list().versions.count, ModelVersionStore.automaticLimit)
     }
 
     func testUnreadableStateIsMarked() throws {
@@ -195,6 +265,19 @@ final class ModelVersionStoreTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([ModelVersionOrigin].self, from: data), [.manual, .beforeRestore, .manual])
         XCTAssertFalse(ModelVersionOrigin.manual.isAutomatic)
         XCTAssertTrue(ModelVersionOrigin.beforeAdoption.isAutomatic)
+    }
+
+    /// テストを始める時の版: 自動の版 (同じ状態なら使い回す)。保存して読むと、出どころが残る
+    func testExamOrigin() throws {
+        XCTAssertTrue(ModelVersionOrigin.exam.isAutomatic)
+        XCTAssertEqual(try JSONDecoder().decode([ModelVersionOrigin].self, from: Data(#"["exam"]"#.utf8)), [.exam])
+        // 同じ値の状態 (見本の記憶の id は、作るたびに変わるので、1 つを使い回す)
+        let state = plain()
+        let first = try store.save(state, origin: .exam)
+        XCTAssertEqual(store.list().versions.first?.origin, .exam)
+        XCTAssertEqual(try store.load(first.info.id), state)
+        XCTAssertTrue(try store.save(state, origin: .exam).reused)
+        XCTAssertEqual(store.list().versions.count, 1)
     }
 
     func testRestorePlan() throws {

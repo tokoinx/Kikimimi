@@ -55,12 +55,19 @@ public struct ExamSet: Codable, Hashable, Sendable {
         var ledgerExclusions: [ExamLedgerExclusion]
     }
 
-    /// 問題の中身の指紋 (SHA-256 の 16 進)。id は入れない (同じ中身なら同じ指紋)
+    /// 問題の中身の指紋 (SHA-256 の 16 進)。id は入れない (同じ中身なら同じ指紋)。
+    /// 中身を JSON にできなかった時は、ほかのどの指紋とも合わない、1 回きりの印を返す
+    /// (空のデータから作ると、違う問題集どうしが同じ指紋になり、比べられない物を比べてしまうため。合わなければ「比べられない」になる)
     public var fingerprint: String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let data = (try? encoder.encode(Body(audit: audit, translation: translation, ledgerExclusions: ledgerExclusions)))
-            ?? Data()
+        return Self.fingerprint(of: try? encoder.encode(Body(audit: audit, translation: translation,
+                                                             ledgerExclusions: ledgerExclusions)))
+    }
+
+    /// 指紋を作る。data が nil (JSON にできなかった) なら、1 回きりの印 ("unencodable-" と UUID)
+    static func fingerprint(of data: Data?) -> String {
+        guard let data else { return "unencodable-" + UUID().uuidString.lowercased() }
         return ModelDigest.sha256(data)
     }
 
@@ -116,9 +123,10 @@ public enum BuiltInExams {
     public static let shortID = "standard-short"
     public static let fullID = "standard-full"
 
-    /// 短い方 (Qwen3.5 4B で約 5 分): 前から在る問題 (監査 12・翻訳 3) と、人の訳つきの翻訳 3
-    static let shortFiles = ["seed.json", "translation-mini.json"]
-    /// 詳しい方 (約 15 分): 短い方に、文の流れが頼りの監査 (16 場面・40 行 × 2) と、訳語の対つきの翻訳 10 を足す
+    /// 短い方 (Qwen3.5 4B で約 3〜4 分): 前から在る問題 (監査 12・翻訳 3) と、人の訳つきの翻訳 3 と、訳語の対つきの翻訳 10。
+    /// 翻訳は詳しい方と同じ 16 問題・34 行 (30 行に満たないと、判定がいつも「参考」になるため)
+    static let shortFiles = ["seed.json", "translation-mini.json", "translation-terms.json"]
+    /// 詳しい方 (約 10 分): 短い方に、文の流れが頼りの監査 (16 場面と、40 行 × 2) を足す
     static let fullFiles = ["seed.json", "context.json", "context-long.json", "translation-mini.json", "translation-terms.json"]
 
     /// 埋めた場面を読む。読めない文は、空の場面にする (`BuiltInExamsTests` が、全部読める事を見る)

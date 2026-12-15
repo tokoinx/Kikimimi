@@ -10,6 +10,8 @@ import Foundation
     case beforeAdoption
     /// 追加学習の前に、今の状態を残した (後の段)
     case beforeTraining
+    /// テストを始める時に、今の状態を残した (どの状態で測ったかを、後で戻せるように)
+    case exam
 
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -95,11 +97,14 @@ public struct ModelVersionInfo: Codable, Hashable, Sendable, Identifiable {
 /// 置き場は Core が決めない (アプリが、台帳と同じ親のフォルダーの下の `ModelVersions/` を渡す。確認用の起動は一時の場所)。
 /// - `index.json`: 書き方の番号と、版の見出しの一覧 (新しい順)
 /// - `<id>/state.json`: 版の状態 (`ModelState`)
+/// - `<id>/info.json`: 版の見出し (`ModelVersionInfo`。index と同じ物を、版ごとにも持つ)
 /// - `blobs/<sha256>.gguf`: 差分の中身 (同じ中身は 1 つだけ)
 ///
 /// 決まり: 手で残した版 (`manual`) は自動では消さない。自動の版は新しい 20 個まで。
 /// 自動の保存で、いちばん新しい版と中身が同じなら、新しく作らずにその版を返す。書き込みは atomic。
-/// `index.json` が読めない時は、名前を変えてよけて空で始め、よけた場所を返す
+/// `index.json` が読めない時は、名前を変えてよけ、よけた場所を返す。
+/// index が無い・読めない時や、index に載っていない版のフォルダー (保存の途中で止まった物) が在る時は、
+/// 版のフォルダーの `info.json` から一覧を作り直す (履歴は、いつでも戻せるための物なので、index だけに頼らない)
 public struct ModelVersionStore: Sendable {
     public let directory: URL
 
@@ -151,6 +156,7 @@ public struct ModelVersionStore: Sendable {
 
     func versionURL(_ id: String) -> URL { directory.appendingPathComponent(id, isDirectory: true) }
     func stateURL(_ id: String) -> URL { versionURL(id).appendingPathComponent("state.json") }
+    func infoURL(_ id: String) -> URL { versionURL(id).appendingPathComponent("info.json") }
 
     /// 差分の中身の置き場 (blobs/<sha256>.gguf)。無ければ nil
     public func adapterURL(sha256: String) -> URL? {
@@ -170,18 +176,63 @@ public struct ModelVersionStore: Sendable {
 
     // MARK: index
 
-    /// index.json を読む。無ければ空。読めなければ、名前を変えてよけて空で始める
+    /// index.json を読む。読めなければ、名前を変えてよける。
+    /// その上で、index に載っていない版のフォルダーを、フォルダーの中身から一覧に足す (無い・読めない index は、全部をここで作り直す)
     private func readIndex(date: Date = Date()) -> (Index, URL?) {
-        let empty = Index(format: Self.currentFormat, versions: [])
-        guard let data = try? Data(contentsOf: indexURL), !data.isEmpty else { return (empty, nil) }
-        if let index = try? ModelState.decoder().decode(Index.self, from: data) { return (index, nil) }
-        let aside = directory.appendingPathComponent("index.unreadable-\(Self.stamp(date)).json")
-        do {
-            try FileManager.default.moveItem(at: indexURL, to: aside)
-            return (empty, aside)
-        } catch {
-            return (empty, nil)
+        var index = Index(format: Self.currentFormat, versions: [])
+        var aside: URL?
+        if let data = try? Data(contentsOf: indexURL), !data.isEmpty {
+            if let read = try? ModelState.decoder().decode(Index.self, from: data) {
+                index = read
+            } else {
+                let url = directory.appendingPathComponent("index.unreadable-\(Self.stamp(date)).json")
+                if (try? FileManager.default.moveItem(at: indexURL, to: url)) != nil { aside = url }
+            }
         }
+        let known = Set(index.versions.map(\.id))
+        let found = versionFolderIDs().filter { !known.contains($0) }.map(recoveredInfo)
+        if !found.isEmpty {
+            index.versions += found
+            index.versions.sort { $0.saved > $1.saved }
+        }
+        return (index, aside)
+    }
+
+    /// 置き場の中の、版のフォルダーの id (blobs と、id の形でない物は除く)
+    private func versionFolderIDs() -> [String] {
+        let fm = FileManager.default
+        let entries = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        return entries.compactMap { entry in
+            let name = entry.lastPathComponent
+            guard name != "blobs", Self.isSafeID(name),
+                  (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
+            return name
+        }
+    }
+
+    /// index に無い版のフォルダーから、見出しを作る。
+    /// info.json が読めればそれを使う。無ければ (前の形)、state.json から作る (日付 = ファイルの日付、出どころ = manual、札 = 空)。
+    /// state.json も読めなければ、空の要約で入れる (一覧では「読めない」の印が付く)
+    private func recoveredInfo(_ id: String) -> ModelVersionInfo {
+        if let data = try? Data(contentsOf: infoURL(id)),
+           var info = try? ModelState.decoder().decode(ModelVersionInfo.self, from: data) {
+            info.id = id
+            return info
+        }
+        let fm = FileManager.default
+        let attributes = (try? fm.attributesOfItem(atPath: stateURL(id).path))
+            ?? (try? fm.attributesOfItem(atPath: versionURL(id).path))
+        let saved = (attributes?[.modificationDate] as? Date) ?? Date(timeIntervalSince1970: 0)
+        let state = try? load(id)
+        let summaryState = state ?? ModelState(settings: [:])
+        return ModelVersionInfo(id: id, saved: saved, label: "", origin: .manual, summary: ModelVersionSummary(summaryState),
+                                fingerprints: state?.fingerprints ?? [:],
+                                adapterHashes: Array(Set((state?.adapters ?? []).map(\.sha256))).sorted())
+    }
+
+    /// 版の見出しを、版のフォルダーにも書く
+    private func writeInfo(_ info: ModelVersionInfo) throws {
+        try ModelState.encoder().encode(info).write(to: infoURL(info.id), options: .atomic)
     }
 
     private func writeIndex(_ index: Index) throws {
@@ -259,6 +310,7 @@ public struct ModelVersionStore: Sendable {
                                     adapterHashes: Array(Set(state.adapters.map(\.sha256))).sorted())
         try fm.createDirectory(at: versionURL(id), withIntermediateDirectories: true)
         try canonical.write(to: stateURL(id), options: .atomic)
+        try writeInfo(info)
         index.versions.insert(info, at: 0)
         index.versions.sort { $0.saved > $1.saved }
         // 自動の版は、新しい物から決まった数だけ残す (手で残した版は数えない・消さない)
@@ -296,6 +348,7 @@ public struct ModelVersionStore: Sendable {
         var (index, _) = readIndex()
         guard let i = index.versions.firstIndex(where: { $0.id == id }) else { throw StoreError.notFound(id) }
         index.versions[i].label = ModelVersionInfo.cleanedLabel(label)
+        if FileManager.default.fileExists(atPath: versionURL(id).path) { try writeInfo(index.versions[i]) }
         try writeIndex(index)
         return index.versions[i]
     }

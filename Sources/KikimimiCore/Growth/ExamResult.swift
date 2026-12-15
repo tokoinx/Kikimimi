@@ -228,7 +228,8 @@ public struct ExamResultSummary: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// テストの結果の置き場。`index.json` (要約の一覧。新しい順) と `<id>.json` (結果)。
-/// 新しい 100 個まで残す。書き込みは atomic。`index.json` が読めない時は、名前を変えてよけて空で始める (履歴の置き場と同じ)
+/// 新しい 100 個まで残す。書き込みは atomic。`index.json` が読めない時は、名前を変えてよける (履歴の置き場と同じ)。
+/// index が無い・読めない時は、`<id>.json` から一覧を作り直す (読めない結果のファイルは、一覧に入れず、消さずに残す)
 public struct ExamResultStore: Sendable {
     public let directory: URL
     /// 残す数
@@ -261,16 +262,28 @@ public struct ExamResultStore: Sendable {
     func resultURL(_ id: String) -> URL { directory.appendingPathComponent(id + ".json") }
 
     private func readIndex(date: Date = Date()) -> (Index, URL?) {
-        let empty = Index(format: Self.currentFormat, results: [])
-        guard let data = try? Data(contentsOf: indexURL), !data.isEmpty else { return (empty, nil) }
-        if let index = try? ExamResult.decoder().decode(Index.self, from: data) { return (index, nil) }
-        let aside = directory.appendingPathComponent("index.unreadable-\(ModelVersionStore.stamp(date)).json")
-        do {
-            try FileManager.default.moveItem(at: indexURL, to: aside)
-            return (empty, aside)
-        } catch {
-            return (empty, nil)
+        if let data = try? Data(contentsOf: indexURL), !data.isEmpty,
+           let index = try? ExamResult.decoder().decode(Index.self, from: data) {
+            return (index, nil)
         }
+        var aside: URL?
+        if FileManager.default.fileExists(atPath: indexURL.path) {
+            let url = directory.appendingPathComponent("index.unreadable-\(ModelVersionStore.stamp(date)).json")
+            if (try? FileManager.default.moveItem(at: indexURL, to: url)) != nil { aside = url }
+        }
+        return (Index(format: Self.currentFormat, results: rebuiltSummaries()), aside)
+    }
+
+    /// 結果のファイル (`<id>.json`) から、要約の一覧を作り直す (新しい順)。読めないファイルは入れない (消さない)
+    private func rebuiltSummaries() -> [ExamResultSummary] {
+        let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        var out: [ExamResultSummary] = []
+        for url in entries where url.pathExtension == "json" {
+            let id = url.deletingPathExtension().lastPathComponent
+            guard ModelVersionStore.isSafeID(id), id != "index", let result = try? load(id), result.id == id else { continue }
+            out.append(ExamResultSummary(result))
+        }
+        return out.sorted { $0.date > $1.date }
     }
 
     private func writeIndex(_ index: Index) throws {

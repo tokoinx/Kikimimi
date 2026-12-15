@@ -52,10 +52,12 @@ final class BuiltInExamsTests: XCTestCase {
     func testSizesAndEstimates() {
         let short = BuiltInExams.standardShort
         XCTAssertEqual([short.cases(for: .audit), short.lines(for: .audit)], [12, 50])
-        XCTAssertEqual([short.cases(for: .translation), short.lines(for: .translation)], [6, 19])
-        XCTAssertEqual(short.estimatedSeconds(), 157)
+        XCTAssertEqual([short.cases(for: .translation), short.lines(for: .translation)], [16, 34])
+        XCTAssertEqual(short.estimatedSeconds(), 202)
         XCTAssertFalse(short.isReferenceOnly(.audit))
-        XCTAssertTrue(short.isReferenceOnly(.translation), "19 lines are fewer than 30")
+        XCTAssertFalse(short.isReferenceOnly(.translation), "34 lines are not fewer than 30")
+        // 短い方の翻訳は、詳しい方と同じ問題
+        XCTAssertEqual(short.translation, BuiltInExams.standardFull.translation)
         let full = BuiltInExams.standardFull
         XCTAssertEqual([full.cases(for: .audit), full.lines(for: .audit)], [30, 259])
         XCTAssertEqual([full.cases(for: .translation), full.lines(for: .translation)], [16, 34])
@@ -253,8 +255,8 @@ final class ExamRunnerTests: XCTestCase {
         XCTAssertEqual(partT.details, oldT.details)
         XCTAssertEqual(partT.score.translated, oldT.score.translated)
         XCTAssertEqual(partT.byTarget.keys.sorted(), oldT.byTarget.keys.sorted())
-        XCTAssertEqual(partT.lineCount, 19)
-        XCTAssertTrue(partT.referenceOnly)
+        XCTAssertEqual(partT.lineCount, 34)
+        XCTAssertFalse(partT.referenceOnly)
         // 規則だけ (LLM なし) も同じ
         let rules = try LLMEval.runAudit(exam.audit, generator: nil, modelName: nil)
         let rulesPart = try ExamRunner.runAudit(exam, conditions: .evalDefaults, generator: nil, modelName: nil)
@@ -308,7 +310,7 @@ final class ExamRunnerTests: XCTestCase {
         let genT = FakeGenerator(fakeAnswer)
         let partT = try ExamRunner.runTranslation(exam, conditions: ExamConditions(state: state), generator: genT, detector: nil)
         XCTAssertTrue(genT.prompts.contains { $0.user.contains("MEMORY-FOR-TRANSLATION") })
-        XCTAssertEqual(partT.lines.reduce(0) { $0 + $1.lines.count }, 19)
+        XCTAssertEqual(partT.lines.reduce(0) { $0 + $1.lines.count }, 34)
         // 自分の問題集: 問題にした直しは、走らせる間、台帳から抜く (自分の答えを見て直さない)
         let own = OwnExamBuilder.build(ledger: OwnExamTests.ledger(60), memory: TranslationMemory(), cleanLines: [], detector: nil)
         let ownState = ModelState(settings: [.useLedger: .bool(true)], ledger: OwnExamTests.ledger(60))
@@ -340,7 +342,7 @@ final class ExamRunnerTests: XCTestCase {
         XCTAssertEqual(h.auditErrorLines, 14)
         XCTAssertEqual(h.auditFound, audit.score.fixedAutomatically + audit.score.fixedBySuggestion)
         XCTAssertEqual(h.auditHarmed, audit.score.harmed)
-        XCTAssertEqual(h.translationLines, 19)
+        XCTAssertEqual(h.translationLines, 34)
         XCTAssertEqual(h.translationPassed, translation.lines.filter(\.passed).reduce(0) { $0 + $1.lines.count })
         XCTAssertEqual(h.translationChrF, translation.score.chrF)
         let data = try ExamResult.encoder().encode(result)
@@ -563,15 +565,130 @@ final class ExamResultStoreTests: XCTestCase {
         XCTAssertEqual(files.count, ExamResultStore.limit)
     }
 
-    func testUnreadableIndexIsSetAside() throws {
+    /// 読めない index は、名前を変えてよけ、結果のファイルから一覧を作り直す
+    func testUnreadableIndexIsSetAsideAndRebuilt() throws {
         let store = ExamResultStore(directory: root)
-        try store.save(try result(1))
+        let first = try result(1)
+        try store.save(first)
         try Data("[broken".utf8).write(to: store.indexURL)
         let listing = store.list()
-        XCTAssertEqual(listing.results, [])
+        XCTAssertEqual(listing.results.map(\.id), [first.id])
+        XCTAssertEqual(listing.results.first, ExamResultSummary(first))
         XCTAssertTrue(listing.setAside?.lastPathComponent.hasPrefix("index.unreadable-") ?? false)
         let next = try result(2)
         try store.save(next)
-        XCTAssertEqual(store.list().results.map(\.id), [next.id])
+        XCTAssertEqual(store.list().results.map(\.id), [next.id, first.id])
+        XCTAssertNil(store.list().setAside)
+    }
+
+    /// index が無い時も、結果のファイルから作り直す。読めない結果のファイルは、一覧に入れず、消さない
+    func testMissingIndexIsRebuiltAndUnreadableFilesAreKept() throws {
+        let store = ExamResultStore(directory: root)
+        let a = try result(1), b = try result(2)
+        try store.save(a)
+        try store.save(b)
+        try FileManager.default.removeItem(at: store.indexURL)
+        let broken = root.appendingPathComponent("0123abcd-broken.json")
+        try Data("{ nope".utf8).write(to: broken)
+        let listing = store.list()
+        XCTAssertEqual(listing.results.map(\.id), [b.id, a.id])
+        XCTAssertNil(listing.setAside)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: broken.path))
+        // 作り直した後の保存・消すは、今までどおり
+        try store.delete(a.id)
+        XCTAssertEqual(store.list().results.map(\.id), [b.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: broken.path))
+    }
+}
+
+/// 自分の問題集で、答え (取り分けた直しの正しい語・取り分けた訳) が、LLM への依頼の文に入らない事。
+/// (台帳のほかの直しが同じ正しい語を持つ時に、それが語彙のヒントに入るのは、学びが効いた形なので、そのままでよい。
+/// ここでは、その語を持つ直しが、ほかに無い場合で見る)
+final class OwnExamLeakTests: XCTestCase {
+    /// 正しい語が、互いの頭と重ならない台帳 ("rightword1x" は "rightword10x" の頭にならない)
+    private static func ledger() -> CorrectionLedger {
+        CorrectionLedger(corrections: (0..<60).map { i in
+            LearnedCorrection(wrong: "wrongword\(i)x", right: "rightword\(i)x", language: "en", accepted: 2,
+                              example: "We talked about wrongword\(i)x today.", updated: ModelStateTests.date)
+        })
+    }
+
+    private static func memory() -> TranslationMemory {
+        TranslationMemory(sentences: (0..<40).map { i in
+            RememberedTranslation(source: "This is the test sentence number \(i) for the memory.", sourceLanguage: "en",
+                                  target: "ja", translation: "記憶のための試しの文、番号 \(i) 番です。",
+                                  heldOut: TranslationMemory.isHeldOut(TranslationMemory.normalizedSource(
+                                    "This is the test sentence number \(i) for the memory.")),
+                                  updated: ModelStateTests.date)
+        })
+    }
+
+    func testHeldOutAnswersAreNotInThePrompts() throws {
+        let ledger = Self.ledger()
+        let memory = Self.memory()
+        let exam = OwnExamBuilder.build(ledger: ledger, memory: memory, cleanLines: [], detector: nil)
+        let held = ledger.corrections.filter(OwnExamBuilder.isHeldOut)
+        let kept = ledger.corrections.filter { !OwnExamBuilder.isHeldOut($0) }
+        XCTAssertFalse(held.isEmpty)
+        XCTAssertFalse(exam.translation.isEmpty, "the memory has held-out sentences")
+        let state = ModelState(settings: [.useLedger: .bool(true), .reuseTranslationMemory: .bool(true)], ledger: ledger,
+                               memory: memory)
+        let conditions = ExamConditions(state: state)
+        // 監査
+        let auditGen = FakeGenerator(fakeAnswer)
+        _ = try ExamRunner.runAudit(exam, conditions: conditions, generator: auditGen, modelName: "m")
+        let auditText = auditGen.prompts.map { $0.system + "\n" + $0.user }.joined(separator: "\n")
+        XCTAssertFalse(auditGen.prompts.isEmpty)
+        for c in held { XCTAssertFalse(auditText.contains(c.right), "held-out answer in the audit prompt: \(c.right)") }
+        // 見る事に意味が在る確かめ: 取り分けていない直しの正しい語は、語彙のヒントに入っている
+        XCTAssertTrue(kept.contains { auditText.contains($0.right) })
+        // 翻訳
+        let translationGen = FakeGenerator(fakeAnswer)
+        _ = try ExamRunner.runTranslation(exam, conditions: conditions, generator: translationGen, detector: nil)
+        let translationText = translationGen.prompts.map { $0.system + "\n" + $0.user }.joined(separator: "\n")
+        XCTAssertFalse(translationGen.prompts.isEmpty)
+        for c in held { XCTAssertFalse(translationText.contains(c.right), "held-out answer in the translation prompt: \(c.right)") }
+        for entry in memory.sentences where entry.heldOut {
+            XCTAssertFalse(translationText.contains(entry.translation), "held-out translation in the prompt: \(entry.translation)")
+        }
+    }
+}
+
+/// 途中で取り消すと、取り消しの失敗を投げ、途中までの部分を返さない
+final class ExamCancelTests: XCTestCase {
+    func testCancelThrowsWithoutAPart() {
+        let exam = BuiltInExams.standardShort
+        var calls = 0
+        let cancelSoon: () -> Bool = {
+            calls += 1
+            return calls > 3
+        }
+        var audit: ExamAuditPart?
+        XCTAssertThrowsError(audit = try ExamRunner.runAudit(exam, conditions: .evalDefaults, generator: FakeGenerator(fakeAnswer),
+                                                             modelName: "m", shouldCancel: cancelSoon)) { error in
+            XCTAssertEqual(error as? LLMError, .cancelled, "\(error)")
+        }
+        XCTAssertNil(audit)
+        calls = 0
+        var translation: ExamTranslationPart?
+        XCTAssertThrowsError(translation = try ExamRunner.runTranslation(exam, conditions: .evalDefaults,
+                                                                         generator: FakeGenerator(fakeAnswer), detector: nil,
+                                                                         shouldCancel: cancelSoon)) { error in
+            XCTAssertEqual(error as? LLMError, .cancelled, "\(error)")
+        }
+        XCTAssertNil(translation)
+    }
+}
+
+/// 指紋: JSON にできなかった時は、空のデータの指紋にせず、ほかと合わない 1 回きりの印にする
+final class ExamFingerprintTests: XCTestCase {
+    func testUnencodableBodyNeverMatches() {
+        let a = ExamSet.fingerprint(of: nil)
+        let b = ExamSet.fingerprint(of: nil)
+        XCTAssertNotEqual(a, b)
+        XCTAssertTrue(a.hasPrefix("unencodable-"))
+        XCTAssertNotEqual(a, ModelDigest.sha256(Data()))
+        XCTAssertEqual(ExamSet.fingerprint(of: Data("x".utf8)), ModelDigest.sha256(Data("x".utf8)))
+        XCTAssertEqual(BuiltInExams.standardShort.fingerprint, BuiltInExams.standardShort.fingerprint)
     }
 }
