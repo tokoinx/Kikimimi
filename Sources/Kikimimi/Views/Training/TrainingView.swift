@@ -57,6 +57,10 @@ struct TrainingView: View {
         // 窓の題を、画面の言語に合わせる。Window(L("Training")) の題は、窓を作った時の言語のまま変わらない
         // (12-15 の確認の、ドイツ語などの絵で「育成」のまま)。言語を読んで、変わった時に作り直させる
         .navigationTitle(Self.title(model.uiLanguage))
+        // 中身を題の帯の下まで伸ばさない。Window の窓は、中身が題の帯の下まで伸びる形 (fullSizeContentView) で、
+        // 下へスクロールすると、中身の字が題の字の後ろを通って重なり、読めなかった
+        // (.toolbarBackground(.visible, for: .windowToolbar) では、道具の帯が無いので変わらなかった)
+        .background(TrainingTitlebarFix())
         // 開いた時に、置き場から一覧を読み直す (ほかの道で版や結果が増えた時のため)
         .onAppear { model.training.reload() }
         // 紙 (保存・戻す確かめ・名前) は、窓の根に 1 つだけ置き、出す物は AppModel.training.sheet で決める
@@ -188,5 +192,20 @@ struct TrainingTestLink: View {
         .buttonStyle(.link)
         .fixedSize()
         .selfTestMark("settings.toTraining." + mark)
+    }
+}
+
+/// 窓「育成」の題の帯を、中身と重ならない形にする (窓の styleMask から fullSizeContentView を外す)
+struct TrainingTitlebarFix: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { FixView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class FixView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, window.styleMask.contains(.fullSizeContentView) else { return }
+            window.styleMask.remove(.fullSizeContentView)
+            window.titlebarAppearsTransparent = false
+        }
     }
 }

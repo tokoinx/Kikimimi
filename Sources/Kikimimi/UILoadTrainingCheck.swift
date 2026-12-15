@@ -23,8 +23,8 @@ extension LoadRun {
         if let screenshots {
             try? FileManager.default.createDirectory(at: screenshots, withIntermediateDirectories: true)
         }
-        // 本物の置き場 (台帳と同じ親の下) の、始める前の中身
-        let realRoot = model.ledgerURL.deletingLastPathComponent()
+        // 本物の置き場 (台帳と同じ親の下) の、始める前の中身。見張りを確かめる時は、一時のフォルダを見る (下の watchProbe)
+        let realRoot = Self.watchProbe ?? model.ledgerURL.deletingLastPathComponent()
         let realBefore = Self.trainingSnapshot(realRoot)
         // 版と結果は、一時のフォルダに置く
         let temp = FileManager.default.temporaryDirectory
@@ -78,6 +78,10 @@ extension LoadRun {
             step("the Training window opens", false, "no Training window")
             return finishTraining(lines, failure: failure, started: started, realRoot: realRoot, realBefore: realBefore)
         }
+        // 題の帯が中身と重ならない形か (中身が題の帯の下まで伸びると、スクロールした字が題の字と重なる)
+        step("the title bar does not overlap the content", !opened.styleMask.contains(.fullSizeContentView),
+             "fullSizeContentView \(opened.styleMask.contains(.fullSizeContentView) ? "on" : "off"), "
+                + "titlebarAppearsTransparent \(opened.titlebarAppearsTransparent)")
         let content = opened.contentLayoutRect.size
         step("the Training window opens at its fixed size",
              abs(content.width - SettingsView.windowSize.width) <= 1 && abs(content.height - SettingsView.windowSize.height) <= 1,
@@ -540,6 +544,46 @@ extension LoadRun {
     }
 
     /// 置き場の中身 (道 → 大きさと日付)。ModelVersions と ExamResults の下だけ
+    /// 見張りを確かめる時 (環境変数 KIKIMIMI_TRAINING_WATCH_PROBE=1) だけ、本物の置き場の代わりに見る一時のフォルダ。
+    /// 確認の終わりに、その下に空のファイルを 1 つ作る (touchProbe) ので、見張りが働けば「CHANGED」になり、確認は落ちる。
+    /// 本物の置き場には何も作らない
+    static let watchProbe: URL? = {
+        guard ProcessInfo.processInfo.environment["KIKIMIMI_TRAINING_WATCH_PROBE"] == "1" else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kikimimi-watch-probe-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+
+    /// 見張りの確かめ: 見ている (一時の) 根の下の ModelVersions に、空のファイルを 1 つ作る
+    static func touchProbe(_ root: URL) {
+        let folder = root.appendingPathComponent(TrainingStore.versionsFolder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: folder.appendingPathComponent("probe-\(UUID().uuidString)").path, contents: Data())
+    }
+
+    /// 本物の置き場の行: 見た根の絶対パス・それが本物の置き場 (~/Library/Application Support/Kikimimi) か・
+    /// フォルダーが在ったか・前と後で同じか
+    static func realStoreLine(_ prefix: String, root: URL, before: [String: String], after: [String: String]) -> String {
+        let fm = FileManager.default
+        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Kikimimi", isDirectory: true)
+        let isReal = support.map { $0.standardizedFileURL.path == root.standardizedFileURL.path } ?? false
+        let place = watchProbe != nil ? "a temporary folder for the watch probe, not the real place"
+            : (isReal ? "the real place" : "NOT the real place (\(support?.path ?? "-"))")
+        let folders = [TrainingStore.versionsFolder, TrainingStore.resultsFolder].filter {
+            fm.fileExists(atPath: root.appendingPathComponent($0, isDirectory: true).path)
+        }
+        let state: String
+        if before == after {
+            state = folders.isEmpty ? "unchanged (none exist: no \(TrainingStore.versionsFolder) or \(TrainingStore.resultsFolder) folder)"
+                : "unchanged (\(before.count) files in \(folders.joined(separator: ", ")))"
+        } else {
+            state = "CHANGED (\(before.count) → \(after.count) files)"
+        }
+        return "\(prefix): real ModelVersions and ExamResults under \(root.path) (\(place)): \(state)"
+    }
+
     static func trainingSnapshot(_ root: URL) -> [String: String] {
         var out: [String: String] = [:]
         for folder in [TrainingStore.versionsFolder, TrainingStore.resultsFolder] {
@@ -558,12 +602,12 @@ extension LoadRun {
     private func finishTraining(_ lines: [String], failure: String?, started: UInt64, realRoot: URL,
                                 realBefore: [String: String]) -> (lines: [String], failed: Bool) {
         var failure = failure
+        if Self.watchProbe != nil { Self.touchProbe(realRoot) }
         let realAfter = Self.trainingSnapshot(realRoot)
         let unchanged = realAfter == realBefore
         if !unchanged, failure == nil { failure = "the real ModelVersions and ExamResults changed" }
         let seconds = UILoadSelfTest.seconds(from: started, to: UILoadSelfTest.now())
-        return (lines + ["TRAINING: real ModelVersions and ExamResults: " + (unchanged ? "unchanged (\(realBefore.count) files)"
-                                                                               : "CHANGED (\(realBefore.count) → \(realAfter.count) files)"),
+        return (lines + [Self.realStoreLine("TRAINING", root: realRoot, before: realBefore, after: realAfter),
                          String(format: "TRAINING:   the training check took %.1f s", seconds),
                          failure.map { "TRAINING CHECK FAILED: \($0)" } ?? "TRAINING CHECK OK"], failure != nil)
     }

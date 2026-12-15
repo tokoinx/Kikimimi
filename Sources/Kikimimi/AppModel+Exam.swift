@@ -98,8 +98,9 @@ extension AppModel {
 
     /// 今の LLM のファイルの大きさを、裏で調べて覚える (LLM が変わった時に、画面の .task から呼ぶ)
     func refreshTrainingLLMBytes() async {
+        // 項目「テスト」が出るたび・LLM が変わるたびに調べ直す (同じパスのファイルを取り直した時も、新しい大きさにするため)。
+        // 描く時には読まない (覚えた値を使う)
         let url = currentLLM.url
-        guard training.llmFileBytes[url.path] == nil else { return }
         let bytes = await Task.detached(priority: .utility) { () -> Int64? in
             (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
         }.value
@@ -285,6 +286,9 @@ extension AppModel {
         let results = training.results
         let wanted = results.filter { training.verdicts[$0.id] == nil }
         guard !wanted.isEmpty else { return }
+        // 読んでいる間に結果を消すと、消した結果と比べた古い判定を書き戻してしまう。始めた時の結果の並びを覚え、書く前に見る
+        // (revision は版の保存でも変わるので使わない。並びが同じなら、比べる相手も同じ)
+        let idsAtStart = results.map(\.id)
         let pairs: [(String, String?)] = wanted.map { summary in
             (summary.id, results.first { $0.examFingerprint == summary.examFingerprint && $0.date < summary.date }?.id)
         }
@@ -311,6 +315,8 @@ extension AppModel {
             }
             return (verdicts, measured)
         }.value
+        // 読んでいる間に結果が変わった (消した・増えた)、または取り消された時は、捨てる (次の読みが作り直す)
+        guard !Task.isCancelled, training.results.map(\.id) == idsAtStart else { return }
         for (id, list) in made.0 { training.verdicts[id] = list }
         // 同じ LLM と役目では、いちばん新しい結果の実測を使う
         for (key, date, value) in made.1.sorted(by: { $0.1 < $1.1 }) {

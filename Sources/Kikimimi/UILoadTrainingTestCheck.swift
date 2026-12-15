@@ -58,6 +58,7 @@ extension LoadRun {
         await settle()
         let second = await runTest(standIn: standIn)
         let secondBadges = await drawnVerdicts()
+        if let screenshots { Self.dumpAccessibility(of: trainingWindow(), to: screenshots.appendingPathComponent("ax-dump-test.txt")) }
         let worse = L("Worse")
         let opened = await openChangedLines(role: "translation")
         step("a marker in the translation memory makes the translation worse, with the changed lines",
@@ -216,6 +217,35 @@ extension LoadRun {
         return (texts, parts.joined(separator: ", "))
     }
 
+    /// 調べる時だけ (環境変数 KIKIMIMI_AX_DUMP=1): 窓の読み上げの木を、役・名前・値・枠つきで全部書き出す。
+    /// 札と矢印の目印の枠も、初めに書く (どの要素として入っているかを見るため)
+    static func dumpAccessibility(of window: NSWindow?, to url: URL) {
+        guard ProcessInfo.processInfo.environment["KIKIMIMI_AX_DUMP"] == "1", let window else { return }
+        var out: [String] = []
+        for id in ["training.test.verdict.audit", "training.test.verdict.translation", "training.test.lines.translation"] {
+            out.append("mark \(id): \(SelfTestMark.frame(of: id, in: window).map { NSStringFromRect($0) } ?? "none")")
+        }
+        var stack: [(Any, Int)] = [(window, 0)]
+        var visited = 0
+        while let (next, depth) = stack.popLast(), visited < 20_000 {
+            visited += 1
+            guard let element = next as? NSAccessibilityProtocol else {
+                out.append(String(repeating: " ", count: depth) + "(not an accessibility element: \(type(of: next)))")
+                continue
+            }
+            let role = element.accessibilityRole()?.rawValue ?? "?"
+            let label = element.accessibilityLabel() ?? ""
+            let value = (element.accessibilityValue() as? String) ?? ""
+            let title = element.accessibilityTitle() ?? ""
+            out.append(String(repeating: " ", count: depth) + "\(role) label“\(label)” value“\(value)” title“\(title)” "
+                       + NSStringFromRect(element.accessibilityFrame()) + " \(type(of: element))")
+            if let children = element.accessibilityChildren() {
+                stack.append(contentsOf: children.reversed().map { ($0, depth + 1) })
+            }
+        }
+        try? out.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
     /// 窓の読み上げの木から、枠の中の文 (静的な文の要素) を読む
     static func accessibleTexts(in window: NSWindow, within frame: NSRect) -> [String] {
         accessibleElements(in: window, within: frame).compactMap { element in
@@ -281,8 +311,10 @@ extension LoadRun {
         guard let window = trainingWindow() else { return false }
         if SelfTestMark.frame(of: id, in: window) != nil { return true }
         await scrollForm(in: window, toBottom: scrollToBottom)
-        defer { Task { @MainActor in await self.scrollForm(in: window, toBottom: false) } }
-        return SelfTestMark.frame(of: id, in: window) != nil
+        let drawn = SelfTestMark.frame(of: id, in: window) != nil
+        // 上へ戻し終えてから返す (戻る前に返すと、次の段の初めの読み取りと重なるため)
+        await scrollForm(in: window, toBottom: false)
+        return drawn
     }
 
     /// 「テストを始める」の様子 (押せるか・下に描かれた理由の文)
@@ -337,12 +369,16 @@ extension LoadRun {
         await settle()
         await scrollForm(in: window, toBottom: false)
         let noticeFrame = SelfTestMark.frame(of: "training.notice", in: window)
-        let notice = model.training.examNotice
+        // 知らせの文は、枠の中を読み上げの木から読む。読めない時は、状態 (examNotice) から読み、そう書く
+        let readNotice = noticeFrame.flatMap { Self.accessibleTexts(in: window, within: $0).first }
+        let notice = readNotice ?? model.training.examNotice
+        let noticeSource = noticeFrame == nil ? "not drawn"
+            : (readNotice != nil ? "drawn, read from the screen" : "drawn, text from the model state")
         let shown = model.training.shownResultID.flatMap { id in model.training.results.first { $0.id == id } }
         let ok = stopped && model.training.results.count == before + 1 && shown?.roles == [.audit] && noticeFrame != nil
             && !model.training.isTesting
         return (ok, "started, \(stopped ? "stopped" : "not stopped"), \(before) → \(model.training.results.count) results, "
-                + "roles \(shown?.roles.map(\.rawValue).joined(separator: "+") ?? "-"), notice \(noticeFrame == nil ? "not drawn" : "drawn")",
+                + "roles \(shown?.roles.map(\.rawValue).joined(separator: "+") ?? "-"), notice \(noticeSource)",
                 notice, shown?.id)
     }
 

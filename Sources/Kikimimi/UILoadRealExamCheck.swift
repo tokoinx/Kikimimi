@@ -36,7 +36,7 @@ extension LoadRun {
         }
 
         // 本物の置き場の、始める前の中身 (TRAINING と同じ見方)
-        let realRoot = model.ledgerURL.deletingLastPathComponent()
+        let realRoot = Self.watchProbe ?? model.ledgerURL.deletingLastPathComponent()
         let realBefore = Self.trainingSnapshot(realRoot)
         let temp = FileManager.default.temporaryDirectory
             .appendingPathComponent("kikimimi-real-exam-\(UUID().uuidString)", isDirectory: true)
@@ -48,8 +48,18 @@ extension LoadRun {
         let rootBefore = model.training.root
         let generatorBefore = model.llm.selfTestGenerator
         // 窓の中身の見張りは、この間は止める (TRAINING と同じ。テストの長い間、見張りが窓を見続けないため)
+        let examChoiceBefore = model.training.examChoice
         LayoutWatch.paused = true
-        defer {
+        // 後始末。段が時間切れで落ちた時は、テストがまだ走っているので、先に止めて、下りるのを待つ
+        // (走っている間に置き場を戻して消すと、テストが一時の置き場に書きに行き、isTesting も上がったまま後の確認へ進むため)
+        func cleanUp() async {
+            if model.training.isTesting {
+                model.stopTrainingExam()
+                let down = await SelfTestUI.wait(seconds: 60) { !model.training.isTesting }
+                lines.append(down ? "REAL EXAM: a test was still running at the end, so the check stopped it"
+                                  : "REAL EXAM: a test was still running at the end and did not stop within 60 s")
+                if !down, failure == nil { failure = "the test did not stop at the end" }
+            }
             LayoutWatch.paused = false
             for (job, status) in zip(busyJobs, busyStatus) { job.status = status }
             for window in TrainingWindow.all() { window.close() }
@@ -64,6 +74,7 @@ extension LoadRun {
             model.training.use(root: rootBefore)
             model.llm.selfTestGenerator = generatorBefore
             UILoadHooks.realExamModel = nil
+            model.training.examChoice = examChoiceBefore
             model.llm.unload()
             try? FileManager.default.removeItem(at: temp)
         }
@@ -97,6 +108,7 @@ extension LoadRun {
         }
         guard let window = await openTraining(.test) else {
             hard("the Test pane opens", false, "no Training window")
+            await cleanUp()
             return finishRealExam(lines, failure: failure, started: started, realRoot: realRoot, realBefore: realBefore)
         }
         await settle()
@@ -168,7 +180,7 @@ extension LoadRun {
                 return "\(drawn) (\(name))"
             }
             lines.append("REAL EXAM NOTE: same state twice: audit \(verdict(.audit)), translation \(verdict(.translation)), "
-                         + "\(changed) changed lines")
+                         + "\(changed) changed lines (badges: \(badges.text))")
             if changed > 0, let screenshots {
                 for role in ["audit", "translation"] where comparisons.contains(where: { $0.role.rawValue == role && !$0.lines.isEmpty }) {
                     UILoadHooks.setTrainingLinesShown[role]?(true)
@@ -181,6 +193,7 @@ extension LoadRun {
                 }
             }
         }
+        await cleanUp()
         return finishRealExam(lines, failure: failure, started: started, realRoot: realRoot, realBefore: realBefore)
     }
 
@@ -241,8 +254,7 @@ extension LoadRun {
         let unchanged = realAfter == realBefore
         if !unchanged, failure == nil { failure = "the real ModelVersions and ExamResults changed" }
         let seconds = UILoadSelfTest.seconds(from: started, to: UILoadSelfTest.now())
-        return (lines + ["REAL EXAM: real ModelVersions and ExamResults: " + (unchanged ? "unchanged (\(realBefore.count) files)"
-                                                                                : "CHANGED (\(realBefore.count) → \(realAfter.count) files)"),
+        return (lines + [Self.realStoreLine("REAL EXAM", root: realRoot, before: realBefore, after: realAfter),
                          String(format: "REAL EXAM:   the real exam check took %.1f s", seconds),
                          failure.map { "REAL EXAM CHECK FAILED: \($0)" } ?? "REAL EXAM CHECK OK"], failure != nil)
     }
