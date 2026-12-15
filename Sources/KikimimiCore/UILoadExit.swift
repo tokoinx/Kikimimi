@@ -25,4 +25,14 @@ public enum UILoadExit: Int32, CaseIterable, Sendable {
     public static func decide(failed: Set<UILoadExit>) -> UILoadExit {
         precedence.first { failed.contains($0) } ?? .ok
     }
+
+    /// 落ちた確認が「重い」(.slow) だけの時に出す 1 行。CI の段 (tools/ci/ui-load-check.sh) は、
+    /// この行が在る時だけ、重さを測る所 (`--load-only`) を測り直す。
+    /// 終了コード 5 は、ほかの確認が落ちていても出る (precedence で .slow が先) ので、この行で見分ける
+    public static let slowOnlyLine = "UI LOAD: SLOW ONLY (no other check failed)"
+
+    /// 落ちた確認の集まりが、.slow の 1 つだけか
+    public static func isSlowOnly(failed: Set<UILoadExit>) -> Bool {
+        failed == [.slow]
+    }
 }

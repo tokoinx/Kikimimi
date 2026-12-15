@@ -155,42 +155,28 @@ jobs:
       # そのあと、練習 (速さ・繰り返し・間・自動で次へ・キー) の確認 (PRACTICE CHECK、30 秒ほど) も行う
       # 目安 (UILoadSelfTest.Limits) を超えたら失敗にするのは、この 3000 行だけ。ウインドウの絵は build/ui-shots に残す
       #
-      # 「重い」(終了コード 5) の時だけ、もう 1 回だけ測り直す。2 回続けて「重い」の時に失敗にする。
+      # 中身は tools/ci/ui-load-check.sh に在る (分かれ道を、偽のアプリで動かして試験する為。UILoadCheckScriptTests)。
+      #
+      # 「重い」(終了コード 5) で、しかも落ちたのが重さだけ (1 回目に「UI LOAD: SLOW ONLY」の行が在る) の時だけ、
+      # 重さを測る所だけ (`--load-only`。機能の確認は走らせ直さない) を、もう 1 回だけ測る。2 回続けて「重い」の時に失敗にする。
       # 理由: GitHub の実行機が一時止まると、コードを変えていなくても、8 回しか測らない操作の最大が 1 回だけ跳ねる
       # (2026-11-17、"one-line stop" max 415 ms。ふだんの最大は 91〜152 ms。docs/HANDOFF.md)。
       # 一覧の決まりを破った時の重さ (5〜20 秒) は、何回測っても出るので、2 回目でも落ちる。
+      # 終了コード 5 は、ほかの確認が落ちていても出る (UILoadExit.precedence で 5 が先) ので、
+      # 「SLOW ONLY」の行が無い時は、測り直さずに 5 で失敗にする。
       # 1 回目の SLOW の行は、警告としてログと実行の画面に残す。1 回目の出力は build/ui-load-3000-run1.log に残す。
+      # 測り直しの報告は build/ui-load-3000-remeasure.txt。絵は撮らない (1 回目の報告 build/ui-load-3000.txt と絵を上書きしない)。
       # ほかの終了コード (止まった・保存の確認・練習の確認など) は、測り直さず、そのまま失敗にする
       #
-      # 上限は 30 分: 「重い」の時は、この段の中でもう 1 回測るので、2 回分が入る長さにする。
-      # 1 回が 10 分ほど (2026-12-15 の実行で 9 分 54 秒と 9 分 59 秒。12-14 は 7 分 5 秒で、その後に、いちばん小さい窓の横の見張りと、
-      # 設定の窓の確認 (106 秒) を足した)。前の 20 分は、2 回分が入りきらない長さになっていた (測り直しの途中で止められる)。
-      # 育成の窓の確認 (手元で 88 秒) を足すと、1 回が 11〜12 分になる見込み。
-      # ほかの段と合わせて、ジョブの上限 (75 分) の内に収まる長さでもある (ほかの段が 34 分ほど + この段の 2 回分で 24 分ほど)
+      # 上限は 30 分 (変えていない): 1 回目が 12 分ほど (2026-12-15 の run 49509405420 で 11 分 49 秒と 11 分 57 秒)。
+      # 測り直しは重さを測る所だけなので、1 回目よりずっと短い (8000 行の `--load-only` の段が、同じ run で 1 分 37 秒)。
+      # 前の作り (全部をもう 1 回) では、2 回分で 24 分ほどだった。
+      # ほかの段と合わせて、ジョブの上限 (75 分) の内に収まる長さでもある
       - name: UI load self-test (3000 lines, one line played from a recording, practice check)
         timeout-minutes: 30
         run: |
-          run_check() {
-            build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 3000 --audio "$PWD/Tests/Fixtures/mixed-en-ja.wav" --report build/ui-load-3000.txt --screenshots build/ui-shots
-          }
-          set +e
-          run_check 2>&1 | tee build/ui-load-3000-run1.log
-          code=${PIPESTATUS[0]}
-          set -e
-          if [ "$code" -eq 5 ]; then
-            grep -a "UI LOAD: SLOW" build/ui-load-3000-run1.log | while IFS= read -r line; do
-              echo "::warning title=UI load was SLOW on the first run::$line"
-            done || true
-            echo "UI LOAD RETRY: the first run was SLOW (exit code 5); measuring once more"
-            code=0
-            run_check || code=$?
-            if [ "$code" -eq 0 ]; then
-              echo "UI LOAD RETRY: the second run passed (the first run's SLOW lines are kept above as warnings)"
-            else
-              echo "UI LOAD RETRY: the second run ended with exit code $code"
-            fi
-          fi
-          exit "$code"
+          tools/ci/ui-load-check.sh build/Kikimimi.app/Contents/MacOS/Kikimimi "$PWD/Tests/Fixtures/mixed-en-ja.wav" \
+            build/ui-load-3000.txt build/ui-shots build/ui-load-3000-run1.log build/ui-load-3000-remeasure.txt
 
       # 画面の重さの確認が残したウインドウの絵。確認が失敗しても残す
       - uses: actions/upload-artifact@v7

@@ -67,20 +67,44 @@ final class UILoadExitTests: XCTestCase {
         XCTAssertTrue(text.contains(order), "\(Self.skillPath) does not say \"\(order)\"")
     }
 
-    /// 4. CI (.github/workflows/build.yml) の、画面の重さの確認を測り直す段の数が、UILoadExit.slow と同じ。
-    /// 測り直す段は、1 回目の出力から「UI LOAD: SLOW」の行を拾う所の、すぐ前の if で決めている
+    /// 4. CI の、画面の重さの確認を測り直す所 (tools/ci/ui-load-check.sh) の数が、UILoadExit.slow と同じ。
+    /// 測り直しの合図の行の文が、UILoadExit.slowOnlyLine の頭と同じ。build.yml の 3000 行の段が、このスクリプトを呼んでいる
     func testWorkflowRetriesOnTheSlowCode() throws {
-        let path = ".github/workflows/build.yml"
-        let text = try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
-        let pattern = #"if \[ "\$code" -eq (\d+) \]; then\s*\n\s*grep -a "UI LOAD: SLOW""#
-        let regex = try NSRegularExpression(pattern: pattern)
-        let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
-        XCTAssertEqual(matches.count, 1, "\(path): the retry step (if [ \"$code\" -eq N ]; then, then grep \"UI LOAD: SLOW\") was not found once")
-        guard let match = matches.first, let range = Range(match.range(at: 1), in: text) else { return }
-        XCTAssertEqual(Int32(text[range]), UILoadExit.slow.rawValue,
-                       "\(path) retries on exit code \(text[range]), but UILoadExit.slow is \(UILoadExit.slow.rawValue)")
+        let scriptPath = "tools/ci/ui-load-check.sh"
+        let script = try String(contentsOf: Self.root.appendingPathComponent(scriptPath), encoding: .utf8)
+        let regex = try NSRegularExpression(pattern: #"(?m)^slow_code=(\d+)$"#)
+        let matches = regex.matches(in: script, range: NSRange(script.startIndex..., in: script))
+        XCTAssertEqual(matches.count, 1, "\(scriptPath): the line slow_code=N was not found once")
+        if let match = matches.first, let range = Range(match.range(at: 1), in: script) {
+            XCTAssertEqual(Int32(script[range]), UILoadExit.slow.rawValue,
+                           "\(scriptPath) retries on exit code \(script[range]), but UILoadExit.slow is \(UILoadExit.slow.rawValue)")
+        }
         // 測り直す時に出す文の数も同じ
-        XCTAssertTrue(text.contains("the first run was SLOW (exit code \(UILoadExit.slow.rawValue))"),
-                      "\(path): the retry message does not say exit code \(UILoadExit.slow.rawValue)")
+        XCTAssertTrue(script.contains("the first run was SLOW (exit code \(UILoadExit.slow.rawValue))"),
+                      "\(scriptPath): the retry message does not say exit code \(UILoadExit.slow.rawValue)")
+        // スクリプトが探す行は、アプリが出す行の頭と同じ
+        XCTAssertTrue(script.contains(#"grep -a -q "UI LOAD: SLOW ONLY""#), "\(scriptPath): the SLOW ONLY check was not found")
+        XCTAssertTrue(UILoadExit.slowOnlyLine.hasPrefix("UI LOAD: SLOW ONLY"))
+        // build.yml の 3000 行の段が、スクリプトを呼ぶ
+        let workflowPath = ".github/workflows/build.yml"
+        let workflow = try String(contentsOf: Self.root.appendingPathComponent(workflowPath), encoding: .utf8)
+        let stepName = "- name: UI load self-test (3000 lines"
+        guard let stepStart = workflow.range(of: stepName) else {
+            return XCTFail("\(workflowPath): the 3000-line step was not found")
+        }
+        let rest = workflow[stepStart.upperBound...]
+        let stepText = rest.range(of: "\n      - ").map { rest[..<$0.lowerBound] } ?? rest
+        XCTAssertTrue(stepText.contains("tools/ci/ui-load-check.sh "), "\(workflowPath): the 3000-line step does not call \(scriptPath)")
+    }
+
+    /// 5. 「重いだけ」の決め方: 空・slow だけ・slow とほか・ほかだけ
+    func testSlowOnly() {
+        XCTAssertFalse(UILoadExit.isSlowOnly(failed: []))
+        XCTAssertTrue(UILoadExit.isSlowOnly(failed: [.slow]))
+        XCTAssertFalse(UILoadExit.isSlowOnly(failed: [.slow, .library]))
+        XCTAssertFalse(UILoadExit.isSlowOnly(failed: [.library]))
+        // 「重いだけ」の時は、終了コードも 5
+        XCTAssertEqual(UILoadExit.decide(failed: [.slow]), .slow)
+        XCTAssertTrue(UILoadExit.slowOnlyLine.hasPrefix("UI LOAD: SLOW"))
     }
 }

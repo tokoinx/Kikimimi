@@ -292,6 +292,8 @@ enum UILoadSelfTest {
         // 失敗した確認を集め、返す 1 つを UILoadExit の表 (順) で決める
         if slow { failed.insert(.slow) }
         let code = UILoadExit.decide(failed: failed)
+        // 落ちたのが「重い」だけの時は、そう 1 行で言う (CI は、この行が在る時だけ、重さを測る所を測り直す)
+        if UILoadExit.isSlowOnly(failed: failed) { lines.append(UILoadExit.slowOnlyLine) }
         // 確認の間に、人の本物の入力がアプリに届いていたら、その数を 1 行出す (合否・終了コードは変えない)
         if let note = SelfTestInput.shared.summaryLine { lines.append(note) }
         if code == .ok { lines.append("UI LOAD OK") }
