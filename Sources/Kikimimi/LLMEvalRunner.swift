@@ -324,36 +324,12 @@ enum LLMEvalRunner {
         }
     }
 
-    /// 前の結果と比べる。害が増えた・正しく直せた数が減った・訳す先のどれかで訳の点検が悪くなったら false
+    /// 前の結果と比べる。害が増えた・正しく直せた数が減った・訳す先のどれかで訳の点検が悪くなったら false。
+    /// 比べ方と書く行は KikimimiCore の `LLMEvalComparison` (テストの判定 `ExamComparison` と同じ条件)
     static func compare(_ now: Report, with before: Report) -> Bool {
-        func delta(_ name: String, _ a: Int, _ b: Int) -> String { "\(name) \(b) -> \(a) (\(a >= b ? "+" : "")\(a - b))" }
-        let found = now.audit.fixedAutomatically + now.audit.fixedBySuggestion
-        let foundBefore = before.audit.fixedAutomatically + before.audit.fixedBySuggestion
-        log("compared with \(before.model)\(before.adapter.map { " + " + $0 } ?? ""):")
-        log("  " + delta("fixed automatically", now.audit.fixedAutomatically, before.audit.fixedAutomatically)
-            + ", " + delta("fixed incl. suggestions", found, foundBefore))
-        log("  " + delta("harmed", now.audit.harmed, before.audit.harmed)
-            + ", " + delta("wrong fixes", now.audit.wrongFixes, before.audit.wrongFixes)
-            + ", " + delta("false suggestions", now.audit.falseSuggestions, before.audit.falseSuggestions))
-        // 翻訳は、訳す先ごとに比べる (前の結果に無い訳す先は比べない)
-        for target in now.translationByTarget.keys.sorted() {
-            guard let a = now.translationByTarget[target], let b = before.translationByTarget[target] else { continue }
-            let points = [b.chrF, a.chrF].map { $0.map { String(format: "%.2f", $0) } ?? "-" }
-            log("  \(target): " + delta("translated", a.translated, b.translated)
-                + ", " + delta("in the target language", a.inTarget, b.inTarget)
-                + ", " + delta("numbers kept", a.numbersKept, b.numbersKept)
-                + ", " + delta("terms kept", a.termsKept, b.termsKept)
-                + ", " + delta("copied", a.copied, b.copied)
-                + ", " + delta("repeated", a.repeated, b.repeated)
-                + ", chrF \(points[0]) -> \(points[1])")
-        }
-        let regressions = LLMEval.translationRegressions(now.translationByTarget, baseline: before.translationByTarget)
-        for line in regressions { log("  worse: " + line) }
-        let worse = now.audit.harmed + now.audit.wrongFixes > before.audit.harmed + before.audit.wrongFixes
-            || found < foundBefore
-            || !regressions.isEmpty
-        log(worse ? "RESULT: WORSE than the baseline (do not use this change)" : "RESULT: not worse than the baseline")
-        return !worse
+        let result = LLMEvalComparison.compare(now, with: before)
+        for line in result.lines { log(line) }
+        return !result.worse
     }
 
     private static func expand(_ path: String) -> String { (path as NSString).expandingTildeInPath }

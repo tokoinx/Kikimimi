@@ -220,13 +220,13 @@ extension AppModel {
     /// 監査の設定。アプリが監査の設定を作る所は、ここの 1 つ (利用者が設定に書いた監査への指示も、ここで入れる)
     func makeAuditOptions(glossary: String, ledger: CorrectionLedger?, decisions: [String: Bool],
                           contextCheck: Bool) -> AuditOptions {
-        AuditOptions(glossary: glossary, ledger: ledger, decisions: decisions, contextCheck: contextCheck,
-                     instructions: auditInstructions)
+        AppTaskOptions.audit(glossary: glossary, ledger: ledger, decisions: decisions, contextCheck: contextCheck,
+                             instructions: auditInstructions)
     }
 
     /// 翻訳の設定。アプリが翻訳の設定を作る所は、ここの 1 つ (全体の翻訳・行の翻訳と訳し直し。利用者の翻訳への指示も、ここで入れる)
     func makeTranslationOptions(glossary: String) -> TranslationOptions {
-        TranslationOptions(glossary: glossary, instructions: translationInstructions)
+        AppTaskOptions.translation(glossary: glossary, instructions: translationInstructions)
     }
 
     func runPost(_ task: PostTask, for job: Job) async {

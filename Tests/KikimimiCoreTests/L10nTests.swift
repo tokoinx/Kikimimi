@@ -240,6 +240,8 @@ struct SourceScan {
         ("KikimimiCore/LLM/TranslationExamples.swift", "LLM translation examples"),
         // チャットの測りの問題 (LLM に渡す利用者の発言の例。画面には出ない)
         ("KikimimiCore/Chat/ChatEvalCases.swift", "chat eval utterances"),
+        // 標準のテストの場面 (Tests/Fixtures/llm-eval の JSON を、そのまま埋めた物。画面には出ない)
+        ("KikimimiCore/Growth/BuiltInExamsGenerated.swift", "embedded exam scenes"),
     ]
 
     /// 鍵も日本語も見ないファイル: 訳の表そのものと、確認用の実行・診断の出力

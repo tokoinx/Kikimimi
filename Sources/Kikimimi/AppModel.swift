@@ -379,7 +379,7 @@ final class AppModel {
 
     /// 語彙のヒント: 設定で書いたものに、学習した正しい語を足したもの (文字起こし・監査・翻訳で使う)
     var effectiveHint: String {
-        useLedger ? (ledger.glossary(adding: initialPrompt) ?? "") : initialPrompt
+        AppTaskOptions.effectiveHint(initialPrompt, ledger: useLedger ? ledger : nil)
     }
 
     /// 作業中か (文字起こし・録音・監査・翻訳・モデルの取得や取り込み・チャットの答え)。作業中は、ウインドウを閉じてもアプリを終了しない

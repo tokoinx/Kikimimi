@@ -148,6 +148,91 @@ public struct AuditEvalScore: Codable, Hashable, Sendable {
     }
 }
 
+/// 監査の 1 行の結果 (テストの結果に残す。文は、空白をそろえた物)
+public struct AuditLineOutcome: Codable, Hashable, Sendable {
+    /// 行の区分。採点 (`AuditEvalScore`) が数える区分と同じ
+    @frozen public enum Kind: String, Codable, Sendable {
+        /// 直すべき行を、自動で正解どおりに直した
+        case fixed
+        /// 提案を反映すれば正解どおり
+        case fixedBySuggestion
+        /// 直すべき行を、正解でない別の文に自動で変えた
+        case wrongFix
+        /// 直すべき行で、何もしなかった (提案も外れ)
+        case missed
+        /// 正しい行を、自動で変えた・消した
+        case harmed
+        /// 正しい行への提案
+        case falseSuggestion
+        /// 正しい行が、正しいまま
+        case clean
+    }
+
+    /// 問題の id と、行の番号 (0 始まり)
+    public var caseID: String
+    public var index: Int
+    /// 原文 (文字起こしの行)
+    public var source: String
+    /// 正解
+    public var expected: String
+    /// 監査の出力 (自動で当てた後)
+    public var output: String
+    /// 提案も全部反映した後
+    public var suggested: String
+    public var kind: Kind
+
+    public init(caseID: String, index: Int, source: String, expected: String, output: String, suggested: String, kind: Kind) {
+        self.caseID = caseID
+        self.index = index
+        self.source = source
+        self.expected = expected
+        self.output = output
+        self.suggested = suggested
+        self.kind = kind
+    }
+}
+
+/// 翻訳の 1 単位 (文ごとの訳。いくつかの行をまとめる事がある) の結果 (テストの結果に残す)
+public struct TranslationLineOutcome: Codable, Hashable, Sendable {
+    @frozen public enum Kind: String, Codable, Sendable {
+        /// 訳が付いた
+        case translated
+        /// 訳す必要の無い行で、原文をそのまま訳とした
+        case asSource
+        /// 訳せなかった
+        case untranslated
+    }
+
+    public var caseID: String
+    /// 原文の行の番号 (0 始まり)
+    public var lines: [Int]
+    /// 訳す先
+    public var target: String
+    public var source: String
+    /// 人の訳 (在れば)
+    public var reference: String?
+    /// 訳 (訳せなかった時は無し)
+    public var output: String?
+    public var kind: Kind
+    /// 訳す先の言語でなかった・原文の写しだった・同じ語句の繰り返しが多かった (採点と同じ判定)
+    public var notInTarget = false
+    public var copied = false
+    public var repeated = false
+
+    public init(caseID: String, lines: [Int], target: String, source: String, reference: String?, output: String?, kind: Kind) {
+        self.caseID = caseID
+        self.lines = lines
+        self.target = target
+        self.source = source
+        self.reference = reference
+        self.output = output
+        self.kind = kind
+    }
+
+    /// 形の検査を通ったか (訳が付き、訳す先の言語で、写しでも繰り返しでもない。原文のままでよい行も通ったと見る)
+    public var passed: Bool { kind != .untranslated && !notInTarget && !copied && !repeated }
+}
+
 /// 翻訳の成績。形の点検 (訳せたか・その言語か・数と語が残ったか・写し・繰り返し) と、人の訳が在れば chrF
 public struct TranslationEvalScore: Codable, Hashable, Sendable {
     public var cases = 0
@@ -267,8 +352,9 @@ public enum LLMEval {
         text.split(whereSeparator: { $0 == " " || $0 == "\u{3000}" || $0 == "\n" }).joined(separator: " ")
     }
 
-    /// 監査の結果を採点する。details には、正解と違った行を書く
-    public static func score(_ c: AuditEvalCase, segments: [TranscriptSegment], report: AuditReport) -> (score: AuditEvalScore, details: [String]) {
+    /// 監査の結果を、行ごとに分ける (直した・提案で直した・間違って直した・見逃した・壊した・余計な提案・正しいまま)。
+    /// 文は、空白をそろえた物。採点 (`score`) も、この分け方から数える (分け方を 1 つにする)
+    public static func lineOutcomes(_ c: AuditEvalCase, segments: [TranscriptSegment], report: AuditReport) -> [AuditLineOutcome] {
         var automatic = Transcript(sourceName: c.id, segments: segments, language: c.language)
         automatic.adopt(report)
         var suggested = automatic
@@ -279,59 +365,112 @@ public enum LLMEval {
             Dictionary(t.segments.map { ($0.id, $0.text) }, uniquingKeysWith: { first, _ in first })
         }
         let auto = texts(automatic), all = texts(suggested)
-        var score = AuditEvalScore()
-        score.cases = 1
-        var details: [String] = []
+        var out: [AuditLineOutcome] = []
         for (index, segment) in segments.enumerated() where index < c.expected.count {
             let original = normalized(segment.text)
             let expected = normalized(c.expected[index])
             let a = normalized(auto[segment.id] ?? "")
             let s = normalized(all[segment.id] ?? "")
+            let kind: AuditLineOutcome.Kind
             if original != expected {
-                score.errorLines += 1
                 if a == expected {
-                    score.fixedAutomatically += 1
+                    kind = .fixed
                 } else if s == expected {
-                    score.fixedBySuggestion += 1
-                    details.append("[\(c.id) \(index + 1)] suggestion only: \(original) -> \(s)")
+                    kind = .fixedBySuggestion
                 } else if a != original {
-                    score.wrongFixes += 1
-                    details.append("[\(c.id) \(index + 1)] WRONG fix: \(original) -> \(a) (expected \(expected))")
+                    kind = .wrongFix
                 } else {
-                    score.missed += 1
-                    details.append("[\(c.id) \(index + 1)] missed: \(original) (expected \(expected))"
-                                   + (s != original ? " (suggested \(s))" : ""))
+                    kind = .missed
                 }
             } else {
-                score.cleanLines += 1
                 if a != original {
-                    score.harmed += 1
-                    details.append("[\(c.id) \(index + 1)] HARMED: \(original) -> \(a.isEmpty ? "(deleted)" : a)")
+                    kind = .harmed
                 } else if s != original {
-                    score.falseSuggestions += 1
-                    details.append("[\(c.id) \(index + 1)] false suggestion: \(original) -> \(s.isEmpty ? "(delete)" : s)")
+                    kind = .falseSuggestion
+                } else {
+                    kind = .clean
                 }
+            }
+            out.append(AuditLineOutcome(caseID: c.id, index: index, source: original, expected: expected, output: a,
+                                        suggested: s, kind: kind))
+        }
+        return out
+    }
+
+    /// 監査の結果を採点する。details には、正解と違った行を書く
+    public static func score(_ c: AuditEvalCase, segments: [TranscriptSegment], report: AuditReport) -> (score: AuditEvalScore, details: [String]) {
+        score(lineOutcomes(c, segments: segments, report: report))
+    }
+
+    /// 行ごとの分け方から数える。details には、正解と違った行を書く
+    static func score(_ outcomes: [AuditLineOutcome]) -> (score: AuditEvalScore, details: [String]) {
+        var score = AuditEvalScore()
+        score.cases = 1
+        var details: [String] = []
+        for o in outcomes {
+            let label = "[\(o.caseID) \(o.index + 1)]"
+            let original = o.source, expected = o.expected, a = o.output, s = o.suggested
+            switch o.kind {
+            case .fixed:
+                score.errorLines += 1
+                score.fixedAutomatically += 1
+            case .fixedBySuggestion:
+                score.errorLines += 1
+                score.fixedBySuggestion += 1
+                details.append("\(label) suggestion only: \(original) -> \(s)")
+            case .wrongFix:
+                score.errorLines += 1
+                score.wrongFixes += 1
+                details.append("\(label) WRONG fix: \(original) -> \(a) (expected \(expected))")
+            case .missed:
+                score.errorLines += 1
+                score.missed += 1
+                details.append("\(label) missed: \(original) (expected \(expected))" + (s != original ? " (suggested \(s))" : ""))
+            case .harmed:
+                score.cleanLines += 1
+                score.harmed += 1
+                details.append("\(label) HARMED: \(original) -> \(a.isEmpty ? "(deleted)" : a)")
+            case .falseSuggestion:
+                score.cleanLines += 1
+                score.falseSuggestions += 1
+                details.append("\(label) false suggestion: \(original) -> \(s.isEmpty ? "(delete)" : s)")
+            case .clean:
+                score.cleanLines += 1
             }
         }
         return (score, details)
     }
 
-    /// 監査の場面をひと通り動かして採点する。generator が nil なら、規則と学習した直しだけ
+    /// 監査の場面をひと通り動かして採点する。generator が nil なら、規則と学習した直しだけ。
+    /// options を渡すと、問題ごとの監査の設定をそれで作る (テストの条件。渡さなければ今までと同じ:
+    /// 問題の語彙のヒントに台帳の語を足し、台帳を渡すだけ)。onLines は、問題ごとの行の分け方を受け取る
     public static func runAudit(_ cases: [AuditEvalCase], generator: (any TextGenerating)?, modelName: String?,
-                                ledger: CorrectionLedger? = nil, shouldCancel: () -> Bool = { false },
-                                onCase: (_ done: Int, _ total: Int) -> Void = { _, _ in }) throws -> (score: AuditEvalScore, details: [String]) {
+                                ledger: CorrectionLedger? = nil,
+                                options: ((AuditEvalCase) -> AuditOptions)? = nil,
+                                shouldCancel: () -> Bool = { false },
+                                onCase: (_ done: Int, _ total: Int) -> Void = { _, _ in },
+                                onLines: (_ lines: [AuditLineOutcome], _ seconds: Double) -> Void = { _, _ in })
+        throws -> (score: AuditEvalScore, details: [String]) {
         var total = AuditEvalScore()
         var details: [String] = []
         for (done, c) in cases.enumerated() {
             let started = Date()
             let segments = segments(c.lines, language: c.language)
-            let glossary = ledger?.glossary(adding: c.glossary) ?? c.glossary
-            let report = try Auditor.audit(segments, language: c.language, options: AuditOptions(glossary: glossary, ledger: ledger),
+            let caseOptions: AuditOptions
+            if let options {
+                caseOptions = options(c)
+            } else {
+                let glossary = ledger?.glossary(adding: c.glossary) ?? c.glossary
+                caseOptions = AuditOptions(glossary: glossary, ledger: ledger)
+            }
+            let report = try Auditor.audit(segments, language: c.language, options: caseOptions,
                                            generator: generator, modelName: modelName, shouldCancel: shouldCancel)
-            var result = score(c, segments: segments, report: report)
+            let outcomes = lineOutcomes(c, segments: segments, report: report)
+            var result = score(outcomes)
             result.score.seconds = Date().timeIntervalSince(started)
             total.add(result.score)
             details += result.details
+            onLines(outcomes, result.score.seconds)
             onCase(done + 1, cases.count)
         }
         return (total, details)
@@ -706,9 +845,8 @@ public enum LLMEval {
             guard let first = indices.first else { continue }
             let label = "[\(o.id) \(first + 1)\(indices.count > 1 ? "-\(indices[indices.count - 1] + 1)" : "")]"
             let source = unit.source
-            let asSource = unit.asSource == true
-            // 訳す必要の無い行は、原文をそのまま訳とする (アプリも、原文のまま見せる)
-            let text = asSource ? source : unit.text.flatMap { $0.isEmpty ? nil : $0 }
+            let line = lineOutcome(unit, of: o, target: target, detector: detector)
+            let text = line.output
             if let reference = unit.reference {
                 var stats = chrF ?? ChrF.Statistics()
                 stats.add(ChrF.statistics(hypothesis: text ?? "", reference: reference))
@@ -718,20 +856,20 @@ public enum LLMEval {
             texts.append(text)
             score.translated += indices.count
             // 訳す必要の無い行は、訳す先の言語・写し・繰り返しを見ない (原文そのものなので)
-            if asSource {
+            if line.kind == .asSource {
                 score.inTarget += indices.count
                 continue
             }
-            if isInTarget(text, target: target, detector: detector) {
+            if !line.notInTarget {
                 score.inTarget += indices.count
             } else {
                 details.append("\(label) not in \(target): \(source) => \(text)")
             }
-            if isCopy(text, source: source, sourceLanguage: o.language, target: target) {
+            if line.copied {
                 score.copied += indices.count
                 details.append("\(label) copied: \(text)")
             }
-            if isRepetitive(text) {
+            if line.repeated {
                 score.repeated += indices.count
                 details.append("\(label) repeated: \(text)")
             }
@@ -775,6 +913,29 @@ public enum LLMEval {
         return (score, details)
     }
 
+    /// 訳の単位 1 つの結果 (訳せたか・訳す先の言語か・写しか・繰り返しか)。採点 (`score`) も、ここで決める
+    static func lineOutcome(_ unit: TranslationOutput.Unit, of o: TranslationOutput, target: String,
+                            detector: LanguageDetector?) -> TranslationLineOutcome {
+        let asSource = unit.asSource == true
+        // 訳す必要の無い行は、原文をそのまま訳とする (アプリも、原文のまま見せる)
+        let text = asSource ? unit.source : unit.text.flatMap { $0.isEmpty ? nil : $0 }
+        var line = TranslationLineOutcome(caseID: o.id, lines: unit.lines, target: target, source: unit.source,
+                                          reference: unit.reference, output: text,
+                                          kind: text == nil ? .untranslated : (asSource ? .asSource : .translated))
+        guard let text, !asSource else { return line }
+        line.notInTarget = !isInTarget(text, target: target, detector: detector)
+        line.copied = isCopy(text, source: unit.source, sourceLanguage: o.language, target: target)
+        line.repeated = isRepetitive(text)
+        return line
+    }
+
+    /// 残した訳の、単位ごとの結果 (行の番号の無い単位は外す。採点と同じ)
+    public static func lineOutcomes(_ o: TranslationOutput, detector: LanguageDetector? = LLMEval.defaultLanguageDetector)
+        -> [TranslationLineOutcome] {
+        let target = TranslationTarget.normalized(o.target)
+        return o.units.filter { !$0.lines.isEmpty }.map { lineOutcome($0, of: o, target: target, detector: detector) }
+    }
+
     /// 残した訳を、今の採点の決まりで採点し直す (LLM は使わない)。訳す先ごとにも集計する
     public static func rescore(_ outputs: [TranslationOutput], detector: LanguageDetector? = LLMEval.defaultLanguageDetector)
         -> (score: TranslationEvalScore, byTarget: [String: TranslationEvalScore], details: [String]) {
@@ -798,9 +959,15 @@ public enum LLMEval {
     /// ただし問題の行と同じ文 (そろえた原文が同じ) は記憶から抜く (答えを見て訳す事になるため。`memoryExclusions`)。
     /// examples が 1 以上なら (`--examples N`。memory が要る)、記憶の似た文を、多くて N 件手本として指示文に足す
     /// (`TranslationOptions.memoryExamples`。問題の行と同じ文は、手本にも使わない)
+    ///
+    /// テストの条件 (`ExamConditions`) から呼ぶ時だけ、2 つの口を使う (渡さなければ、今までと同じ):
+    /// - options: 問題ごとの翻訳の設定 (渡すと、ledger・splitRetry・examples からは作らない)
+    /// - lookup: 問題ごとの記憶の写し (渡すと、memory・useTerms からは作らない)。問題の行と同じ文は、同じく記憶から抜く
     public static func runTranslation(_ cases: [TranslationEvalCase], generator: any TextGenerating,
                                       ledger: CorrectionLedger? = nil, splitRetry: Bool = true, useTerms: Bool = true,
                                       memory: TranslationMemory? = nil, examples: Int = 0,
+                                      options: ((TranslationEvalCase) -> TranslationOptions)? = nil,
+                                      lookup: ((TranslationEvalCase) -> TranslationMemoryLookup?)? = nil,
                                       detector: LanguageDetector? = LLMEval.defaultLanguageDetector,
                                       shouldCancel: () -> Bool = { false },
                                       onCase: (_ done: Int, _ total: Int) -> Void = { _, _ in })
@@ -810,18 +977,25 @@ public enum LLMEval {
         var byTarget: [String: TranslationEvalScore] = [:]
         var details: [String] = []
         var outputs: [TranslationOutput] = []
+        // 記憶を渡したか (渡した時だけ、結果に記憶に当たった行の数を残す)
+        let usesMemory = memory != nil || lookup != nil
         for (done, c) in cases.enumerated() {
             let started = Date()
             let segments = segments(c.lines, language: c.language)
             var byHead: [UUID: TranslationResult] = [:]
-            let glossary = ledger?.glossary(adding: c.glossary) ?? c.glossary
-            let lookup = caseLookup(c, memory: memory, useTerms: useTerms)
-            let excluded = lookup.map { memoryExclusions(segments, memory: $0) } ?? []
+            let caseOptions: TranslationOptions
+            if let options {
+                caseOptions = options(c)
+            } else {
+                let glossary = ledger?.glossary(adding: c.glossary) ?? c.glossary
+                caseOptions = TranslationOptions(glossary: glossary, splitRetry: splitRetry,
+                                                 memoryExamples: memory == nil ? 0 : examples)
+            }
+            let caseMemory = lookup.map { $0(c) } ?? caseLookup(c, memory: memory, useTerms: useTerms)
+            let excluded = caseMemory.map { memoryExclusions(segments, memory: $0) } ?? []
             let run = try Translator.translateSummarizing(segments, language: c.language, target: c.targetLanguage,
-                                                          options: TranslationOptions(glossary: glossary,
-                                                                                      splitRetry: splitRetry,
-                                                                                      memoryExamples: memory == nil ? 0 : examples),
-                                                          memory: lookup, memoryExcluding: excluded,
+                                                          options: caseOptions,
+                                                          memory: caseMemory, memoryExcluding: excluded,
                                                           generator: generator, shouldCancel: shouldCancel) { batch, _, _ in
                 for result in batch { byHead[result.head] = result }
             }
@@ -857,7 +1031,7 @@ public enum LLMEval {
             var saved = output(c, units: units, seconds: seconds)
             saved.retried = run.retried
             saved.retryFixed = run.retryFixed
-            if memory != nil { saved.reused = reused }
+            if usesMemory { saved.reused = reused }
             if memory != nil, examples > 0 { saved.examplesUsed = run.examplesUsed }
             outputs.append(saved)
             total.add(result.score)
