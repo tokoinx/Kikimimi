@@ -90,7 +90,7 @@ extension AppModel {
 
     /// LLM が無いので訳せない時の知らせ (target は訳す先の言語のコード)
     func llmNeededForTranslation(_ target: String) -> String {
-        L("Translating to %1$@ needs the local LLM “%2$@”. Download it in the “Audit & translation” tab of Settings.",
+        L("Translating to %1$@ needs the local LLM “%2$@”. Download it in “Models” in Settings.",
           TranslationTarget.displayName(for: target), currentLLM.name)
     }
 
@@ -272,7 +272,7 @@ extension AppModel {
         /// 差分を読み込めなかったときの知らせ (差分なしで動かした)
         func adapterNote(_ note: String?) -> String? {
             guard let adapter, llm.failedAdapter() == adapter else { return note }
-            let warning = L("Could not load the fine-tuning adapter, so it ran without it (add the adapter again or remove it in the “Audit & translation” tab of Settings).")
+            let warning = L("Could not load the fine-tuning adapter, so it ran without it (add the adapter again or remove it in “Models” in Settings).")
             return note.map { $0 + " " + warning } ?? warning
         }
 
@@ -289,7 +289,7 @@ extension AppModel {
                 let hadLLMAudit = transcript.audit?.model != nil
                 // LLM を消したあとで、LLM の監査をやり直そうとした: 規則だけで上書きすると前の LLM の直しと訳が外れるので、そのままにする
                 if hadLLMAudit && !useLLM {
-                    job.postNote = L("The LLM was not found, so the previous audit result is kept. To audit again with the LLM, download it in the “Audit & translation” tab of Settings.")
+                    job.postNote = L("The LLM was not found, so the previous audit result is kept. To audit again with the LLM, download it in “Models” in Settings.")
                     return
                 }
                 if !hadLLMAudit {
@@ -636,12 +636,12 @@ extension AppModel {
 
     /// LLM が無いので議事録を作れない時の知らせ
     var llmNeededForMinutes: String {
-        L("Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.", currentLLM.name)
+        L("Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.", currentLLM.name)
     }
 
     /// LLM が無いので要約を作れない時の知らせ
     var llmNeededForSummary: String {
-        L("Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.", currentLLM.name)
+        L("Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.", currentLLM.name)
     }
 
     /// 録音のあいだ一時停止しているときのお知らせ

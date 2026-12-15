@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 設定の「監査・翻訳」(監査と翻訳のスイッチ・訳す先・監査と翻訳の LLM)。
 /// チャットの `[[open settings=llm]]` は、この項目を開く。LLM の取得・削除・追加学習は「モデル」、
-/// 学習した直しと覚えた訳は「覚えた事」の項目に在る
+/// 学習した直しと覚えた訳は「辞書」の項目に在る
 struct LLMSettingsForm: View {
     @Environment(AppModel.self) private var model
 
@@ -51,7 +51,7 @@ struct LLMSettingsForm: View {
                         .lineLimit(4)
                     SettingsJumpButton(title: L("Get or delete models…"), tab: .models)
                 }
-                SettingsJumpButton(title: L("Write memory for this role…"), tab: .memory)
+                SettingsJumpButton(title: L("Write memory (system prompt)…"), tab: .memory)
             } header: {
                 SettingsSectionHeader(title: L("Audit & translation (local LLM)"),
                                       explanation: MemoryBudget.isTight
@@ -89,7 +89,7 @@ struct ChatSettingsForm: View {
                 // チャットで頼んだ設定を、押さずにすぐ変える (チャットの窓のスイッチと同じ値。チャットからは変えない)
                 Toggle(L("Do what I ask right away"), isOn: $model.chatAutoApply)
                     .selfTestMark("settings.chat.autoApply")
-                SettingsJumpButton(title: L("Write memory for this role…"), tab: .memory)
+                SettingsJumpButton(title: L("Write memory (system prompt)…"), tab: .memory)
             }
         }
         .formStyle(.grouped)

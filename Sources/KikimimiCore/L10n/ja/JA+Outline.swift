@@ -21,7 +21,7 @@ extension JA {
         "Summarizing %1$d/%2$d": "要約を作っています %1$d/%2$d",
         "Could not summarize: %@": "要約を作れませんでした: %@",
         "Making the summary was canceled. The previous summary is kept.": "要約を作るのを中止しました。前の要約のままです。",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "要約を作るには、ローカル LLM「%@」が必要です。設定の「監査・翻訳」から取得してください。",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "要約を作るには、ローカル LLM「%@」が必要です。設定の「モデル」から取得してください。",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "要約を作っている途中です。作業を止めてから、一覧から外します。",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "要約を作っている途中です。作業を止めてから、ゴミ箱に入れます。",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "LLM の答えを %d か所で読めなかったため、要約に入っていない所があるかもしれません。",

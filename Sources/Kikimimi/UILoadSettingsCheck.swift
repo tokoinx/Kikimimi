@@ -1,7 +1,8 @@
 // 設定の窓の確認 (SETTINGS CHECK): 左の項目の列で 7 つの項目を順に選び、項目ごとに主な部品が在る事と、
 // 窓の中身が窓・列に収まっている事 (横のはみ出し・上下の外・左の列の名前の切れ・欄の薄い字) を、13 の画面の言語で見る。
 // 「メモリ」の項目では、3 つの欄に本物の入力の道 (NSTextView の insertText) で文を入れ、AppModel の値・字数の上限・
-// 「消す」・解説の箱・「?」の小さな窓・アプリのシステム・プロンプト (読むだけ) と、入れた文が監査・翻訳・チャットの依頼に入る事を見る。
+// 「消す」・解説の箱・「?」の小さな窓・アプリのシステム・プロンプト (読むだけ。開いた時だけ作る) と、入れた文が監査・翻訳・チャットの依頼に入る事、
+// 上限を超える貼り付けで欄が変わらず知らせが出る事を見る。
 // LLM もネットも使わない。本物の設定・ライブラリ・モデルの置き場には書かない (確認用の起動は、設定を保存しない)。
 // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library)
 
@@ -163,6 +164,8 @@ extension LoadRun {
         ]
         var typed: [String] = []
         var typedOK = true
+        // アプリのシステム・プロンプトは、開き口が閉じている間は作らない (欄に打っても、作った回数が増えない)
+        let buildsBeforeTyping = UILoadHooks.builtInBuilds.values.reduce(0, +)
         for sample in samples {
             let result = await typeText(sample.text, into: sample.role, in: window)
             let value = model.memoryText(for: sample.role)
@@ -171,6 +174,7 @@ extension LoadRun {
             typed.append("\(sample.role.rawValue) \(ok ? "set" : "not set") (\(result ?? "typed"), value \(value.count) chars)")
         }
         step("typing into the 3 fields changes the settings", typedOK, typed.joined(separator: ", "))
+        let buildsWhileTyping = UILoadHooks.builtInBuilds.values.reduce(0, +) - buildsBeforeTyping
         await scrollForm(in: window, toBottom: false)
         look(window, scene: "ja memory with text", problems: &problems, tally: &tally, leaves: &leaves)
         if let screenshots { note(shot("73-settings-memory", in: window, to: screenshots)) }
@@ -225,6 +229,7 @@ extension LoadRun {
         // (e) アプリのシステム・プロンプト (読むだけ): 開くと、コアの関数の文と同じ
         var builtIn: [String] = []
         var builtInOK = true
+        var builtWhenOpened: [String] = []
         let cores: [MemoryRole: String] = [
             .chat: BuiltInInstructions.chat(catalog: model.chatCatalog, researchOn: model.chat.researchOn,
                                             autoApply: model.chatAutoApply && !model.chat.pagesReadInConversation),
@@ -234,8 +239,10 @@ extension LoadRun {
         for role in MemoryRole.allCases {
             UILoadHooks.builtInSeen[role.rawValue] = nil
             if role == .audit { await scrollForm(in: window, toBottom: true) }
+            let buildsBeforeOpen = UILoadHooks.builtInBuilds[role.rawValue] ?? 0
             UILoadHooks.setBuiltInShown[role.rawValue]?(true)
             await settle()
+            builtWhenOpened.append("\(role.rawValue) \((UILoadHooks.builtInBuilds[role.rawValue] ?? 0) - buildsBeforeOpen)")
             let seen = UILoadHooks.builtInSeen[role.rawValue] ?? ""
             let core = cores[role] ?? ""
             let ok = !seen.isEmpty && seen == core
@@ -246,6 +253,9 @@ extension LoadRun {
             await settle()
         }
         step("the app's system prompts open and match the prompts", builtInOK, builtIn.joined(separator: ", "))
+        step("the app's system prompts are made only when opened",
+             buildsWhileTyping == 0 && !builtWhenOpened.contains { $0.hasSuffix(" 0") },
+             "made \(buildsWhileTyping) times while typing with all closed; made when opened: " + builtWhenOpened.joined(separator: ", "))
 
         // (f) 600 字まで。601 字目は入らない (チャットの欄で)
         await scrollForm(in: window, toBottom: false)
@@ -259,6 +269,24 @@ extension LoadRun {
              fill == nil && more == nil && atLimit == UserInstructions.maxLength && afterMore == UserInstructions.maxLength
                 && shownCount == UserInstructions.maxLength,
              "\(fill ?? "filled") \(atLimit) chars, \(more ?? "typed one more"), setting \(afterMore) chars, field \(shownCount) chars")
+
+        // (f2) 上限を超える貼り付け (空の欄に 700 字): 欄は変わらず、欄の下に知らせが出る。次に通った入力で消える
+        model.translationInstructions = ""
+        await settle()
+        let long = String(repeating: "c", count: UserInstructions.maxLength + 100)
+        let paste = await typeText(long, into: .translation, in: window)
+        let valueAfterPaste = model.translationInstructions.count
+        let fieldAfterPaste = editor(for: .translation, in: window)?.string.count ?? -1
+        let noticeShown = UILoadHooks.memoryRefusals.contains(MemoryRole.translation.rawValue)
+        look(window, scene: "ja memory, refused paste", problems: &problems, tally: &tally, leaves: &leaves)
+        let next = await typeText("ok", into: .translation, in: window)
+        let noticeAfterNext = UILoadHooks.memoryRefusals.contains(MemoryRole.translation.rawValue)
+        step("a paste over the limit leaves the field as it was and shows a notice",
+             paste == nil && valueAfterPaste == 0 && fieldAfterPaste == 0 && noticeShown
+                && next == nil && model.translationInstructions == "ok" && !noticeAfterNext,
+             "\(paste ?? "pasted") \(long.count) chars, setting \(valueAfterPaste) chars, field \(fieldAfterPaste) chars, "
+                + "notice \(noticeShown ? "shown" : "not shown"); \(next ?? "typed") 2 chars, setting \(model.translationInstructions.count) chars, "
+                + "notice \(noticeAfterNext ? "still shown" : "gone")")
 
         // (g) 「消す」で空になる (3 つとも。翻訳と監査は (a) の文のまま)
         var cleared: [String] = []

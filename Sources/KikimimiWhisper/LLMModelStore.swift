@@ -169,7 +169,7 @@ public enum HuggingFaceResolver {
         public var errorDescription: String? {
             switch self {
             case .notFound(let name):
-                return L("The file for %@ was not found at the source. You can also add it with “Add a local GGUF…” in the “Audit & translation” tab of Settings.", name)
+                return L("The file for %@ was not found at the source. You can also add it with “Add a local GGUF…” in “Models” in Settings.", name)
             }
         }
     }

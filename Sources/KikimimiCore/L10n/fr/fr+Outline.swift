@@ -21,7 +21,7 @@ extension L10nTables {
         "Summarizing %1$d/%2$d": "Création du résumé %1$d/%2$d",
         "Could not summarize: %@": "Impossible de créer le résumé : %@",
         "Making the summary was canceled. The previous summary is kept.": "La création du résumé a été annulée. Le résumé précédent est conservé.",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "La création d’un résumé nécessite le LLM local « %@ ». Téléchargez-le dans l’onglet « Vérification et traduction » des Réglages.",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "La création d’un résumé nécessite le LLM local « %@ ». Téléchargez-le dans « Modèles » dans les Réglages.",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "Un résumé est en cours de création. Il sera arrêté, puis le résultat sera retiré de la liste.",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "Un résumé est en cours de création. Il sera arrêté, puis le résultat sera mis à la corbeille.",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "La réponse du LLM n’a pas pu être lue à %d endroit ; une partie de l’enregistrement peut donc manquer dans le résumé.",

@@ -71,8 +71,8 @@ final class AuditGuidanceTests: XCTestCase {
         "Check for repetitions (to also check for mishearings, download an LLM in Settings)",
         "The mishearing audit uses an LLM that runs on your Mac (for now, only repetitions and learned corrections are checked)",
         "The mishearing audit uses an LLM that runs on your Mac (for now, only repetitions are checked)",
-        "No LLM has been downloaded, so only repetitions and learned corrections were checked. To also check for other mishearings, download an LLM in the “Audit & translation” tab of Settings.",
-        "No LLM has been downloaded, so only repetitions were checked. To also check for mishearings, download an LLM in the “Audit & translation” tab of Settings."
+        "No LLM has been downloaded, so only repetitions and learned corrections were checked. To also check for other mishearings, download an LLM in “Models” in Settings.",
+        "No LLM has been downloaded, so only repetitions were checked. To also check for mishearings, download an LLM in “Models” in Settings."
     ]
 
     /// ボタンの説明・青い帯・監査の後の知らせの 3 か所が AuditGuidance を呼び、

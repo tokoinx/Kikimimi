@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "LLM의 답변을 %d줄에서 읽을 수 없어, 회의록에 녹음의 일부가 빠졌을 수 있습니다.",
         "Making the minutes was canceled. The previous minutes are kept.": "회의록 만들기가 취소되었습니다. 이전 회의록은 그대로 유지됩니다.",
         "Could not make minutes: %@": "회의록을 만들지 못했습니다: %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "회의록을 만들려면 로컬 LLM “%@”이(가) 필요합니다. 설정의 “점검 및 번역” 탭에서 다운로드해 주세요.",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "회의록을 만들려면 로컬 LLM “%@”이(가) 필요합니다. 설정의 “모델”에서 다운로드해 주세요.",
         "Minutes item: %@": "회의록 항목: %@",
         "Summary, questions or minutes": "요약, 질문 또는 회의록",
         "Minutes type": "회의록 유형",

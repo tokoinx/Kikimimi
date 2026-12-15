@@ -20,7 +20,9 @@ struct ExplainButton: View {
         }
         .buttonStyle(.borderless)
         .help(L("Show the explanation"))
-        .accessibilityLabel(Text(L("Show the explanation")))
+        // 読み上げ: 名前は題 (何の解説か)、補足に「解説を表示」
+        .accessibilityLabel(Text(title))
+        .accessibilityHint(Text(L("Show the explanation")))
         .popover(isPresented: $showing, arrowEdge: .trailing) {
             ExplainPopover(title: title, text: text)
         }

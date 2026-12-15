@@ -58,7 +58,7 @@ final class AppModel {
     var collapsedLibraryFolders: Set<String> = []
     /// 名前を入れる画面 (名前を変える・新しいフォルダ・新しいタグ) で入れている物
     var nameRequest: NameRequest?
-    /// 設定で開いているタブ (保存しない。LLM の案内の「設定で選ぶ…」で「監査・翻訳」に切り替える)
+    /// 設定で開いている項目 (保存しない。LLM の案内の「設定で選ぶ…」で「監査・翻訳」に切り替える)
     var settingsTab: SettingsTab = .general
     /// 訳の在る結果で、「訳す先」から別の言語を選んだ時の、訳し直しの確かめ (保存しない)。
     /// 結果の画面の操作の列が、確かめの窓を出す (「訳し直す」で `retranslate`、「キャンセル」で何も変えない)
@@ -136,7 +136,7 @@ final class AppModel {
     var chatLLMModelID: String { didSet { save(chatLLMModelID, .chatLLMModelID) } }
     /// チャットで頼んだ設定を、押さずにすぐ変える (既定は入。チャットの答えからは決して変えない)
     var chatAutoApply: Bool { didSet { save(chatAutoApply, .chatAutoApply) } }
-    // 役目ごとの利用者の指示 (設定の「指示」。システム・プロンプトに足す文)。チャットからは変えない。
+    // 役目ごとの利用者の指示 (設定の「メモリ」。システム・プロンプトに足す文)。チャットからは変えない。
     // 決まり (600 字・改行可) は欄が `.onChange` で使い、LLM に渡す前に `UserInstructions.cleaned` で整える
     var chatInstructions: String { didSet { save(chatInstructions, .chatInstructions); if chatInstructions != oldValue { chat.memoryChanged() } } }
     var auditInstructions: String { didSet { save(auditInstructions, .auditInstructions) } }

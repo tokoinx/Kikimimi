@@ -8,7 +8,7 @@ extension L10nTables {
         "Type a question.": "ป้อนคำถาม",
         "There is no text to search for the answer.": "ไม่มีข้อความให้ค้นหาคำตอบ",
         "The LLM’s answer could not be read, so there is no answer.": "อ่านคำตอบของ LLM ไม่ได้ จึงไม่มีคำตอบ",
-        "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "การตอบคำถามต้องใช้ LLM ในเครื่อง “%@” ดาวน์โหลดได้ในแท็บ “ตรวจสอบและแปล” ของการตั้งค่า",
+        "Answering questions needs the local LLM “%@”. Download it in “Models” in Settings.": "การตอบคำถามต้องใช้ LLM ในเครื่อง “%@” ดาวน์โหลดได้ใน “โมเดล” ของการตั้งค่า",
         "Could not answer: %@": "ตอบไม่ได้: %@",
         "Questions and answers (.md)": "คำถามและคำตอบ (.md)",
         "Questions": "คำถาม",

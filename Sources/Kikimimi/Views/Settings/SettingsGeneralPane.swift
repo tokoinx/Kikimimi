@@ -41,7 +41,7 @@ struct GeneralSettingsForm: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                Text(L("The spoken language for transcription is chosen in the “Transcription” tab."))
+                Text(L("The spoken language for transcription is chosen in “Transcription” in Settings."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

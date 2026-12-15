@@ -646,6 +646,10 @@ extension SettingsTab {
         case .general: self = .general
         case .transcription: self = .transcription
         case .llm: self = .llm
+        case .chat: self = .chat
+        case .memory: self = .memory
+        case .dictionary: self = .dictionary
+        case .models: self = .models
         @unknown default: self = .general
         }
     }

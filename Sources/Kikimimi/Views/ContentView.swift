@@ -354,7 +354,7 @@ struct ModelBar: View {
             }
 
             roleText(.auditTranslation)
-            // ピッカー (選んだ物の名前を出す)。終わりの「LLM を追加…」は値でなく、設定の LLM のタブを開く
+            // ピッカー (選んだ物の名前を出す)。終わりの「LLM を追加…」は値でなく、設定の「モデル」の項目を開く
             Picker(L("Audit & translation LLM"), selection: llmSelection) {
                 if llmChoices.isEmpty {
                     Text(L("No LLM")).tag(AppModel.noLLMTag)
@@ -704,7 +704,7 @@ struct LLMSetupCard: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.borderless)
-            .help(L("Close (you can download it any time in the “Audit & translation” tab of Settings)"))
+            .help(L("Close (you can download it any time in “Models” in Settings)"))
         }
         .padding(12)
         .frame(maxWidth: 560)

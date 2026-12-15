@@ -21,7 +21,7 @@ extension L10nTables {
         "Summarizing %1$d/%2$d": "กำลังสร้างสรุป %1$d/%2$d",
         "Could not summarize: %@": "สร้างสรุปไม่ได้: %@",
         "Making the summary was canceled. The previous summary is kept.": "ยกเลิกการสร้างสรุปแล้ว สรุปเดิมจะยังอยู่",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "การสร้างสรุปต้องใช้ LLM ในเครื่อง “%@” ดาวน์โหลดได้ในแท็บ “ตรวจสอบและแปล” ของการตั้งค่า",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "การสร้างสรุปต้องใช้ LLM ในเครื่อง “%@” ดาวน์โหลดได้ใน “โมเดล” ของการตั้งค่า",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "กำลังสร้างสรุปอยู่ ระบบจะหยุดก่อน แล้วนำผลออกจากรายการ",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "กำลังสร้างสรุปอยู่ ระบบจะหยุดก่อน แล้วย้ายผลไปถังขยะ",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "อ่านคำตอบของ LLM ไม่ได้ %d จุด สรุปจึงอาจขาดบางส่วนของการบันทึก",

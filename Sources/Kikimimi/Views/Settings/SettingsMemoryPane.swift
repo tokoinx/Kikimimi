@@ -79,6 +79,10 @@ struct MemorySettingsForm: View {
     @Environment(AppModel.self) private var model
     /// 解説の箱を開いているか (その場に開き、書いている間も開いたまま)
     @State private var showsGuide = false
+    /// 上限を超えるので入力を断った役目 (欄の下に知らせを出す。次に入力が通った時に消す)
+    @State private var refused: Set<MemoryRole> = []
+    /// 断って元の文に戻した時の、戻した文 (その変化は利用者の入力ではないので、知らせを消さない)
+    @State private var refusalEcho: [MemoryRole: String] = [:]
 
     var body: some View {
         @Bindable var model = model
@@ -109,9 +113,9 @@ struct MemorySettingsForm: View {
                     }
                 }
             }
-            MemoryRoleSection(role: .chat, text: $model.chatInstructions)
-            MemoryRoleSection(role: .translation, text: $model.translationInstructions)
-            MemoryRoleSection(role: .audit, text: $model.auditInstructions)
+            MemoryRoleSection(role: .chat, text: $model.chatInstructions, refused: refused.contains(.chat))
+            MemoryRoleSection(role: .translation, text: $model.translationInstructions, refused: refused.contains(.translation))
+            MemoryRoleSection(role: .audit, text: $model.auditInstructions, refused: refused.contains(.audit))
             Section {
                 HStack(spacing: 10) {
                     Text(L("Names and terms have their own fields:"))
@@ -133,16 +137,19 @@ struct MemorySettingsForm: View {
         .onChange(of: model.chatInstructions) { old, new in
             guard let rule = SettingKey.chatInstructions.textRule else { return }
             let kept = rule.fieldValue(new: new, old: old)
+            noteRefusal(.chat, old: old, new: new, kept: kept, limit: rule.maxLength)
             if kept != new { model.chatInstructions = kept }
         }
         .onChange(of: model.translationInstructions) { old, new in
             guard let rule = SettingKey.translationInstructions.textRule else { return }
             let kept = rule.fieldValue(new: new, old: old)
+            noteRefusal(.translation, old: old, new: new, kept: kept, limit: rule.maxLength)
             if kept != new { model.translationInstructions = kept }
         }
         .onChange(of: model.auditInstructions) { old, new in
             guard let rule = SettingKey.auditInstructions.textRule else { return }
             let kept = rule.fieldValue(new: new, old: old)
+            noteRefusal(.audit, old: old, new: new, kept: kept, limit: rule.maxLength)
             if kept != new { model.auditInstructions = kept }
         }
         .onAppear {
@@ -153,6 +160,23 @@ struct MemorySettingsForm: View {
         }
         .onDisappear {
             if UILoadHooks.isActive { UILoadHooks.setMemoryGuideShown = nil }
+        }
+    }
+
+    /// 断ったか・入力が通ったかを覚える (語彙のヒントの欄と同じ決まりで、上限を超えて長くなる入力だけを断る。
+    /// 頭の 600 字だけを入れる形にはしない。文の後ろが黙って落ちるため)
+    private func noteRefusal(_ role: MemoryRole, old: String, new: String, kept: String, limit: Int) {
+        if kept == old && kept != new && new.count > limit {
+            // 断った: 元の文に戻し、欄の下に知らせを出す
+            refused.insert(role)
+            refusalEcho[role] = kept
+        } else if kept == new && refusalEcho[role] == new {
+            // 断って元に戻した時の変化 (利用者の入力ではない)。知らせは残す
+            refusalEcho[role] = nil
+        } else {
+            // 次に通った入力で、知らせを消す
+            refusalEcho[role] = nil
+            refused.remove(role)
         }
     }
 }
@@ -173,7 +197,7 @@ struct MemoryGuide: View {
             part(L("Tips for writing"), [
                 L("Write one thing per sentence. Say what you want, rather than what you do not want."),
                 L("Keep it short. Every request carries it, so a long memory makes the work slower."),
-                L("For names and terms, use %1$@ and %2$@ instead. They are made for that.", L("Vocabulary hints"), L("Terms")),
+                L("For names and terms, use “%1$@” and “%2$@” instead. They are made for that.", L("Vocabulary hints"), L("Terms")),
                 L("When what you write conflicts with the app's own rules, such as the form of the output, the model is told to keep the app's rules.")
             ])
         }
@@ -213,6 +237,8 @@ struct MemoryRoleSection: View {
     @Environment(AppModel.self) private var model
     let role: MemoryRole
     @Binding var text: String
+    /// 上限を超えるので、さっきの入力を断ったか (欄の下に知らせを出す)
+    let refused: Bool
     /// アプリのシステム・プロンプトを開いているか
     @State private var showsBuiltIn = false
 
@@ -252,24 +278,18 @@ struct MemoryRoleSection: View {
                     if !text.isEmpty {
                         Button(L("Clear")) { text = "" }
                             .fixedSize()
+                            // 読み上げ: 3 つの「消す」を、役目の名前で分ける
+                            .accessibilityLabel(Text(L("%1$@. %2$@", L("Clear"), role.title)))
                             .selfTestMark("settings.memory.clear." + role.rawValue)
                     }
                 }
+                if refused {
+                    MemoryRefusalNotice(role: role, limit: limit)
+                }
                 DisclosureGroup(isExpanded: $showsBuiltIn) {
                     VStack(alignment: .leading, spacing: 4) {
-                        let builtIn = model.builtInSystemPrompt(for: role)
-                        ScrollView {
-                            Text(builtIn)
-                                .font(.system(.caption, design: .monospaced))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(6)
-                        }
-                        .frame(height: Self.builtInHeight)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor).opacity(0.6)))
-                        .onAppear {
-                            if UILoadHooks.isActive { UILoadHooks.builtInSeen[role.rawValue] = builtIn }
-                        }
+                        // 文を作るのは、開いている時だけ (別の部品の body の中で作る。欄に打つたびに作り直さない)
+                        MemoryBuiltInPrompt(role: role, height: Self.builtInHeight)
                         Text(L("This is what the app sends for this role with the current settings. It is in English and is not translated."))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -295,5 +315,53 @@ struct MemoryRoleSection: View {
                 UILoadHooks.builtInSeen[role.rawValue] = nil
             }
         }
+    }
+}
+
+/// アプリのシステム・プロンプト (読むだけ)。開き口を開いた時だけ、この部品の body が動いて文を作る
+/// (チャットは 1 万字を超える文と設定の一覧を作るので、閉じている間や、欄に打つたびには作らない)
+struct MemoryBuiltInPrompt: View {
+    @Environment(AppModel.self) private var model
+    let role: MemoryRole
+    let height: CGFloat
+
+    var body: some View {
+        let builtIn = Self.text(model: model, role: role)
+        ScrollView {
+            Text(builtIn)
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+        }
+        .frame(height: height)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor).opacity(0.6)))
+        .onAppear {
+            if UILoadHooks.isActive { UILoadHooks.builtInSeen[role.rawValue] = builtIn }
+        }
+    }
+
+    /// 文を作る (確認の最中だけ、作った回数を数える。閉じている間や、欄に打つたびに作っていない事を見る)
+    static func text(model: AppModel, role: MemoryRole) -> String {
+        if UILoadHooks.isActive { UILoadHooks.builtInBuilds[role.rawValue, default: 0] += 1 }
+        return model.builtInSystemPrompt(for: role)
+    }
+}
+
+/// 上限を超える入力を断った時に、欄の下に出す 1 行 (結果の行を直す欄の知らせと同じ文)
+struct MemoryRefusalNotice: View {
+    let role: MemoryRole
+    let limit: Int
+
+    var body: some View {
+        let locale = Locale(identifier: L10n.language.localeIdentifier)
+        Text(L("This field takes up to %@ characters, so what you entered was not added.", limit.formatted(.number.locale(locale))))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .lineLimit(3)
+            .onAppear { if UILoadHooks.isActive { UILoadHooks.memoryRefusals.insert(role.rawValue) } }
+            .onDisappear { if UILoadHooks.isActive { UILoadHooks.memoryRefusals.remove(role.rawValue) } }
+            .selfTestMark("settings.memory.refused." + role.rawValue)
     }
 }

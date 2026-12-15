@@ -21,7 +21,7 @@ extension L10nTables {
         "Summarizing %1$d/%2$d": "正在生成摘要 %1$d/%2$d",
         "Could not summarize: %@": "无法生成摘要：%@",
         "Making the summary was canceled. The previous summary is kept.": "已取消生成摘要。之前的摘要会保留。",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "生成摘要需要本地 LLM“%@”。请在“设置”的“审核与翻译”标签页中下载。",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "生成摘要需要本地 LLM“%@”。请在“设置”的“模型”中下载。",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "正在生成摘要。会先停止生成，然后把结果从列表中移除。",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "正在生成摘要。会先停止生成，然后把结果移到废纸篓。",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "有 %d 处无法读取 LLM 的回答，因此摘要可能遗漏了录音的一部分。",

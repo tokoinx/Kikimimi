@@ -21,7 +21,7 @@ extension L10nTables {
         "Summarizing %1$d/%2$d": "Creazione del riepilogo %1$d/%2$d",
         "Could not summarize: %@": "Impossibile creare il riepilogo: %@",
         "Making the summary was canceled. The previous summary is kept.": "La creazione del riepilogo è stata annullata. Il riepilogo precedente viene conservato.",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Per creare un riepilogo serve l’LLM locale “%@”. Scaricalo nella scheda “Verifica e traduzione” delle Impostazioni.",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "Per creare un riepilogo serve l’LLM locale “%@”. Scaricalo in “Modelli” nelle Impostazioni.",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "È in corso la creazione di un riepilogo. Verrà interrotta, poi il risultato verrà rimosso dall’elenco.",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "È in corso la creazione di un riepilogo. Verrà interrotta, poi il risultato verrà spostato nel Cestino.",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "Non è stato possibile leggere la risposta dell’LLM in %d punto, quindi nel riepilogo potrebbe mancare una parte della registrazione.",

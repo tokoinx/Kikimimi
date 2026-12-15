@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "La réponse du LLM n’a pas pu être lue pour %d lignes ; des parties de l’enregistrement peuvent donc manquer dans le compte rendu.",
         "Making the minutes was canceled. The previous minutes are kept.": "La création du compte rendu a été annulée. Le compte rendu précédent est conservé.",
         "Could not make minutes: %@": "Impossible de créer le compte rendu : %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "La création d’un compte rendu nécessite le LLM local « %@ ». Téléchargez-le dans l’onglet « Vérification et traduction » des Réglages.",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "La création d’un compte rendu nécessite le LLM local « %@ ». Téléchargez-le dans « Modèles » dans les Réglages.",
         "Minutes item: %@": "Élément du compte rendu : %@",
         "Summary, questions or minutes": "Résumé, questions ou compte rendu",
         "Minutes type": "Type de compte rendu",

@@ -48,7 +48,7 @@ extension JA {
         "You can also audit for mishearings and translate from other languages into %@": "聞き取りミスの監査と、ほかの言語から%@への翻訳もできます",
         "Both use the LLM “%1$@” (about %2$@), which runs on your Mac, and the translation is shown side by side with the original. You can transcribe without it, so you can download it later. The transcription never leaves your Mac.": "どちらも Mac の中で動く LLM「%1$@」(約 %2$@) を使い、訳は原文と左右に並べて表示します。なくても文字起こしはできるので、ダウンロードはあとからでも構いません。文字起こしの内容は Mac の外に出ません。",
         "Both use the LLM “%@”, which runs on your Mac, and the translation is shown side by side with the original. You can transcribe without it, so you can download it later. The transcription never leaves your Mac.": "どちらも Mac の中で動く LLM「%@」を使い、訳は原文と左右に並べて表示します。なくても文字起こしはできるので、ダウンロードはあとからでも構いません。文字起こしの内容は Mac の外に出ません。",
-        "Close (you can download it any time in the “Audit & translation” tab of Settings)": "閉じる (設定の「監査・翻訳」タブから、いつでも取得できます)",
+        "Close (you can download it any time in “Models” in Settings)": "閉じる (設定の「モデル」から、いつでも取得できます)",
         // JobListView
         "Nothing here yet": "まだ何もありません",
         "Cancel task": "中止",

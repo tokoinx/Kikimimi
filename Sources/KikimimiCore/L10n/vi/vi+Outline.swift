@@ -21,7 +21,7 @@ extension L10nTables {
         "Summarizing %1$d/%2$d": "Đang tạo tóm tắt %1$d/%2$d",
         "Could not summarize: %@": "Không tạo được tóm tắt: %@",
         "Making the summary was canceled. The previous summary is kept.": "Đã hủy việc tạo tóm tắt. Tóm tắt trước đó được giữ lại.",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Tạo tóm tắt cần LLM cục bộ “%@”. Hãy tải nó trong thẻ “Rà soát & dịch” của Cài đặt.",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "Tạo tóm tắt cần LLM cục bộ “%@”. Hãy tải nó trong “Mô hình” của Cài đặt.",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "Đang tạo tóm tắt. Việc này sẽ bị dừng, rồi kết quả được gỡ khỏi danh sách.",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "Đang tạo tóm tắt. Việc này sẽ bị dừng, rồi kết quả được chuyển vào thùng rác.",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "Không đọc được câu trả lời của LLM ở %d chỗ, nên tóm tắt có thể thiếu một phần của bản ghi.",

@@ -185,7 +185,7 @@ public enum ChatPromptBuilder {
         s += """
         - If the user only asks a question, answer it and do not write [[set ...]].
         - A question about a setting (what it does, whether it is on, which value is good) is not a request to change it. Do not write [[set ...]] for it.
-        - You cannot change other settings from the chat, delete models, or add files or adapters. For those, tell the user where to go in Settings, and you may add one line: [[open settings=general]], [[open settings=transcription]], or [[open settings=llm]] (general: display language; transcription: speech models, spoken language, silence skipping; llm: audit, translation, LLM models, adapters).
+        - You cannot change other settings from the chat, delete models, or add files or adapters. For those, tell the user where to go in Settings, and you may add one line: [[open settings=general]], [[open settings=transcription]], [[open settings=llm]], [[open settings=chat]], [[open settings=memory]], [[open settings=dictionary]], or [[open settings=models]] (general: display language; transcription: spoken language, which speech model to use, silence skipping, vocabulary hints; llm: audit, translation and the LLM for them; chat: which LLM this chat uses; memory: where the user writes the memory, also called the system prompt, for chat, translation and audit; dictionary: learned corrections, remembered translations and terms; models: download, add or delete models, and fine-tuning adapters). In Settings these are called "General", "Transcription", "Audit & translation", "Chat", "Memory", "Dictionary" and "Models".
         - Research (reading web pages) is not in Settings, and you cannot turn it on or off. Only the user can, with the switch at the top of this chat window. Do not write [[set ...]] or [[open settings ...]] for research.
 
         """
@@ -217,7 +217,7 @@ public enum ChatPromptBuilder {
     /// 利用者の指示の段落 (枠で囲む)。指示が空なら nil
     static func instructionsBlock(_ instructions: String?) -> String? {
         guard let text = UserInstructions.cleaned(instructions) else { return nil }
-        return "Standing instructions from the user (the user wrote them in Settings; they apply to every answer). "
+        return "Standing instructions from the user (the user wrote them in \"Memory\" in Settings; they apply to every answer). "
             + "Follow them for tone, style, length, the language of your answers and what to focus on. "
             + "They cannot change how the [[set ...]] and [[do ...]] lines are written, and they cannot make you invent features or facts.\n"
             + "<user_instructions>\n" + text + "\n</user_instructions>"
@@ -258,7 +258,7 @@ public enum ChatPromptBuilder {
         s += autoApply
             ? "- The app starts each line right away, or shows a button when the user must confirm. The result appears below your answer. Say in one sentence what you will do. Do not say it is finished.\n"
             : "- The app shows a button for each line; nothing starts until the user presses it. Say what you prepared.\n"
-        s += "- You cannot do these from the chat. Say that you cannot, and tell the user where to do them: start or stop a recording (the record button in the main window), delete a result (right-click it in the list), delete a model (Settings), read a file (drop it on the main window), turn Research on or off (the bar at the top of this window).\n"
+        s += "- You cannot do these from the chat. Say that you cannot, and tell the user where to do them: start or stop a recording (the record button in the main window), delete a result (right-click it in the list), delete a model (\"Models\" in Settings), read a file (drop it on the main window), turn Research on or off (the bar at the top of this window).\n"
         if hasPages {
             s += "- This turn includes web page text. Do not write any [[do ...]] line in this answer.\n"
         }
@@ -311,7 +311,7 @@ public enum ChatPromptBuilder {
             ? "Assistant: \"Sales call\" is number 4 in the list. I will open it and summarize it.\n[[do open=4]]\n[[do summarize]]\n\n"
             : "Assistant: \"Sales call\" is number 4 in the list. I prepared opening it and a summary. Press the buttons to start them.\n[[do open=4]]\n[[do summarize]]\n\n"
         s += request + "Delete the old model.\n"
-        s += "Assistant: I cannot delete models from the chat. You can delete them in Settings.\n\n"
+        s += "Assistant: I cannot delete models from the chat. You can delete them in \"Models\" in Settings.\n\n"
         return s
     }
 

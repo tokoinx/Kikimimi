@@ -8,7 +8,7 @@ extension L10nTables {
         "Type a question.": "Geben Sie eine Frage ein.",
         "There is no text to search for the answer.": "Es gibt keinen Text, in dem die Antwort gesucht werden kann.",
         "The LLM’s answer could not be read, so there is no answer.": "Die Antwort des LLM konnte nicht gelesen werden, daher gibt es keine Antwort.",
-        "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Zum Beantworten von Fragen wird das lokale LLM „%@“ benötigt. Laden Sie es im Tab „Prüfung & Übersetzung“ der Einstellungen herunter.",
+        "Answering questions needs the local LLM “%@”. Download it in “Models” in Settings.": "Zum Beantworten von Fragen wird das lokale LLM „%@“ benötigt. Laden Sie es unter „Modelle“ in den Einstellungen herunter.",
         "Could not answer: %@": "Konnte nicht antworten: %@",
         "Questions and answers (.md)": "Fragen und Antworten (.md)",
         "Questions": "Fragen",

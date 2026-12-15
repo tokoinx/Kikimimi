@@ -21,7 +21,7 @@ extension L10nTables {
         "Summarizing %1$d/%2$d": "Membuat ringkasan %1$d/%2$d",
         "Could not summarize: %@": "Tidak dapat membuat ringkasan: %@",
         "Making the summary was canceled. The previous summary is kept.": "Pembuatan ringkasan dibatalkan. Ringkasan sebelumnya tetap disimpan.",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Membuat ringkasan memerlukan LLM lokal “%@”. Unduh di tab “Audit & terjemahan” di Pengaturan.",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "Membuat ringkasan memerlukan LLM lokal “%@”. Unduh di “Model” di Pengaturan.",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "Ringkasan sedang dibuat. Pembuatan akan dihentikan, lalu hasilnya dihapus dari daftar.",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "Ringkasan sedang dibuat. Pembuatan akan dihentikan, lalu hasilnya dipindahkan ke Sampah.",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "Jawaban LLM tidak dapat dibaca di %d tempat, jadi ringkasan mungkin tidak memuat sebagian rekaman.",

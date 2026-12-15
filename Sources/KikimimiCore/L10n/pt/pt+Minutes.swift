@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "Não foi possível ler a resposta do LLM em %d linhas, então a ata pode não incluir partes da gravação.",
         "Making the minutes was canceled. The previous minutes are kept.": "A criação da ata foi cancelada. A ata anterior foi mantida.",
         "Could not make minutes: %@": "Não foi possível criar a ata: %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Criar uma ata requer o LLM local “%@”. Baixe-o na aba “Auditoria e tradução” dos Ajustes.",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "Criar uma ata requer o LLM local “%@”. Baixe-o em “Modelos” nos Ajustes.",
         "Minutes item: %@": "Item da ata: %@",
         "Summary, questions or minutes": "Resumo, perguntas ou ata",
         "Minutes type": "Tipo de ata",

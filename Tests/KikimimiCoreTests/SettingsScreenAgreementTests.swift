@@ -266,7 +266,7 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
             // 保存は didSet で (チャットのメモリは、その後に、待ってから先読みする)
             XCTAssertTrue(model.contains("var \(name): String { didSet { save(\(name), .\(name))"), name)
             // 欄は、その値に束ねてある
-            XCTAssertTrue(settings.contains("text: $model.\(name))"), name)
+            XCTAssertTrue(settings.contains("text: $model.\(name), refused:"), name)
             // 決まりは 600 字・改行可
             let rule = try XCTUnwrap(key.textRule, name)
             XCTAssertEqual(rule.maxLength, 600, name)
@@ -318,5 +318,103 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
         let source = try Self.read("Sources/Kikimimi/UILanguageSetting.swift")
         XCTAssertTrue(source.contains("UILanguage.selfTest"))
         XCTAssertFalse(source.contains(".ja"), "read the self-test language from SettingKey.uiLanguage (UILanguage.selfTest)")
+    }
+
+    // MARK: 食い違い 5: 文が名指しする設定の窓の場所
+
+    /// 設定の窓の項目の名前の鍵 (左の列と同じ。チャットの「設定を開く」の札も同じ鍵)
+    static var paneNames: Set<String> { Set(ChatSettingsPage.allCases.map(\.labelKey)) }
+
+    /// 画面の文が設定の窓の場所を言う時は「“<項目の名前>” in Settings」の形で、名前は今の 7 つの項目のどれか。
+    /// ボタンも言う時は「with “<ボタン>” in “<項目>” in Settings」。設定の窓を "tab" と呼ばない (日本語は「タブ」と呼ばない)。
+    /// 見逃す物: 場所を "above"・"below"・"here" (上の・下の・ここ) で言う文 (「?」の小さな窓は部品から離れて出るので、
+    /// 指す物の名前で言う。2026-12-15 に直した)、項目の名前を言わない "in Settings" だけの文、ほかの言語の表の中の言い方
+    /// (11 言語は、日本語と英語に合わせて人が直す)
+    func testTextsNameTheCurrentSettingsPanes() throws {
+        let ja = try XCTUnwrap(L10nTables.tables[.ja])
+        let named = try NSRegularExpression(pattern: "“([^”]+)” in Settings")
+        var wrong: [String] = []
+        for key in ja.keys.sorted() where key.contains("Settings") && !key.contains("System Settings") {
+            let range = NSRange(key.startIndex..., in: key)
+            for match in named.matches(in: key, range: range) {
+                guard let r = Range(match.range(at: 1), in: key) else { continue }
+                let name = String(key[r])
+                if name != "%@" && !Self.paneNames.contains(name) { wrong.append("\(name): \(key)") }
+            }
+        }
+        XCTAssertEqual(wrong, [], "a text names a place in Settings that is not one of the panes \(Self.paneNames.sorted()). Use “<pane>” in Settings")
+    }
+
+    func testSettingsAreNotCalledTabs() throws {
+        let ja = try XCTUnwrap(L10nTables.tables[.ja])
+        let tab = try NSRegularExpression(pattern: "\\btabs?\\b", options: [.caseInsensitive])
+        var wrong: [String] = []
+        for (key, value) in ja where key.contains("Settings") && !key.contains("System Settings") {
+            if tab.firstMatch(in: key, range: NSRange(key.startIndex..., in: key)) != nil { wrong.append(key) }
+            if value.contains("タブ") { wrong.append(value) }
+        }
+        // 設定の窓の中の文 (鍵に "Settings" が無くても、設定の窓の場所を言う物)
+        for (key, value) in ja where value.contains("」タブ") || value.contains("のタブ") {
+            wrong.append(key)
+        }
+        XCTAssertEqual(wrong.sorted(), [], "Settings has panes, not tabs. Write “<pane>” in Settings (ja: 設定の「<項目>」)")
+    }
+
+    // MARK: 食い違い 6: チャットの札が開く項目
+
+    /// 項目 → その項目の中身を描く型 (設定の窓のフォルダの中)。SettingsDetail が、この型を出す
+    static let paneViews: [ChatSettingsPage: [String]] = [
+        .general: ["GeneralSettingsForm"],
+        .transcription: ["TranscriptionSettingsForm"],
+        .llm: ["LLMSettingsForm"],
+        .chat: ["ChatSettingsForm"],
+        .memory: ["MemorySettingsForm", "MemoryRoleSection"],
+        .dictionary: ["DictionarySettingsForm", "RememberedTranslationsSection", "LearnedCorrectionsSection"],
+        .models: ["ModelsSettingsForm", "AdapterSection"]
+    ]
+
+    /// 型の本体の文 (struct の行から、次の行頭の struct・extension・enum の前まで)
+    static func body(of name: String, in source: String) -> String? {
+        guard let start = source.range(of: "\nstruct \(name)") else { return nil }
+        let rest = source[start.upperBound...]
+        let ends = ["\nstruct ", "\nextension ", "\nenum ", "\nprivate struct ", "\nfinal class "].compactMap { rest.range(of: $0)?.lowerBound }
+        return String(rest[..<(ends.min() ?? rest.endIndex)])
+    }
+
+    /// チャットの一覧の各設定の page は、その設定の部品 ($model.<鍵>) が在る項目。
+    /// チャットの「設定を開く」の札が、部品の無い項目を開かないように
+    func testChatPagesAreWhereTheControlsAre() throws {
+        let settings = try Self.settingsSources()
+        let detail = try XCTUnwrap(Self.body(of: "SettingsDetail", in: settings))
+        // 項目と、項目が出す型が、SettingsDetail と同じ
+        for (page, views) in Self.paneViews {
+            XCTAssertTrue(detail.contains(views[0] + "()"), "SettingsDetail must show \(views[0]) for \(page.rawValue)")
+        }
+        var wrong: [String] = []
+        for key in SettingKey.allCases {
+            guard let page = key.chatPresentation?.page else { continue }
+            let owners = Self.paneViews.filter { _, views in
+                views.contains { view in
+                    guard let text = Self.body(of: view, in: settings) else { return false }
+                    return text.range(of: "\\$model\\." + key.rawValue + "(?![A-Za-z0-9_])", options: .regularExpression) != nil
+                }
+            }.map(\.key)
+            if owners != [page] {
+                wrong.append("\(key.rawValue): page \(page.rawValue), control in \(owners.map(\.rawValue).sorted())")
+            }
+        }
+        XCTAssertEqual(wrong, [], "SettingKey.chatPresentation.page must be the pane that has the control")
+        // チャットの項目と、設定の窓の項目は 1 対 1
+        XCTAssertEqual(ChatSettingsPage.allCases.count, Self.paneViews.count)
+    }
+
+    /// 読み上げ: 「?」は題を、「消す」は役目の名前を言う
+    func testExplainAndClearButtonsSayWhatTheyAreFor() throws {
+        let settings = try Self.settingsSources()
+        let explain = try XCTUnwrap(Self.body(of: "ExplainButton", in: settings))
+        XCTAssertTrue(explain.contains(".accessibilityLabel(Text(title))"))
+        XCTAssertTrue(explain.contains(".accessibilityHint(Text(L(\"Show the explanation\")))"))
+        let section = try XCTUnwrap(Self.body(of: "MemoryRoleSection", in: settings))
+        XCTAssertTrue(section.contains(".accessibilityLabel(Text(L(\"%1$@. %2$@\", L(\"Clear\"), role.title)))"))
     }
 }

@@ -8,7 +8,7 @@ extension L10nTables {
         "Type a question.": "Hãy nhập câu hỏi.",
         "There is no text to search for the answer.": "Không có văn bản để tìm câu trả lời.",
         "The LLM’s answer could not be read, so there is no answer.": "Không đọc được câu trả lời của LLM, nên không có câu trả lời.",
-        "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Để trả lời câu hỏi cần LLM cục bộ “%@”. Hãy tải xuống trong thẻ “Rà soát & dịch” của Cài đặt.",
+        "Answering questions needs the local LLM “%@”. Download it in “Models” in Settings.": "Để trả lời câu hỏi cần LLM cục bộ “%@”. Hãy tải xuống trong “Mô hình” của Cài đặt.",
         "Could not answer: %@": "Không thể trả lời: %@",
         "Questions and answers (.md)": "Câu hỏi và câu trả lời (.md)",
         "Questions": "Câu hỏi",

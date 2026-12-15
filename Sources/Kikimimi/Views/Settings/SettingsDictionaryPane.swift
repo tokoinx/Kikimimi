@@ -108,7 +108,7 @@ struct RememberedTranslationsSection: View {
             Text(L("Terms"))
                 .font(.callout.weight(.semibold))
             ExplainButton(title: L("Terms"),
-                          text: L("In the next translations into that language, the LLM is told to translate the word as you decided. If a translation does not use it, the line is marked “Needs review”. Terms are used only while the switch above is on."))
+                          text: L("In the next translations into that language, the LLM is told to translate the word as you decided. If a translation does not use it, the line is marked “Needs review”. Terms are used only while “Use remembered translations in the next translation” is on."))
         }
         let pairs = model.translationMemory.termList()
         if pairs.isEmpty {

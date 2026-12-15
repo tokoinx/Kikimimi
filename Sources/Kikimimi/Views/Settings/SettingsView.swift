@@ -60,15 +60,16 @@ extension SettingsTab {
     /// 確認が探す目印に使う名前 (場合の名前)
     var markName: String { String(describing: self) }
 
-    /// 左の列の絵 (SF Symbols。macOS 14 に在る物)
+    /// 左の列の絵 (SF Symbols。macOS 14 に在る物)。
+    /// 名前に "character" が付く絵は、macOS の言語の字 (日本語の Mac では「あ」) を描き、画面の言語に合わないので使わない
     var symbol: String {
         switch self {
         case .general: return "gearshape"
         case .transcription: return "waveform"
-        case .llm: return "character.bubble"
+        case .llm: return "text.bubble"
         case .chat: return "bubble.left.and.bubble.right"
         case .memory: return "brain"
-        case .dictionary: return "character.book.closed"
+        case .dictionary: return "book.closed"
         case .models: return "shippingbox"
         }
     }

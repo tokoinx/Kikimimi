@@ -60,8 +60,6 @@ extension ChatController {
         primeFlag?.set()
     }
 
-    /// 指示の文が変わる設定 (チャットの LLM・リサーチ・すぐ変える) が変わった時と、LLM のほかの仕事・録音・
-    /// 文字起こしが終わった時に呼ぶ。走らせてよい時だけ、先読みを始める
     /// チャットのメモリの欄が変わってから、先読みを頼むまで待つ秒数。打っている間 (この秒数より短い間をおいて変わり続ける間) は走らせない
     static let memoryPrewarmDelay: Double = 2
 
@@ -79,6 +77,8 @@ extension ChatController {
         }
     }
 
+    /// 指示の文が変わる設定 (チャットの LLM・リサーチ・すぐ変える) が変わった時と、LLM のほかの仕事・録音・
+    /// 文字起こしが終わった時に呼ぶ。走らせてよい時だけ、先読みを始める
     func prewarm() {
         guard let model, let conditions = prewarmConditions() else { return }
         if conditions.isPriming {

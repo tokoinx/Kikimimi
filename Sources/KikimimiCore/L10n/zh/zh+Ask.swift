@@ -8,7 +8,7 @@ extension L10nTables {
         "Type a question.": "请输入问题。",
         "There is no text to search for the answer.": "没有可用于查找答案的文本。",
         "The LLM’s answer could not be read, so there is no answer.": "无法读取 LLM 的回答，因此没有答案。",
-        "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "回答问题需要本地 LLM“%@”。请在“设置”的“审核与翻译”标签页中下载。",
+        "Answering questions needs the local LLM “%@”. Download it in “Models” in Settings.": "回答问题需要本地 LLM“%@”。请在“设置”的“模型”中下载。",
         "Could not answer: %@": "无法回答：%@",
         "Questions and answers (.md)": "问题与回答 (.md)",
         "Questions": "问题",

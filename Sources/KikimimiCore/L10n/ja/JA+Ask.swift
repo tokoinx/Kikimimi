@@ -8,7 +8,7 @@ extension JA {
         "Type a question.": "質問を入れてください。",
         "There is no text to search for the answer.": "答えを探す文がありません。",
         "The LLM’s answer could not be read, so there is no answer.": "LLM の答えを読めなかったため、答えはありません。",
-        "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "質問に答えるには、ローカル LLM「%@」が必要です。設定の「監査・翻訳」から取得してください。",
+        "Answering questions needs the local LLM “%@”. Download it in “Models” in Settings.": "質問に答えるには、ローカル LLM「%@」が必要です。設定の「モデル」から取得してください。",
         "Could not answer: %@": "答えられませんでした: %@",
         "Questions and answers (.md)": "質問と答え (.md)",
         "Questions": "質問",

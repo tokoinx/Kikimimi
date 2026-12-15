@@ -27,7 +27,7 @@ extension AppModel {
     /// チャットから変える案を出せる設定の一覧
     var chatCatalog: [ChatSettingItem] { ChatSettingsCatalog.items() }
 
-    /// チャットの指示の文に足す、利用者の指示 (設定の「指示」のチャットの欄)。
+    /// チャットの指示の文に足す、利用者の指示 (設定の「メモリ」のチャットの欄)。
     /// 先読み (`ChatController.prewarm`) と本番の回 (`runTurn`) は、どちらもここを読む (同じ system の文にするため)
     var chatPromptInstructions: String { chatInstructions }
 

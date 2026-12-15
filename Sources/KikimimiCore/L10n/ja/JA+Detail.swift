@@ -161,7 +161,7 @@ extension JA {
         "Transcribe again with Japanese + English": "日本語＋英語でやり直す",
         "Close (you can also choose the language in the language menu above or in Settings)": "閉じる (言語は、上の言語のメニューや設定でも選べます)",
         "Japanese and English were mixed, so it was transcribed with “Japanese + English”.": "日本語と英語が混ざっていたので、「日本語＋英語」で文字にしました。",
-        "It decides Japanese or English for each part and transcribes it in that language. To stop switching automatically, change it in the “Transcription” tab of Settings.": "区切りごとに日本語か英語かを判定し、その言語で文字にしています。自動で切り替えないようにするには、設定の「文字起こし」で変えられます。",
+        "It decides Japanese or English for each part and transcribes it in that language. To stop switching automatically, change it in “Transcription” in Settings.": "区切りごとに日本語か英語かを判定し、その言語で文字にしています。自動で切り替えないようにするには、設定の「文字起こし」で変えられます。",
         "Close": "閉じる",
         "Transcribe again without “Japanese + English”": "「日本語＋英語」を使わずにやり直す",
         "Transcribe again with only “%@”": "「%@」だけでやり直す",
@@ -186,9 +186,9 @@ extension JA {
         "The mishearing audit uses an LLM that runs on your Mac (for now, only repetitions are checked)": "聞き取りミスの監査には、Mac の中で動く LLM を使います (いまは繰り返しだけを見直しています)",
         "The mishearing audit uses an LLM that runs on your Mac (for now, only repetitions and learned corrections are checked)": "聞き取りミスの監査には、Mac の中で動く LLM を使います (いまは繰り返しの見直しと、学習した直しだけを行っています)",
         "%1$@ (about %2$@) is downloaded only once. Your transcriptions never leave your Mac.": "%1$@ (約 %2$@) を一度だけダウンロードします。文字起こしの内容は Mac の外に出ません。",
-        "Close (you can download it at any time in the “Audit & translation” tab of Settings)": "閉じる (設定の「監査・翻訳」タブから、いつでも取得できます)",
+        "Close (you can download it at any time in “Models” in Settings)": "閉じる (設定の「モデル」から、いつでも取得できます)",
         "Download": "ダウンロード",
         "Choose in Settings…": "設定で選ぶ…",
-        "Opens the “Audit & translation” tab of Settings. You can also choose the light 2B or the accurate 9B": "設定の「監査・翻訳」タブを開きます。軽い 2B や高精度の 9B も選べます",
+        "Opens “Audit & translation” in Settings. You can also choose the light 2B or the accurate 9B": "設定の「監査・翻訳」を開きます。軽い 2B や高精度の 9B も選べます",
     ]
 }

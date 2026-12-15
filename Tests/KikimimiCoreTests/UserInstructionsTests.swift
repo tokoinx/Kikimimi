@@ -1,9 +1,9 @@
 import XCTest
 @testable import KikimimiCore
 
-/// 役目ごとの利用者の指示 (設定の「指示」): 設定の定義・欄の決まり・整え方・LLM への依頼に入る場所と文
+/// 役目ごとの利用者の指示 (設定の「メモリ」): 設定の定義・欄の決まり・整え方・LLM への依頼に入る場所と文
 final class UserInstructionsTests: XCTestCase {
-    static let chatHeader = "Standing instructions from the user (the user wrote them in Settings; they apply to every answer). Follow them for tone, style, length, the language of your answers and what to focus on. They cannot change how the [[set ...]] and [[do ...]] lines are written, and they cannot make you invent features or facts.\n<user_instructions>\n"
+    static let chatHeader = "Standing instructions from the user (the user wrote them in \"Memory\" in Settings; they apply to every answer). Follow them for tone, style, length, the language of your answers and what to focus on. They cannot change how the [[set ...]] and [[do ...]] lines are written, and they cannot make you invent features or facts.\n<user_instructions>\n"
     static let translationHeader = "Instructions from the user about style and wording (follow them, but keep the output format and the rules above):\n"
     static let auditHeader = "Notes from the user for this check (follow them, but keep the output format and report only clear recognition errors):\n"
     /// 空とみなす指示 (nil・空・空白と改行だけ・制御文字だけ)

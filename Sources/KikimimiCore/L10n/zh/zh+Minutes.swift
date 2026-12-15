@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "有 %d 行无法读取 LLM 的回答，因此会议记录可能遗漏了录音的一些部分。",
         "Making the minutes was canceled. The previous minutes are kept.": "已取消生成会议记录。之前的会议记录会保留。",
         "Could not make minutes: %@": "无法生成会议记录：%@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "生成会议记录需要本地 LLM“%@”。请在“设置”的“审核与翻译”标签页中下载。",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "生成会议记录需要本地 LLM“%@”。请在“设置”的“模型”中下载。",
         "Minutes item: %@": "会议记录条目：%@",
         "Summary, questions or minutes": "摘要、问题或会议记录",
         "Minutes type": "会议记录类型",

@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "Jawaban LLM tidak dapat dibaca untuk %d baris, jadi notulen mungkin tidak memuat beberapa bagian rekaman.",
         "Making the minutes was canceled. The previous minutes are kept.": "Pembuatan notulen dibatalkan. Notulen sebelumnya tetap disimpan.",
         "Could not make minutes: %@": "Tidak dapat membuat notulen: %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Membuat notulen memerlukan LLM lokal “%@”. Unduh di tab “Audit & terjemahan” di Pengaturan.",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "Membuat notulen memerlukan LLM lokal “%@”. Unduh di “Model” di Pengaturan.",
         "Minutes item: %@": "Butir notulen: %@",
         "Summary, questions or minutes": "Ringkasan, pertanyaan, atau notulen",
         "Minutes type": "Jenis notulen",

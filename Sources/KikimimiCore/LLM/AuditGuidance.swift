@@ -23,7 +23,7 @@ public enum AuditGuidance {
     /// LLM が無いまま監査を終えた後の知らせ
     public static func noLLMNote(usesLedger: Bool) -> String {
         usesLedger
-            ? L("No LLM has been downloaded, so only repetitions and learned corrections were checked. To also check for other mishearings, download an LLM in the “Audit & translation” tab of Settings.")
-            : L("No LLM has been downloaded, so only repetitions were checked. To also check for mishearings, download an LLM in the “Audit & translation” tab of Settings.")
+            ? L("No LLM has been downloaded, so only repetitions and learned corrections were checked. To also check for other mishearings, download an LLM in “Models” in Settings.")
+            : L("No LLM has been downloaded, so only repetitions were checked. To also check for mishearings, download an LLM in “Models” in Settings.")
     }
 }

@@ -134,7 +134,7 @@ extension AppModel {
 
     /// LLM が無いので質問できない時の知らせ
     var llmNeededForQuestions: String {
-        L("Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.", currentLLM.name)
+        L("Answering questions needs the local LLM “%@”. Download it in “Models” in Settings.", currentLLM.name)
     }
 
     /// 質問を LLM に渡す (1 度に 1 つ)。答えは、出来上がった時だけ結果の答えの終わりに足す (31 個目からは、古い物を捨てる)。

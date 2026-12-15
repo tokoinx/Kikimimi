@@ -149,6 +149,10 @@ enum UILoadHooks {
     static var setBuiltInShown: [String: @MainActor (Bool) -> Void] = [:]
     /// 「アプリのシステム・プロンプト (読むだけ)」に描いた文 (役目の名前 → 文)
     static var builtInSeen: [String: String] = [:]
+    /// 「メモリ」の欄で、上限を超える入力を断った知らせが出ている役目 (役目の名前)
+    static var memoryRefusals: Set<String> = []
+    /// アプリのシステム・プロンプトの文を作った回数 (役目ごと。閉じている間に作らない事を見る)
+    static var builtInBuilds: [String: Int] = [:]
     /// 設定の左の列で、2 行に入り切らずに切れた項目の名前
     static var settingsSidebarClipped: Set<String> = []
     /// 設定の左の列で、測った名前 (測られていない時に「切れていない」と取り違えないため)

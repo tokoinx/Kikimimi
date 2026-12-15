@@ -30,7 +30,7 @@ extension JA {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "LLM の答えを %d 行で読めなかったため、議事録に入っていない所があるかもしれません。",
         "Making the minutes was canceled. The previous minutes are kept.": "議事録を作るのを中止しました。前の議事録のままです。",
         "Could not make minutes: %@": "議事録を作れませんでした: %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "議事録を作るには、ローカル LLM「%@」が必要です。設定の「監査・翻訳」から取得してください。",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "議事録を作るには、ローカル LLM「%@」が必要です。設定の「モデル」から取得してください。",
         "Minutes item: %@": "議事録の項目: %@",
         "Summary, questions or minutes": "要約か質問か議事録か",
         "Minutes type": "議事録の型",

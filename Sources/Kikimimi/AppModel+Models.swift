@@ -56,7 +56,7 @@ extension AppModel {
                 try await ensureModel(spec)
             } catch is CancellationError {
             } catch {
-                errorMessage = L("Could not download %1$@: %2$@\n\nIf you cannot connect to Hugging Face (huggingface.co), you can add a .bin file with “Add a local file…” in Settings.", spec.displayName, error.localizedDescription)
+                errorMessage = L("Could not download %1$@: %2$@\n\nIf you cannot connect to Hugging Face (huggingface.co), you can add a .bin file with “Add a local file…” in “Models” in Settings.", spec.displayName, error.localizedDescription)
             }
         }
     }
@@ -395,7 +395,7 @@ extension AppModel {
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
-                errorMessage = L("Could not download %1$@: %2$@\n\nIf you cannot connect to Hugging Face (huggingface.co), you can add it with “Add a local GGUF…” in the “Audit & translation” tab of Settings.", spec.displayName, error.localizedDescription)
+                errorMessage = L("Could not download %1$@: %2$@\n\nIf you cannot connect to Hugging Face (huggingface.co), you can add it with “Add a local GGUF…” in “Models” in Settings.", spec.displayName, error.localizedDescription)
             }
         }
     }
@@ -490,7 +490,7 @@ struct ModelChoice: Identifiable, Equatable {
 extension AppModel {
     /// ツールバーの LLM のピッカーで、手元に LLM が 1 つも無い時の印 (設定の値には決して入れない)
     static let noLLMTag = "\u{0}none"
-    /// LLM のピッカーの終わりの「LLM を追加…」の印 (設定の値には決して入れない。選ぶと設定の LLM のタブを開く)
+    /// LLM のピッカーの終わりの「LLM を追加…」の印 (設定の値には決して入れない。選ぶと設定の「モデル」の項目を開く)
     static let addLLMTag = "\u{0}add"
 
     // MARK: 文字起こし (Whisper)

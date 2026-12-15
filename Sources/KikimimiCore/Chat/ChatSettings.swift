@@ -1,17 +1,25 @@
 import Foundation
 
-/// 設定の画面のタブ (チャットから「設定を開く」時の行き先)
+/// 設定の窓の項目 (チャットから「設定を開く」時の行き先。SettingsTab と 1 対 1)
 public enum ChatSettingsPage: String, Sendable, Equatable, CaseIterable {
     case general
     case transcription
     case llm
+    case chat
+    case memory
+    case dictionary
+    case models
 
-    /// タブの名前の鍵 (設定の画面のタブと同じ鍵)
+    /// 項目の名前の鍵 (設定の窓の左の列と同じ鍵)
     public var labelKey: String {
         switch self {
         case .general: return LKey("General")
         case .transcription: return LKey("Transcription")
         case .llm: return LKey("Audit & translation")
+        case .chat: return LKey("Chat")
+        case .memory: return LKey("Memory")
+        case .dictionary: return LKey("Dictionary")
+        case .models: return LKey("Models")
         }
     }
 
@@ -61,7 +69,7 @@ public struct ChatSettingItem: Sendable, Equatable {
     /// LLM に見せる短い説明 (英語。訳さない)
     public let summary: String
     public let kind: ChatSettingKind
-    /// この設定が在る設定の画面のタブ。結果の画面で変える物 (対訳・メモ・書き取り) は nil
+    /// この設定が在る設定の窓の項目。結果の画面で変える物 (対訳・メモ・書き取り) は nil
     public let page: ChatSettingsPage?
 
     public init(key: String, labelKey: String, summary: String, kind: ChatSettingKind, page: ChatSettingsPage?) {
@@ -139,7 +147,7 @@ public struct ChatSettingPresentation: Sendable, Equatable {
     public let labelKey: String
     /// LLM に見せる短い説明 (英語。訳さない)
     public let summary: String
-    /// この設定が在る設定の画面のタブ。結果の画面で変える物 (対訳・メモ・書き取り) は nil
+    /// この設定が在る設定の窓の項目。結果の画面で変える物 (対訳・メモ・書き取り) は nil
     public let page: ChatSettingsPage?
 
     public init(labelKey: String, summary: String, page: ChatSettingsPage?) {
@@ -210,7 +218,7 @@ extension SettingKey {
         case .chatLLMModelID:
             return ChatSettingPresentation(labelKey: SettingLabels.chatLLMKey,
                                            summary: "Local LLM used only for this chat. same = the same LLM as audit and translation. With a different model, the chat waits while an audit or translation runs and loads its model again each time. The model must be downloaded first.",
-                                           page: .llm)
+                                           page: .chat)
         // チャットで頼んだ事をすぐ行うか: チャットからは決して変えない (自分の守りを、答えで外させない)
         case .chatAutoApply:
             return nil
@@ -236,15 +244,15 @@ extension SettingKey {
         case .useLedger:
             return ChatSettingPresentation(labelKey: LKey("Remember the fixes decided in the audit list and use them from next time"),
                                            summary: "Remember fixes decided in the audit list and use them in later audits.",
-                                           page: .llm)
+                                           page: .dictionary)
         case .reuseTranslationMemory:
             return ChatSettingPresentation(labelKey: LKey("Use remembered translations in the next translation"),
                                            summary: "Reuse translations the user edited before, instead of asking the LLM again.",
-                                           page: .llm)
+                                           page: .dictionary)
         case .useAdapter:
             return ChatSettingPresentation(labelKey: LKey("Use the adapters (the audit adapter for audit, the translation adapter for translation)"),
                                            summary: "Use the added fine-tuning adapters (LoRA) on top of the LLM.",
-                                           page: .llm)
+                                           page: .models)
         // 結果の画面
         case .showBilingual:
             return ChatSettingPresentation(labelKey: LKey("Bilingual"),

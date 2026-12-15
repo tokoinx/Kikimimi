@@ -21,7 +21,7 @@ extension L10nTables {
         "Summarizing %1$d/%2$d": "Составление краткого содержания %1$d/%2$d",
         "Could not summarize: %@": "Не удалось составить краткое содержание: %@",
         "Making the summary was canceled. The previous summary is kept.": "Составление краткого содержания отменено. Прежнее краткое содержание сохранено.",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Для краткого содержания нужна локальная LLM «%@». Загрузите её на вкладке «Проверка и перевод» в настройках.",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "Для краткого содержания нужна локальная LLM «%@». Загрузите её в разделе «Модели» в настройках.",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "Идёт составление краткого содержания. Оно будет остановлено, затем результат будет убран из списка.",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "Идёт составление краткого содержания. Оно будет остановлено, затем результат будет перемещён в Корзину.",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "Не удалось прочитать ответ LLM, мест: %d. В кратком содержании может не хватать части записи.",

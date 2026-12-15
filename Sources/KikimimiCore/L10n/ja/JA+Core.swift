@@ -121,7 +121,7 @@ extension JA {
         "This is not a GGUF fine-tuning adapter (LoRA). Choose the “….lora.gguf” file made by tools/finetune/finetune.py.": "追加学習の差分 (LoRA アダプタ) の GGUF ではありません。tools/finetune/finetune.py が作る「….lora.gguf」を選んでください。",
         "This adapter is for a different kind of model (adapter: %1$@, selected LLM: %2$@). Choose an adapter made from the selected LLM.": "この差分は別の種類のモデル用です (差分: %1$@、選んでいる LLM: %2$@)。選んでいる LLM から作った差分を選んでください。",
         "This is a fine-tuning adapter (LoRA), not an LLM. Choose it with “Add adapter…”.": "これは追加学習の差分 (LoRA アダプタ) です。LLM の本体ではないので、「差分を追加…」から選んでください。",
-        "The file for %@ was not found at the source. You can also add it with “Add a local GGUF…” in the “Audit & translation” tab of Settings.": "%@ のファイルが配布元で見つかりませんでした。設定の「監査・翻訳」タブの「手元の GGUF を追加…」から取り込むこともできます。",
+        "The file for %@ was not found at the source. You can also add it with “Add a local GGUF…” in “Models” in Settings.": "%@ のファイルが配布元で見つかりませんでした。設定の「モデル」の「手元の GGUF を追加…」から取り込むこともできます。",
         "ChatML (thinking skipped)": "ChatML (思考を省く)",
         "The model’s own template": "モデル付属のテンプレート",
         "This field takes up to %@ characters, so what you entered was not added.": "この欄は %@ 字までなので、入力した分は入っていません。",

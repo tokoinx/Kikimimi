@@ -8,7 +8,7 @@ extension L10nTables {
         "Type a question.": "Ketik pertanyaan.",
         "There is no text to search for the answer.": "Tidak ada teks untuk mencari jawabannya.",
         "The LLM’s answer could not be read, so there is no answer.": "Jawaban LLM tidak dapat dibaca, jadi tidak ada jawaban.",
-        "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Menjawab pertanyaan memerlukan LLM lokal “%@”. Unduh di tab “Audit & terjemahan” di Pengaturan.",
+        "Answering questions needs the local LLM “%@”. Download it in “Models” in Settings.": "Menjawab pertanyaan memerlukan LLM lokal “%@”. Unduh di “Model” di Pengaturan.",
         "Could not answer: %@": "Tidak dapat menjawab: %@",
         "Questions and answers (.md)": "Pertanyaan dan jawaban (.md)",
         "Questions": "Pertanyaan",

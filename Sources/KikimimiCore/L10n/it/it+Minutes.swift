@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "Non è stato possibile leggere la risposta dell’LLM per %d righe, quindi nel verbale potrebbero mancare parti della registrazione.",
         "Making the minutes was canceled. The previous minutes are kept.": "La creazione del verbale è stata annullata. Il verbale precedente viene conservato.",
         "Could not make minutes: %@": "Impossibile creare il verbale: %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Per creare un verbale serve l’LLM locale “%@”. Scaricalo nella scheda “Verifica e traduzione” delle Impostazioni.",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "Per creare un verbale serve l’LLM locale “%@”. Scaricalo in “Modelli” nelle Impostazioni.",
         "Minutes item: %@": "Voce del verbale: %@",
         "Summary, questions or minutes": "Riepilogo, domande o verbale",
         "Minutes type": "Tipo di verbale",

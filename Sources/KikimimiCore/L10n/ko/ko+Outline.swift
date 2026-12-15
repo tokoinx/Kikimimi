@@ -21,7 +21,7 @@ extension L10nTables {
         "Summarizing %1$d/%2$d": "요약을 만드는 중 %1$d/%2$d",
         "Could not summarize: %@": "요약을 만들지 못했습니다: %@",
         "Making the summary was canceled. The previous summary is kept.": "요약 만들기가 취소되었습니다. 이전 요약은 그대로 유지됩니다.",
-        "Making a summary needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "요약을 만들려면 로컬 LLM “%@”이(가) 필요합니다. 설정의 “점검 및 번역” 탭에서 다운로드해 주세요.",
+        "Making a summary needs the local LLM “%@”. Download it in “Models” in Settings.": "요약을 만들려면 로컬 LLM “%@”이(가) 필요합니다. 설정의 “모델”에서 다운로드해 주세요.",
         "A summary is being made. It will be stopped, then the result is removed from the list.": "요약을 만드는 중입니다. 중지한 뒤 결과를 목록에서 제거합니다.",
         "A summary is being made. It will be stopped, then the result is moved to the Trash.": "요약을 만드는 중입니다. 중지한 뒤 결과를 휴지통으로 이동합니다.",
         "The LLM’s answer could not be read in %d place, so the summary may miss a part of the recording.": "LLM의 답변을 %d곳에서 읽을 수 없어, 요약에 녹음의 일부가 빠졌을 수 있습니다.",

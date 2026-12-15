@@ -3,12 +3,12 @@
 extension JA {
     static let settings: [String: String] = tabs.merging(llm) { first, _ in first }
 
-    /// タブの名前・「一般」の開き直しの案内・「文字起こし」タブ・モデルの行
+    /// 項目の名前・「一般」の開き直しの案内・「文字起こし」の項目・モデルの行
     private static let tabs: [String: String] = [
-        // タブの名前
+        // 項目の名前
         "Transcription": "文字起こし",
         "Audit & translation": "監査・翻訳",
-        // 「一般」タブ: 画面の言語を変えた時の、開き直しの案内
+        // 「一般」の項目: 画面の言語を変えた時の、開き直しの案内
         "The display language was changed": "言語を切り替えました",
         "The text on screen has already changed. Standard menu bar items (Edit, Window, and so on) change when you reopen Kikimimi.": "画面の文は、もう切り替わりました。メニューバーの決まりの項目 (編集・ウインドウなど) は、ききみみを開き直すと切り替わります。",
         "The text on screen has already changed. Standard menu bar items (Edit, Window, and so on) change when you reopen Kikimimi. Reopen Kikimimi after the current work finishes.": "画面の文は、もう切り替わりました。メニューバーの決まりの項目 (編集・ウインドウなど) は、ききみみを開き直すと切り替わります。作業が終わってから、ききみみを開き直してください。",
@@ -16,7 +16,7 @@ extension JA {
         "Later": "あとで",
         "OK": "OK",
         "Work is in progress (transcription, audit, translation, recording, or download). You can reopen after it finishes.": "作業 (文字起こし・監査・翻訳・録音・ダウンロード) の途中です。終わってから開き直せます。",
-        // 「文字起こし」タブ
+        // 「文字起こし」の項目
         "Spoken language": "言語",
         "For recordings that switch between Japanese and English. Each stretch of speech is checked to see whether it is Japanese or English, and is transcribed in that language. Because of the check, it takes about 2–4 times as long as the “Japanese” setting (longer when the language changes often or there are many short remarks in the other language). For a recording in only one of the two, choose that language.": "日本語と英語が入れ替わる録音向けです。区切りごとに、話している言語を日本語か英語かで判定して、その言語で文字にします。判定のぶん、「日本語」の設定の 2〜4 倍ほどの時間がかかります (言語の入れ替わりや短い差し込みが多いほど長くなります)。どちらか一方だけの録音には、その言語を選んでください。",
         "%@ (recommended)": "%@ (おすすめ)",
@@ -47,7 +47,7 @@ extension JA {
         "Cancel download": "中止",
     ]
 
-    /// 「監査・翻訳」タブ (LLM・学習した直し・追加学習)
+    /// もとは「監査・翻訳」の項目に在った文 (今は「監査・翻訳」「辞書」「モデル」の項目に分かれて在る)
     private static let llm: [String: String] = [
         "Audit & translation (local LLM)": "監査・翻訳 (ローカル LLM)",
         "Audit after transcription (check for repetitions and mishearings)": "文字起こしのあとに監査する (繰り返し・聞き取りミスの見直し)",
@@ -79,7 +79,7 @@ extension JA {
         "Export training data…": "学習用のデータを書き出す…",
         "%d learned correction": "学習した直し %d 件",
         "%d learned corrections": "学習した直し %d 件",
-        "When learned corrections build up, you can teach them to the LLM itself (fine-tuning). Export the training data and run tools/finetune/finetune.py in Terminal: it trains on this Mac and makes an “adapter” (….lora.gguf). An adapter is a small file used on top of the original LLM without changing it, and you can remove it at any time. Compare before and after training on the same cases, and add only an adapter that fixes more lines and makes nothing worse. The steps are in “Fine-tuning” in the README. For just a few corrections, “Learned corrections” above applies them as they are, without fine-tuning.": "学習した直しがたまったら、LLM そのものに覚えさせることができます (追加学習)。学習用のデータを書き出し、ターミナルで tools/finetune/finetune.py を動かすと、この Mac の中で学習して「差分」(….lora.gguf) を作ります。差分は、元の LLM を書き換えずに重ねて使う小さなファイルで、いつでも外せます。学習の前後は同じ場面で比べ、直せる行が増えて、悪くなったところの無い差分だけを入れます。手順は README の「追加学習」にあります。数件の直しなら、追加学習をしなくても上の「学習した直し」がそのまま当てます。",
+        "When learned corrections build up, you can teach them to the LLM itself (fine-tuning). Export the training data and run tools/finetune/finetune.py in Terminal: it trains on this Mac and makes an “adapter” (….lora.gguf). An adapter is a small file used on top of the original LLM without changing it, and you can remove it at any time. Compare before and after training on the same cases, and add only an adapter that fixes more lines and makes nothing worse. The steps are in “Fine-tuning” in the README. For just a few corrections, “Learned corrections” in “Dictionary” in Settings applies them as they are, without fine-tuning.": "学習した直しがたまったら、LLM そのものに覚えさせることができます (追加学習)。学習用のデータを書き出し、ターミナルで tools/finetune/finetune.py を動かすと、この Mac の中で学習して「差分」(….lora.gguf) を作ります。差分は、元の LLM を書き換えずに重ねて使う小さなファイルで、いつでも外せます。学習の前後は同じ場面で比べ、直せる行が増えて、悪くなったところの無い差分だけを入れます。手順は README の「追加学習」にあります。数件の直しなら、追加学習をしなくても設定の「辞書」の「学習した直し」がそのまま当てます。",
         // 覚えた訳 (RememberedTranslationsSection)
         "Remembered translations": "覚えた訳",
         "Use remembered translations in the next translation": "覚えた訳を、次の翻訳に使う",
@@ -91,7 +91,7 @@ extension JA {
         "Translation to use": "使う訳語",
         "Always translate a word as (optional)": "語を、いつもこう訳す (任意)",
         "When both are filled in, “Save” also remembers this term for translations into %@. Lines already translated are not translated again.": "2 つとも入れると、「保存」で、%@への翻訳の訳語としても覚えます。もう訳した行は、訳し直しません。",
-        "In the next translations into that language, the LLM is told to translate the word as you decided. If a translation does not use it, the line is marked “Needs review”. Terms are used only while the switch above is on.": "次からその言語に訳す時、LLM に、その語を決めた訳語に訳すよう伝えます。訳にその訳語が無い行には「要確認」の印が付きます。訳語も、上の入・切に従います。",
+        "In the next translations into that language, the LLM is told to translate the word as you decided. If a translation does not use it, the line is marked “Needs review”. Terms are used only while “Use remembered translations in the next translation” is on.": "次からその言語に訳す時、LLM に、その語を決めた訳語に訳すよう伝えます。訳にその訳語が無い行には「要確認」の印が付きます。訳語も、「覚えた訳を、次の翻訳に使う」の入・切に従います。",
         "%d remembered translation": "覚えた訳 %d 件",
         "%d remembered translations": "覚えた訳 %d 件",
         "When the same sentence comes up again in a translation into the same language, your translation is used without asking the LLM. Short sentences are always translated again, because their meaning depends on the scene. “Translate this sentence again” always asks the LLM. Deleting here removes only the remembered translation; translations in your results stay as they are. They are saved only on this Mac.": "同じ言語へ訳す時に、同じ文がまた出たら、LLM に頼まずに自分で直した訳を置きます。短い文は場面で訳が変わるので、いつも訳し直します。「この文を訳し直す」は、いつも LLM に頼みます。ここで消すのは覚えた訳だけで、結果に残っている訳はそのままです。保存先はこの Mac の中だけです。",

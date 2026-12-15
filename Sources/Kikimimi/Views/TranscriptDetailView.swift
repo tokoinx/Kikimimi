@@ -1643,7 +1643,7 @@ struct AutoMixedLanguageNotice: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Japanese and English were mixed, so it was transcribed with “Japanese + English”."))
                     .font(.callout.weight(.semibold))
-                Text(L("It decides Japanese or English for each part and transcribes it in that language. To stop switching automatically, change it in the “Transcription” tab of Settings."))
+                Text(L("It decides Japanese or English for each part and transcribes it in that language. To stop switching automatically, change it in “Transcription” in Settings."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1787,7 +1787,7 @@ struct TranslationTargetMenu: View {
 }
 
 /// 「訳す先」のメニューの中身 (結果の画面のメニューと、「ファイル」のメニューの「訳す先」で同じ物)。
-/// 13 の言語 (今の訳す先に印) と、区切りと「いつもの訳す先を変える…」(設定の「監査・翻訳」のタブを開く)
+/// 13 の言語 (今の訳す先に印) と、区切りと「いつもの訳す先を変える…」(設定の「監査・翻訳」の項目を開く)
 struct TranslationTargetMenuItems: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -1907,7 +1907,7 @@ struct LLMNeededBanner: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.borderless)
-            .help(L("Close (you can download it at any time in the “Audit & translation” tab of Settings)"))
+            .help(L("Close (you can download it at any time in “Models” in Settings)"))
         }
         .padding(12)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
@@ -1942,12 +1942,12 @@ struct LLMDownloadControls: View {
                 EmptyView()
             }
         }
-        // 設定の「監査・翻訳」タブを開く (メモリ 8 GB の Mac で軽い 2B を選ぶときなど)
+        // 設定の「監査・翻訳」の項目を開く (メモリ 8 GB の Mac で軽い 2B を選ぶときなど)
         Button(L("Choose in Settings…")) {
             model.settingsTab = .llm
             openSettings()
         }
-        .help(L("Opens the “Audit & translation” tab of Settings. You can also choose the light 2B or the accurate 9B"))
+        .help(L("Opens “Audit & translation” in Settings. You can also choose the light 2B or the accurate 9B"))
     }
 }
 

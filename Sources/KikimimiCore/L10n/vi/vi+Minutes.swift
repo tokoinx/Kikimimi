@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "Không đọc được câu trả lời của LLM ở %d dòng, nên biên bản có thể thiếu một số phần của bản ghi.",
         "Making the minutes was canceled. The previous minutes are kept.": "Đã hủy việc tạo biên bản. Biên bản trước đó được giữ lại.",
         "Could not make minutes: %@": "Không tạo được biên bản: %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Tạo biên bản cần LLM cục bộ “%@”. Hãy tải nó trong thẻ “Rà soát & dịch” của Cài đặt.",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "Tạo biên bản cần LLM cục bộ “%@”. Hãy tải nó trong “Mô hình” của Cài đặt.",
         "Minutes item: %@": "Mục biên bản: %@",
         "Summary, questions or minutes": "Tóm tắt, câu hỏi hoặc biên bản",
         "Minutes type": "Loại biên bản",

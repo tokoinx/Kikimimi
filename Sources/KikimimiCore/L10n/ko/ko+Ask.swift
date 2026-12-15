@@ -8,7 +8,7 @@ extension L10nTables {
         "Type a question.": "질문을 입력하십시오.",
         "There is no text to search for the answer.": "답을 찾을 텍스트가 없습니다.",
         "The LLM’s answer could not be read, so there is no answer.": "LLM의 답을 읽을 수 없어 답이 없습니다.",
-        "Answering questions needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "질문에 답하려면 로컬 LLM “%@”이(가) 필요합니다. 설정의 “점검 및 번역” 탭에서 다운로드해 주세요.",
+        "Answering questions needs the local LLM “%@”. Download it in “Models” in Settings.": "질문에 답하려면 로컬 LLM “%@”이(가) 필요합니다. 설정의 “모델”에서 다운로드해 주세요.",
         "Could not answer: %@": "답할 수 없음: %@",
         "Questions and answers (.md)": "질문과 답 (.md)",
         "Questions": "질문",

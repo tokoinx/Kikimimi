@@ -1,9 +1,9 @@
-// 日本語の表: アプリの Views 以外の文 (AppModel・KikimimiApp・LiveRecorder・AudioDecoder) と、設定の「一般」タブ。
+// 日本語の表: アプリの Views 以外の文 (AppModel・KikimimiApp・LiveRecorder・AudioDecoder) と、設定の「一般」の項目。
 // 鍵 = 英語、値 = 日本語。値は、英語の画面にする前の文と一字も変えない (日本語を選んだ時の画面が、前と同じになるように)
 extension JA {
     static let app: [String: String] = menus.merging(messages) { first, _ in first }
 
-    /// メニュー・終了の確認・ウインドウの題・設定の「一般」タブ
+    /// メニュー・終了の確認・ウインドウの題・設定の「一般」の項目
     private static let menus: [String: String] = [
         // KikimimiApp
         "Kikimimi": "ききみみ",
@@ -31,11 +31,11 @@ extension JA {
         "Play next line (↓)": "次の行を再生 (↓)",
         "Play previous line (↑)": "前の行を再生 (↑)",
         "Replay this line (←)": "この行をもう一度 (←)",
-        // 設定の「一般」タブ (SettingsView.GeneralSettingsForm)
+        // 設定の「一般」の項目 (Views/Settings/SettingsGeneralPane.swift)
         "General": "一般",
         "Display language": "画面の言語",
         "Standard menu bar items (Edit, Window, and so on) change after you reopen the app.": "メニューバーの決まりの項目 (編集・ウインドウなど) は、アプリを開き直すと変わります。",
-        "The spoken language for transcription is chosen in the “Transcription” tab.": "文字起こしの言語は、「文字起こし」のタブで選びます。",
+        "The spoken language for transcription is chosen in “Transcription” in Settings.": "文字起こしの言語は、設定の「文字起こし」で選びます。",
         // LiveRecorder・AudioDecoder
         "Microphone access is not allowed. Turn on “ききみみ” in System Settings › Privacy & Security › Microphone.": "マイクの使用が許可されていません。システム設定 › プライバシーとセキュリティ › マイク で「ききみみ」をオンにしてください。",
         "No input device (microphone) was found.": "入力デバイス (マイク) が見つかりません。",
@@ -65,14 +65,14 @@ extension JA {
         "Error": "エラー",
         // 監査・翻訳 (job.postState・job.postNote)
         "Audit and translation were canceled. Results already applied are kept.": "監査・翻訳を中止しました。反映済みの結果は残しています。",
-        "Could not load the fine-tuning adapter, so it ran without it (add the adapter again or remove it in the “Audit & translation” tab of Settings).": "追加学習の差分を読み込めなかったので、差分なしで動かしました (設定の「監査・翻訳」で差分を入れ直すか、外してください)。",
+        "Could not load the fine-tuning adapter, so it ran without it (add the adapter again or remove it in “Models” in Settings).": "追加学習の差分を読み込めなかったので、差分なしで動かしました (設定の「モデル」で差分を入れ直すか、外してください)。",
         "Auditing…": "監査中…",
         "Auditing… (loading the LLM)": "監査中… (LLM を読み込み中)",
         "Auditing %1$d/%2$d": "監査中 %1$d/%2$d",
         "%@ + fine-tuning": "%@ + 追加学習",
-        "The LLM was not found, so the previous audit result is kept. To audit again with the LLM, download it in the “Audit & translation” tab of Settings.": "LLM が見つからないため、前の監査の結果のままにしました。LLM でもう一度見直すには、設定の「監査・翻訳」から LLM を取得してください。",
-        "No LLM has been downloaded, so only repetitions were checked. To also check for mishearings, download an LLM in the “Audit & translation” tab of Settings.": "LLM が未取得のため、繰り返しの見直しだけを行いました。聞き取りミスも見直すには、設定の「監査・翻訳」から LLM を取得してください。",
-        "No LLM has been downloaded, so only repetitions and learned corrections were checked. To also check for other mishearings, download an LLM in the “Audit & translation” tab of Settings.": "LLM が未取得のため、繰り返しの見直しと、学習した直しだけを行いました。ほかの聞き取りミスも見直すには、設定の「監査・翻訳」から LLM を取得してください。",
+        "The LLM was not found, so the previous audit result is kept. To audit again with the LLM, download it in “Models” in Settings.": "LLM が見つからないため、前の監査の結果のままにしました。LLM でもう一度見直すには、設定の「モデル」から LLM を取得してください。",
+        "No LLM has been downloaded, so only repetitions were checked. To also check for mishearings, download an LLM in “Models” in Settings.": "LLM が未取得のため、繰り返しの見直しだけを行いました。聞き取りミスも見直すには、設定の「モデル」から LLM を取得してください。",
+        "No LLM has been downloaded, so only repetitions and learned corrections were checked. To also check for other mishearings, download an LLM in “Models” in Settings.": "LLM が未取得のため、繰り返しの見直しと、学習した直しだけを行いました。ほかの聞き取りミスも見直すには、設定の「モデル」から LLM を取得してください。",
         "The new audit was canceled. The previous audit result is kept.": "監査のやり直しを中止しました。前の監査の結果のままです。",
         "The LLM could not audit, so the previous audit result is kept: %@": "LLM で見直せなかったため、前の監査の結果のままです: %@",
         "The audit was canceled. Results up to the point it reached are applied.": "監査を中止しました。見終えた所までの結果を反映しています。",
@@ -98,15 +98,15 @@ extension JA {
         "Could not audit: %@": "監査できませんでした: %@",
         "Could not translate: %@": "翻訳できませんでした: %@",
         "Paused while recording. It resumes when you stop recording.": "録音のあいだ一時停止しています。録音を止めると再開します。",
-        "Translating to %1$@ needs the local LLM “%2$@”. Download it in the “Audit & translation” tab of Settings.": "%1$@に訳すには、ローカル LLM「%2$@」が必要です。設定の「監査・翻訳」から取得してください。",
+        "Translating to %1$@ needs the local LLM “%2$@”. Download it in “Models” in Settings.": "%1$@に訳すには、ローカル LLM「%2$@」が必要です。設定の「モデル」から取得してください。",
         // errorMessage
         "Could not read the learned corrections file, so starting empty. The original file is kept in the same folder as “%@”.": "学習した直しのファイルを読めなかったので、空の状態から始めます。元のファイルは「%@」という名前で、同じフォルダにとってあります。",
         "Could not save the learned corrections: %@": "学習した直しを保存できませんでした: %@",
         // 訳の記憶 (translation-memory.json)
         "Could not save the translation memory: %@": "訳の記憶を保存できませんでした: %@",
         "Could not read the translation memory file, so starting empty. The original file is kept in the same folder as “%@”.": "訳の記憶のファイルを読めなかったので、空の状態から始めます。元のファイルは「%@」という名前で、同じフォルダにとってあります。",
-        "Could not download %1$@: %2$@\n\nIf you cannot connect to Hugging Face (huggingface.co), you can add a .bin file with “Add a local file…” in Settings.": "%1$@ を取得できませんでした: %2$@\n\nHugging Face (huggingface.co) に接続できない場合は、設定の「手元のファイルを追加」から .bin を取り込めます。",
-        "Could not download %1$@: %2$@\n\nIf you cannot connect to Hugging Face (huggingface.co), you can add it with “Add a local GGUF…” in the “Audit & translation” tab of Settings.": "%1$@ を取得できませんでした: %2$@\n\nHugging Face (huggingface.co) に接続できない場合は、設定の「監査・翻訳」タブの「手元の GGUF を追加…」から取り込めます。",
+        "Could not download %1$@: %2$@\n\nIf you cannot connect to Hugging Face (huggingface.co), you can add a .bin file with “Add a local file…” in “Models” in Settings.": "%1$@ を取得できませんでした: %2$@\n\nHugging Face (huggingface.co) に接続できない場合は、設定の「モデル」の「手元のファイルを追加…」から .bin を取り込めます。",
+        "Could not download %1$@: %2$@\n\nIf you cannot connect to Hugging Face (huggingface.co), you can add it with “Add a local GGUF…” in “Models” in Settings.": "%1$@ を取得できませんでした: %2$@\n\nHugging Face (huggingface.co) に接続できない場合は、設定の「モデル」の「手元の GGUF を追加…」から取り込めます。",
         "Could not delete: %@": "削除できませんでした: %@",
         "Added the silence detection (VAD) model.": "無音検出 (VAD) モデルを追加しました。",
         "Download an LLM first (the adapter is checked against the selected LLM).": "先に LLM を取得してください (差分は、選んでいる LLM に合わせて確かめます)。",

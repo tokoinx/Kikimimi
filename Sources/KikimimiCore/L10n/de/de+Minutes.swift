@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "Die Antwort des LLM konnte für %d Zeilen nicht gelesen werden, daher fehlen im Protokoll eventuell Teile der Aufnahme.",
         "Making the minutes was canceled. The previous minutes are kept.": "Das Erstellen des Protokolls wurde abgebrochen. Das vorherige Protokoll bleibt erhalten.",
         "Could not make minutes: %@": "Protokoll konnte nicht erstellt werden: %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "Für ein Protokoll wird das lokale LLM „%@“ benötigt. Laden Sie es im Tab „Prüfung & Übersetzung“ der Einstellungen herunter.",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "Für ein Protokoll wird das lokale LLM „%@“ benötigt. Laden Sie es unter „Modelle“ in den Einstellungen herunter.",
         "Minutes item: %@": "Protokollpunkt: %@",
         "Summary, questions or minutes": "Zusammenfassung, Fragen oder Protokoll",
         "Minutes type": "Art des Protokolls",

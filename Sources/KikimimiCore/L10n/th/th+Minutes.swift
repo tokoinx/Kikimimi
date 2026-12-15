@@ -30,7 +30,7 @@ extension L10nTables {
         "The LLM’s answer could not be read for %d lines, so the minutes may miss parts of the recording.": "อ่านคำตอบของ LLM ไม่ได้ %d บรรทัด บันทึกการประชุมจึงอาจขาดบางส่วนของการบันทึก",
         "Making the minutes was canceled. The previous minutes are kept.": "ยกเลิกการสร้างบันทึกการประชุมแล้ว บันทึกเดิมจะยังอยู่",
         "Could not make minutes: %@": "สร้างบันทึกการประชุมไม่ได้: %@",
-        "Making minutes needs the local LLM “%@”. Download it in the “Audit & translation” tab of Settings.": "การสร้างบันทึกการประชุมต้องใช้ LLM ในเครื่อง “%@” ดาวน์โหลดได้ในแท็บ “ตรวจสอบและแปล” ของการตั้งค่า",
+        "Making minutes needs the local LLM “%@”. Download it in “Models” in Settings.": "การสร้างบันทึกการประชุมต้องใช้ LLM ในเครื่อง “%@” ดาวน์โหลดได้ใน “โมเดล” ของการตั้งค่า",
         "Minutes item: %@": "รายการในบันทึกการประชุม: %@",
         "Summary, questions or minutes": "สรุป คำถาม หรือบันทึกการประชุม",
         "Minutes type": "ประเภทบันทึกการประชุม",

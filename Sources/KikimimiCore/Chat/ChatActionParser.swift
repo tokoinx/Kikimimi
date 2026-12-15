@@ -15,7 +15,7 @@ public struct ChatSettingProposal: Sendable, Equatable {
     }
 }
 
-/// 答えの中の「設定の画面を開く」印 1 つ。page が nil なら、タブを決めずに開く
+/// 答えの中の「設定の画面を開く」印 1 つ。page が nil なら、項目を決めずに開く
 public struct ChatOpenSettings: Sendable, Equatable {
     public let page: ChatSettingsPage?
 
@@ -243,6 +243,10 @@ public enum ChatActionParser {
             case "general": return .open(.general)
             case "transcription": return .open(.transcription)
             case "llm", "audit", "translation", "audit & translation", "audit&translation": return .open(.llm)
+            case "chat": return .open(.chat)
+            case "memory", "system prompt", "systemprompt", "system_prompt", "instructions": return .open(.memory)
+            case "dictionary", "learned corrections", "remembered translations", "terms": return .open(.dictionary)
+            case "models", "model": return .open(.models)
             default: return .invalid
             }
         }
