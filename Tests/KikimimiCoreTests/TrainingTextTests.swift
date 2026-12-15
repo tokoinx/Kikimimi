@@ -26,10 +26,13 @@ final class TrainingTextTests: XCTestCase {
         let plan = RestorePlan(current: current, target: target, installedLLMs: ["qwen3.5-4b"], installedWhisperModels: [],
                                availableAdapters: [])
         let steps = plan.steps(current: current, target: target)
-        // 監査の差分は戻す先に無いので外す。翻訳の差分は置き場に無いので入れない
-        XCTAssertEqual(steps.first, .removeAdapter(kind: current.adapters[0].kind, modelKey: current.adapters[0].modelKey))
-        XCTAssertFalse(steps.contains(.installAdapter(missing)))
-        XCTAssertTrue(steps.contains(.ledger))
+        // LLM が違うので、差分の手順は 1 つも入らない (差分のファイルに触らない)
+        XCTAssertFalse(steps.contains { step in
+            if case .installAdapter = step { return true }
+            if case .removeAdapter = step { return true }
+            return false
+        })
+        XCTAssertEqual(steps.first, .ledger)
         let ledgerIndex = steps.firstIndex(of: .ledger)!
         let settingIndexes = steps.indices.filter {
             if case .setting = steps[$0] { return true }
@@ -63,6 +66,50 @@ final class TrainingTextTests: XCTestCase {
         XCTAssertEqual(same.steps(current: current, target: current), [])
     }
 
+    /// 同じ LLM で、戻す先に差分が無い → 外す手順
+    func testSameLLMWithoutTargetAdapterRemoves() {
+        let current = ModelStateTests.state()
+        var target = current
+        target.adapters = []
+        let plan = RestorePlan(current: current, target: target, installedLLMs: [], installedWhisperModels: [],
+                               availableAdapters: [])
+        XCTAssertTrue(TrainingAdapterRule.sameLLM(current, target))
+        XCTAssertFalse(TrainingAdapterRule.notCompared(current, target))
+        XCTAssertEqual(plan.steps(current: current, target: target),
+                       [.removeAdapter(kind: current.adapters[0].kind, modelKey: current.adapters[0].modelKey)])
+    }
+
+    /// 違う LLM → 差分の手順は 0 で、「比べない」が真 (どちらかに差分が在る)
+    func testDifferentLLMHasNoAdapterSteps() {
+        let current = ModelStateTests.state()
+        var target = ModelStateTests.state(settings: [.llmModelID: .string("qwen3.5-9b")])
+        let other = AdapterReference(kind: .audit, modelKey: "qwen3.5-9b", fileName: "z.gguf", size: 3,
+                                     sha256: String(repeating: "c", count: 64))
+        target.adapters = [other]
+        let plan = RestorePlan(current: current, target: target, installedLLMs: ["qwen3.5-4b", "qwen3.5-9b"],
+                               installedWhisperModels: [], availableAdapters: [other.sha256])
+        XCTAssertFalse(TrainingAdapterRule.sameLLM(current, target))
+        XCTAssertTrue(TrainingAdapterRule.notCompared(current, target))
+        let steps = plan.steps(current: current, target: target)
+        XCTAssertFalse(steps.contains(.installAdapter(other)))
+        XCTAssertFalse(steps.contains { step in
+            if case .removeAdapter = step { return true }
+            return false
+        })
+        // LLM の設定そのものは戻す
+        XCTAssertTrue(steps.contains(.setting(key: .llmModelID, value: .string("qwen3.5-9b"))))
+    }
+
+    /// 違う LLM で、どちらにも差分が無い → 「比べない」は偽 (言う事が無い)
+    func testDifferentLLMWithoutAdaptersIsNotFlagged() {
+        var current = ModelStateTests.state()
+        current.adapters = []
+        var target = ModelStateTests.state(settings: [.llmModelID: .string("qwen3.5-9b")])
+        target.adapters = []
+        XCTAssertFalse(TrainingAdapterRule.sameLLM(current, target))
+        XCTAssertFalse(TrainingAdapterRule.notCompared(current, target))
+    }
+
     func testHead() {
         XCTAssertEqual(TrainingText.head("短い\n文"), "短い 文")
         XCTAssertEqual(TrainingText.head(String(repeating: "あ", count: 50)), String(repeating: "あ", count: 40) + "…")
@@ -81,7 +128,7 @@ final class TrainingTextTests: XCTestCase {
     func testHeadlines() {
         let summary = ModelVersionSummary(ModelStateTests.state())
         let memory = summary.instructionLengths.values.reduce(0, +)
-        XCTAssertEqual(TrainingText.summaryLine(summary), "メモリ \(memory) 字・直し 3・訳 2・差分 1")
+        XCTAssertEqual(TrainingText.summaryLine(summary), "メモリ \(memory) 文字・直し 3・訳 2・差分 1")
         XCTAssertEqual(TrainingText.translationHeadline(passed: 30, lines: 34, chrF: nil), ["34 行のうち 30 行が、形の検査を通りました。"])
         XCTAssertEqual(TrainingText.translationHeadline(passed: 30, lines: 34, chrF: 52.34).last, "人の訳との近さ (chrF): 52.3")
     }

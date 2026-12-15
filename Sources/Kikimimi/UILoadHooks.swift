@@ -178,6 +178,14 @@ enum UILoadHooks {
     static var trainingNoticeSeen: String?
     /// 「育成」の窓で出ている紙の名前 (save・restore・rename。紙の中身が出た時に入れ、消えた時に nil)
     static var trainingSheetShown: String?
+    /// 「テスト」の進み具合に出した、済んだ問題の数 (出るたびに足す)
+    static var trainingProgressSeen: [Int] = []
+    /// 「テスト」の結果に出した、役目ごとの判定 ("audit: 悪くなった" の形。結果を読み終えた時に入れる)
+    static var trainingResultSeen: [String]?
+    /// 「テスト」の「前と違った行」を開いている役目
+    static var trainingLinesShown: Set<String> = []
+    /// 「テスト」の「前と違った行」を開け閉めする口 (役目の名前 → 口)
+    static var setTrainingLinesShown: [String: @MainActor (Bool) -> Void] = [:]
 
     /// 左の列の項目の名前を測った (SettingsSidebarName から)
     static func settingsSidebarName(_ name: String, clipped: Bool) {

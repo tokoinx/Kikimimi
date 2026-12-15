@@ -111,6 +111,8 @@ struct MemorySettingsForm: View {
                     if showsGuide {
                         MemoryGuide()
                     }
+                    // メモリを変えたら、テストで前と比べる (窓「育成」の「テスト」へ)
+                    TrainingTestLink(mark: "memory")
                 }
             }
             MemoryRoleSection(role: .chat, text: $model.chatInstructions, refused: refused.contains(.chat))

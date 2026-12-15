@@ -19,13 +19,30 @@ public enum TrainingRestoreStep: Equatable, Sendable {
     case setting(key: SettingKey, value: SettingValue)
 }
 
+/// 差分 (LoRA) を比べる・戻すかの決まり。
+/// 状態が持つ差分は、その時に選んでいた LLM の物だけなので、LLM が違う 2 つの状態の差分は、別の LLM の話で、比べられない。
+/// 「戻す」が変える物は、「戻す前」の保存が持っている物だけにする (そうでないと、戻すを取り消せない)
+public enum TrainingAdapterRule {
+    /// 2 つの状態で、選んでいる LLM (設定 `llmModelID` の値) が同じか
+    public static func sameLLM(_ current: ModelState, _ target: ModelState) -> Bool {
+        current.value(.llmModelID) == target.value(.llmModelID)
+    }
+
+    /// LLM が違い、どちらかに差分が在る (= 差分を比べず、戻す時も触らない。画面は 1 行で、そう言う)
+    public static func notCompared(_ current: ModelState, _ target: ModelState) -> Bool {
+        !sameLLM(current, target) && (!current.adapters.isEmpty || !target.adapters.isEmpty)
+    }
+}
+
 extension RestorePlan {
     /// 当てる手順 (差分 → 台帳 → 訳の記憶 → 設定の順)。当てられない物 (`blocked`) は入らない。
+    /// 差分の手順は、LLM が同じ時だけ入る (`TrainingAdapterRule`)。
     /// 台帳と記憶は、中身が違う時だけ入る。設定は `SettingKey.allCases` の順で、状態に入る設定だけ
     /// (`chatAutoApply` のような、状態に入らない設定は、決して入らない)
     public func steps(current: ModelState, target: ModelState) -> [TrainingRestoreStep] {
         var out: [TrainingRestoreStep] = []
-        for change in diff.adapters {
+        let adapterChanges = TrainingAdapterRule.sameLLM(current, target) ? diff.adapters : []
+        for change in adapterChanges {
             if let after = change.after {
                 // 中身が置き場に在る物だけ (無い物は blocked に入っている)
                 if adapters.contains(after) { out.append(.installAdapter(after)) }
@@ -94,6 +111,62 @@ public enum TrainingText {
         var out = [L("%1$d of %2$d lines passed the form checks.", passed, lines)]
         if let chrF { out.append(L("Closeness to the human translation (chrF): %.1f", chrF)) }
         return out
+    }
+
+    /// 結果の一覧の 1 行の見出し (要約の数から。役目の無い所は出さない)
+    public static func shortHeadline(_ h: ExamHeadline) -> String {
+        var parts: [String] = []
+        if let errors = h.auditErrorLines, let found = h.auditFound {
+            parts.append(L("Audit: found %1$d of %2$d", found, errors))
+        }
+        if let lines = h.translationLines, let passed = h.translationPassed {
+            parts.append(L("Translation: %1$d of %2$d passed", passed, lines))
+        }
+        return parts.joined(separator: L(", "))
+    }
+
+    /// 変わった数の名前 (`ExamCountChange.name` の英語の名前から。知らない名前は、そのまま)
+    public static func countName(_ name: String) -> String {
+        switch name {
+        case "fixed automatically": return L("Fixed automatically")
+        case "fixed incl. suggestions": return L("Found (including suggestions)")
+        case "wrong fixes": return L("Wrong fixes")
+        case "missed": return L("Missed")
+        case "harmed": return L("Correct lines broken")
+        case "false suggestions": return L("Suggestions on correct lines")
+        case "translated": return L("Translated")
+        case "in the target language": return L("In the target language")
+        case "numbers kept": return L("Numbers kept")
+        case "terms kept": return L("Terms kept")
+        case "copied": return L("Copied from the source")
+        case "repeated": return L("Repeated")
+        default: return name
+        }
+    }
+
+    /// 前と違った行の、区分の名前 (監査: `AuditLineOutcome.Kind`。翻訳: 区分と印を + でつないだ物。前の単位が
+    /// いくつかの時は " | " でつながる)。知らない名前は、そのまま
+    public static func lineKindText(_ label: String) -> String {
+        label.components(separatedBy: " | ").map { unit in
+            unit.components(separatedBy: "+").map { part -> String in
+                switch part {
+                case "fixed": return L("Fixed")
+                case "fixedBySuggestion": return L("Fixed by a suggestion")
+                case "wrongFix": return L("Wrong fix")
+                case "missed": return L("Missed")
+                case "harmed": return L("Broke a correct line")
+                case "falseSuggestion": return L("Suggestion on a correct line")
+                case "clean": return L("Correct")
+                case "translated": return L("Translated")
+                case "asSource": return L("Kept as the source")
+                case "untranslated": return L("Not translated")
+                case "notInTarget": return L("Not in the target language")
+                case "copied": return L("Copied from the source")
+                case "repeated": return L("Repeated")
+                default: return part
+                }
+            }.joined(separator: L(", "))
+        }.joined(separator: " / ")
     }
 
     /// 前との判定の札の語 (色だけで分けない。語を必ず出す)

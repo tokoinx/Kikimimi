@@ -108,7 +108,7 @@ struct TrainingPartsSection: View {
     var body: some View {
         Section {
             TrainingPartRow(id: "base", title: L("Base models"),
-                            explanation: L("The models that do the work: speech recognition and the LLMs. Training here does not change them. To use another model, choose it in Settings."),
+                            explanation: L("The models that do the work: speech recognition and the LLMs. Training here does not change them. To use another model, choose it in “Models” in Settings."),
                             values: baseValues) {
                 TrainingSettingsJump(title: L("Get or delete models…"), tab: .models, mark: "base")
             }
@@ -228,7 +228,7 @@ struct TrainingLastTestSection: View {
     /// 読んだ結果 (いちばん新しい物と、同じ問題集の 1 つ前の物との比べ)
     @State private var loaded: Loaded?
 
-    struct Loaded: Equatable {
+    struct Loaded: Equatable, Sendable {
         let id: String
         let result: ExamResult
         let comparisons: [ExamRoleComparison]
@@ -260,21 +260,28 @@ struct TrainingLastTestSection: View {
         } header: {
             Text(L("Last test"))
         }
-        .task(id: latest?.id) { load(latest) }
+        .task(id: latest?.id) { await load(latest) }
     }
 
-    /// いちばん新しい結果と、同じ問題集 (同じ指紋) の 1 つ前の結果を読み、役目ごとに比べる
-    private func load(_ latest: ExamResultSummary?) {
-        guard let latest, let store = model.training.resultStore, let result = try? store.load(latest.id) else {
+    /// いちばん新しい結果と、同じ問題集 (同じ指紋) の 1 つ前の結果を読み、役目ごとに比べる。
+    /// 読むのと比べるのは裏で (結果のファイルは大きい事が在る。画面を固めない)
+    private func load(_ latest: ExamResultSummary?) async {
+        guard let latest, let store = model.training.resultStore else {
             loaded = nil
             return
         }
-        var comparisons: [ExamRoleComparison] = []
-        if let previous = model.training.results.dropFirst().first(where: { $0.examFingerprint == latest.examFingerprint }),
-           let before = try? store.load(previous.id) {
-            comparisons = ExamComparison.compare(before: before, after: result)
-        }
-        loaded = Loaded(id: latest.id, result: result, comparisons: comparisons)
+        let previousID = model.training.results.dropFirst().first(where: { $0.examFingerprint == latest.examFingerprint })?.id
+        let latestID = latest.id
+        let made = await Task.detached(priority: .userInitiated) { () -> Loaded? in
+            guard let result = try? store.load(latestID) else { return nil }
+            var comparisons: [ExamRoleComparison] = []
+            if let previousID, let before = try? store.load(previousID) {
+                comparisons = ExamComparison.compare(before: before, after: result)
+            }
+            return Loaded(id: latestID, result: result, comparisons: comparisons)
+        }.value
+        guard !Task.isCancelled else { return }
+        loaded = made
     }
 }
 
@@ -385,11 +392,15 @@ struct TrainingLastSavedSection: View {
             Text(L("Last saved state"))
         }
         .task(id: "\(latest?.id ?? "")|\(model.training.revision)") {
-            guard let latest, let state = try? model.training.versionStore?.load(latest.id) else {
+            // 版を読むのは裏で (画面を固めない)
+            guard let latest, let store = model.training.versionStore else {
                 saved = nil
                 return
             }
-            saved = (latest.id, state)
+            let id = latest.id
+            let state = await Task.detached(priority: .userInitiated) { try? store.load(id) }.value
+            guard !Task.isCancelled else { return }
+            saved = state.map { (id, $0) }
         }
     }
 
@@ -445,6 +456,15 @@ struct TrainingSaveSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .lineLimit(5)
+            // 「保存」を押せない時は、紙の中に理由を出す
+            if model.training.isWorking {
+                Text(L("Wait until saving or going back finishes."))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(3)
+                    .selfTestMark("training.save.blocked")
+            }
             HStack {
                 Spacer()
                 Button(L("Cancel")) { close() }

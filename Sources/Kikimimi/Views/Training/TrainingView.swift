@@ -133,27 +133,6 @@ struct TrainingDetail: View {
     }
 }
 
-/// 項目「テスト」(1 回目は、何が出来るようになるかの 1 文だけ。走らせる所は後の段)
-struct TrainingTestPane: View {
-    var body: some View {
-        Form {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L("Test"))
-                        .font(.title3.weight(.semibold))
-                    Text(L("Here you will be able to test the model on fixed questions and compare the result with the last test."))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .lineLimit(5)
-                        .selfTestMark("training.test.intro")
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
-
 /// 窓「育成」の中で、設定の窓の項目へ跳ぶ行 (リンクの形のボタン)。設定の窓を開き、その項目を選ぶ
 struct TrainingSettingsJump: View {
     @Environment(AppModel.self) private var model
@@ -180,5 +159,23 @@ struct TrainingWindowButton: View {
 
     var body: some View {
         Button(L("Training")) { openWindow(id: TrainingWindow.id) }
+    }
+}
+
+/// 設定の「メモリ」「辞書」の、青い字の行「テストで確かめる…」: 窓「育成」の「テスト」を開く
+struct TrainingTestLink: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    /// 確認が探す目印の名前 (置いた項目ごと)
+    let mark: String
+
+    var body: some View {
+        Button(L("Check with a test…")) {
+            model.training.section = .test
+            openWindow(id: TrainingWindow.id)
+        }
+        .buttonStyle(.link)
+        .fixedSize()
+        .selfTestMark("settings.toTraining." + mark)
     }
 }

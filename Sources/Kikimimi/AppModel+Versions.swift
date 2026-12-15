@@ -69,6 +69,34 @@ final class TrainingStore {
         root.map { ExamResultStore(directory: $0.appendingPathComponent(Self.resultsFolder, isDirectory: true)) }
     }
 
+    /// 戻す前の案を作っている (戻すボタンを押してから、確かめの紙が出るまで。重ねて作らない)
+    var isPreparingRestore = false
+    /// テストを走らせている (テストの間は戻せない・戻す間はテストを始めない)
+    var isTesting = false
+    /// 選んでいる問題集
+    var examChoice: TrainingExamChoice = .short
+    /// テストの進み (走らせている間だけ)
+    var examProgress: TrainingExamProgress?
+    /// テストを止める印 (走らせている間だけ)
+    @ObservationIgnored var examCancel: CancelFlag?
+    /// テストの最中に、文字起こし・録音が始まって止めた理由
+    @ObservationIgnored var examInterrupted: String?
+    /// 項目「テスト」の知らせ (始められなかった・止めた・保存できなかった。閉じると nil)
+    var examNotice: String?
+    /// 項目「テスト」で出している結果 (nil = 始める前の形)
+    var shownResultID: String?
+    /// 比べる相手に選び直した結果 (nil = 同じ問題集の、いちばん新しい前の結果)
+    var compareResultID: String?
+    /// 「あなたの問題集」(作った物。nil = まだ作っていない)
+    var ownExam: TrainingOwnExam?
+    /// この起動で走らせた結果の、結果の無い役目と、その訳 (結果の id → 役目の名前 → 文)
+    var missingRoles: [String: [String: String]] = [:]
+    /// 一覧の行の判定 (結果の id → 役目ごとの判定。前の結果が無い時は空)
+    var verdicts: [String: [ExamVerdict]] = [:]
+    /// 見積もりに使う、実測の秒/行 (LLM の名前 + 役目 → 秒) と、その結果の日付
+    @ObservationIgnored var measuredSecondsPerLine: [String: Double] = [:]
+    @ObservationIgnored var measuredDates: [String: Date] = [:]
+
     /// 保存か戻すの途中
     var isWorking: Bool { isSaving || isRestoring }
 
@@ -106,6 +134,8 @@ struct TrainingRestoreProposal: Identifiable {
     let info: ModelVersionInfo
     let target: ModelState
     let plan: RestorePlan
+    /// LLM が違い、どちらかに差分が在る (差分は比べず、戻す時も今のまま。`TrainingAdapterRule.notCompared`)
+    let adaptersNotCompared: Bool
 }
 
 extension AppModel {
@@ -273,7 +303,7 @@ extension AppModel {
     }
 
     /// 差分の SHA-256 → 今のファイルの道 (保存の時に、履歴の置き場へ写す元)
-    private func adapterFileMap(for state: ModelState) -> [String: URL] {
+    func adapterFileMap(for state: ModelState) -> [String: URL] {
         var map: [String: URL] = [:]
         for file in trainingAdapterFiles() {
             if let reference = cachedReference(file), state.adapters.contains(reference) { map[reference.sha256] = file.url }
@@ -283,14 +313,22 @@ extension AppModel {
 
     // MARK: 保存・戻す・消す・名前
 
-    /// 戻せない理由 (仕事中)。戻せる時は nil
-    var trainingBlockedReason: String? {
+    /// 戻せない理由のうち、ほかの仕事 (録音・文字起こし・監査・翻訳・モデルの取得・テスト)。無ければ nil。
+    /// 戻す途中にも見直す (保存の間・差分を写す間に、ほかの仕事が始まったら、そこで止める)
+    var trainingOtherWorkReason: String? {
         if isRecording || isStartingRecording { return L("You cannot go back while recording.") }
         if jobs.contains(where: { $0.isActive }) { return L("You cannot go back during transcription.") }
         if jobs.contains(where: { $0.isPostActive }) { return L("You cannot go back during audit or translation.") }
         if !downloads.isEmpty || !llmDownloads.isEmpty || importingLLM || importingAdapter || diarizerDownload != nil {
             return L("You cannot go back while a model is being downloaded or added.")
         }
+        if training.isTesting { return L("You cannot go back during a test.") }
+        return nil
+    }
+
+    /// 戻せない理由 (ほかの仕事、または、この窓の保存・戻すの途中)。戻せる時は nil
+    var trainingBlockedReason: String? {
+        if let reason = trainingOtherWorkReason { return reason }
         if training.isWorking { return L("Wait until saving or going back finishes.") }
         return nil
     }
@@ -327,10 +365,15 @@ extension AppModel {
             training.notice = reason
             return nil
         }
-        guard let store = training.versionStore else { return nil }
+        // 重ねて作らない (ボタンを続けて押した時)
+        guard !training.isPreparingRestore, let store = training.versionStore else { return nil }
+        training.isPreparingRestore = true
+        defer { training.isPreparingRestore = false }
         let target: ModelState
         do {
-            target = try store.load(info.id)
+            // 読むのは裏で (版の state.json は大きい事が在る。画面を固めない)
+            let id = info.id
+            target = try await Task.detached(priority: .userInitiated) { try store.load(id) }.value
         } catch {
             training.notice = L("Could not read this state: %@", error.localizedDescription)
             return nil
@@ -338,16 +381,20 @@ extension AppModel {
         let current = await currentModelState()
         let plan = store.restorePlan(current: current, target: target, installedLLMs: Set(installedLLMValues),
                                      installedWhisperModels: installedModelIDs)
-        return TrainingRestoreProposal(info: info, target: target, plan: plan)
+        return TrainingRestoreProposal(info: info, target: target, plan: plan,
+                                       adaptersNotCompared: TrainingAdapterRule.notCompared(current, target))
     }
 
     /// 戻す時の誤り
     private enum TrainingRestoreError: LocalizedError {
         case adapterMissing(String)
+        /// 戻す途中で、ほかの仕事が始まった (理由の文)
+        case interrupted(String)
 
         var errorDescription: String? {
             switch self {
             case .adapterMissing(let name): return L("The adapter “%@” is not in the history.", name)
+            case .interrupted(let reason): return reason
             }
         }
     }
@@ -387,20 +434,38 @@ extension AppModel {
             training.notice = L("Could not save the current state, so nothing was changed: %@", error.localizedDescription)
             return false
         }
+        // 保存している間に、ほかの仕事が始まったら、何も変えずに止める
+        if let reason = trainingOtherWorkReason {
+            training.notice = L("Stopped before changing anything: %@", reason)
+            return false
+        }
         // 案は、残した今の状態から作り直す (確かめの紙を出している間に、設定が変わったかもしれないため)
         let plan = store.restorePlan(current: current, target: proposal.target, installedLLMs: Set(installedLLMValues),
                                      installedWhisperModels: installedModelIDs)
         let steps = plan.steps(current: current, target: proposal.target)
         var done: [String] = []
+        // 差分に 1 度でも触ったか (途中で失敗しても、LLM の読み直しの合図と、有無の読み直しを必ず行う)
+        var adapterTouched = false
+        let isSelfTest = LaunchMode.current.isSelfTest
+        func finishAdapters() {
+            guard adapterTouched, !isSelfTest else { return }
+            // 設定の「モデル」で差分を取り込む・外す時と同じ: 読み込み済みの差分を捨てさせ、有無を読み直す
+            llm.adapterChanged()
+            refreshAdapters()
+        }
         do {
-            // 1. 差分 (大きいファイルなので、写すのは裏で。確認用の起動では、本物の置き場に書かない)
+            // 1. 差分 (大きいファイルなので、写すのは裏で。確認用の起動では、本物の置き場に書かない)。
+            // 手順は、LLM が同じ時だけ在る (RestorePlan.steps)
             let adapterSteps = steps.filter {
                 if case .installAdapter = $0 { return true }
                 if case .removeAdapter = $0 { return true }
                 return false
             }
             if !adapterSteps.isEmpty {
-                if LaunchMode.current.isSelfTest {
+                // 途中で失敗しても、変わったかもしれない物として「変えた物」に数える
+                adapterTouched = true
+                done.append(L("Adapters (LoRA)"))
+                if isSelfTest {
                     training.selfTestAdapterSteps += adapterSteps
                 } else {
                     let llmStore = llmStore
@@ -421,21 +486,23 @@ extension AppModel {
                             break
                         }
                     }
-                    // 設定の「モデル」で差分を取り込む・外す時と同じ: 読み込み済みの差分を捨てさせ、有無を読み直す
-                    llm.adapterChanged()
-                    refreshAdapters()
                 }
-                done.append(L("Adapters (LoRA)"))
+                finishAdapters()
+                adapterTouched = false
+                // 差分を写している間に、ほかの仕事が始まったら、台帳・設定の前で止める
+                if let reason = trainingOtherWorkReason { throw TrainingRestoreError.interrupted(reason) }
             }
-            // 2. 台帳と訳の記憶 (アプリが持っている物を入れ替え、その型の保存で書く)
+            // 2. 台帳と訳の記憶 (先にファイルを書き、書けてから、アプリが持っている物を入れ替える)
             if steps.contains(.ledger) {
-                ledger = proposal.target.ledger
-                if let url = ledgerFileURL { try ledger.save(to: url) }
+                let newLedger = proposal.target.ledger
+                if let url = ledgerFileURL { try newLedger.save(to: url) }
+                ledger = newLedger
                 done.append(L("Learned corrections"))
             }
             if steps.contains(.memory) {
-                translationMemory = proposal.target.memory
-                if let url = translationMemoryURL { try translationMemory.save(to: url) }
+                let newMemory = proposal.target.memory
+                if let url = translationMemoryURL { try newMemory.save(to: url) }
+                translationMemory = newMemory
                 done.append(L("Remembered translations"))
             }
             // 3. 設定 (設定の窓と同じ道)
@@ -445,13 +512,29 @@ extension AppModel {
             }
             if settingsChanged { done.append(L("Settings")) }
         } catch {
+            finishAdapters()
             training.notice = L("Could not go back all the way: %1$@. Already changed: %2$@. The state before going back is kept in “History”.",
                                 error.localizedDescription, done.isEmpty ? L("Nothing") : done.joined(separator: ", "))
             refreshLLMInstalled()
             return false
         }
         refreshLLMInstalled()
-        var lines = [L("Went back to “%@”.", trainingTitle(of: proposal.info))]
+        // 戻した後の状態を作り直し、戻す先と比べる (まだ違う所が在れば、知らせに書く)
+        let after = await currentModelState()
+        let remaining = ModelState.diff(from: after, to: proposal.target)
+        let title = trainingTitle(of: proposal.info)
+        var lines: [String]
+        if remaining.isEmpty {
+            lines = [L("Went back to “%@”.", title)]
+        } else {
+            let notCompared = TrainingAdapterRule.notCompared(after, proposal.target)
+            lines = [L("Went back to “%@”, but some parts are still different:", title)]
+            lines += trainingDiffLines(remaining, adaptersNotCompared: notCompared).prefix(5)
+            // 差分が残り、LLM が今は戻す先と同じ (= 前は LLM が違ったので差分を比べなかった) 時は、もう 1 度で戻る
+            if !remaining.adapters.isEmpty && TrainingAdapterRule.sameLLM(after, proposal.target) {
+                lines.append(L("Press “Go back to this state…” once more to also bring back the adapters (LoRA)."))
+            }
+        }
         lines += plan.blocked.map(trainingBlockedText)
         training.notice = lines.joined(separator: "\n")
         return true
@@ -551,8 +634,9 @@ extension AppModel {
         kind == .audit ? L("Audit adapter") : L("Translation adapter")
     }
 
-    /// 「今との違い」の行 (diff は 今 → この版。前の値 → 後の値の形)
-    func trainingDiffLines(_ diff: ModelStateDiff) -> [String] {
+    /// 「今との違い」の行 (diff は 今 → この版。前の値 → 後の値の形)。
+    /// `adaptersNotCompared` の時 (LLM が違い、どちらかに差分が在る) は、差分の行の代わりに、比べない事を 1 行で言う
+    func trainingDiffLines(_ diff: ModelStateDiff, adaptersNotCompared: Bool) -> [String] {
         var lines: [String] = []
         for change in diff.settings {
             lines.append(L("%1$@: %2$@ → %3$@", trainingSettingName(change.key),
@@ -582,9 +666,13 @@ extension AppModel {
         if diff.gateChanged {
             lines.append(L("Checks that no longer mark lines: different"))
         }
-        for change in diff.adapters {
-            lines.append(L("%1$@: %2$@ → %3$@", trainingAdapterKindName(change.kind),
-                           change.before?.fileName ?? L("None"), change.after?.fileName ?? L("None")))
+        if adaptersNotCompared {
+            lines.append(L("Adapters (LoRA): the LLM is different, so they are not compared. Going back also leaves them as they are."))
+        } else {
+            for change in diff.adapters {
+                lines.append(L("%1$@: %2$@ → %3$@", trainingAdapterKindName(change.kind),
+                               change.before?.fileName ?? L("None"), change.after?.fileName ?? L("None")))
+            }
         }
         if diff.baseBefore.llm != diff.baseAfter.llm {
             lines.append(L("LLM file (not changed by going back): %1$@ → %2$@",

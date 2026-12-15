@@ -7,6 +7,10 @@ struct DictionarySettingsForm: View {
         Form {
             LearnedCorrectionsSection()
             RememberedTranslationsSection()
+            // 辞書を変えたら、テストで前と比べる (窓「育成」の「テスト」へ)
+            Section {
+                TrainingTestLink(mark: "dictionary")
+            }
         }
         .formStyle(.grouped)
     }

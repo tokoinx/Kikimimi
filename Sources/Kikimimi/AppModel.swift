@@ -386,10 +386,10 @@ final class AppModel {
         AppTaskOptions.effectiveHint(initialPrompt, ledger: useLedger ? ledger : nil)
     }
 
-    /// 作業中か (文字起こし・録音・監査・翻訳・モデルの取得や取り込み・チャットの答え・育成の窓の保存と戻す)。作業中は、ウインドウを閉じてもアプリを終了しない
+    /// 作業中か (文字起こし・録音・監査・翻訳・モデルの取得や取り込み・チャットの答え・育成の窓の保存と戻す・テスト)。作業中は、ウインドウを閉じてもアプリを終了しない
     var isBusy: Bool {
         isRecording || importingLLM || importingAdapter || !downloads.isEmpty || !llmDownloads.isEmpty
-            || chat.isAnswering || training.isWorking
+            || chat.isAnswering || training.isWorking || training.isTesting
             || jobs.contains { $0.isActive || $0.isPostActive }
     }
 

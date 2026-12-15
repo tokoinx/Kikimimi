@@ -81,7 +81,8 @@ struct TrainingHistoryPane: View {
             get: { deleteTarget != nil },
             set: { if !$0 { deleteTarget = nil } }
         ), presenting: deleteTarget) { info in
-            Button(L("Delete version"), role: .destructive) {
+            // 「削除…」のボタンと同じ語 (設定の窓の「削除」と同じ鍵)
+            Button(L("Delete"), role: .destructive) {
                 deleteTarget = nil
                 model.deleteTrainingVersion(info.id)
             }
@@ -206,8 +207,13 @@ struct TrainingVersionDetail: View {
                 if !info.isUnreadable {
                     Button(L("Go back to this state…")) { restore() }
                         .fixedSize()
-                        .disabled(blocked != nil)
+                        // 案を作っている間は、重ねて押せない
+                        .disabled(blocked != nil || model.training.isPreparingRestore)
                         .selfTestMark("training.history.restore")
+                    if model.training.isPreparingRestore {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
                 }
                 Button(L("Rename…")) { rename() }
                     .fixedSize()
@@ -228,11 +234,15 @@ struct TrainingVersionDetail: View {
             }
         }
         .task(id: "\(info.id)|\(model.training.revision)") {
-            guard let state = try? model.training.versionStore?.load(info.id) else {
+            // 版を読むのは裏で (state.json は大きい事が在る。画面を固めない)
+            guard let store = model.training.versionStore else {
                 loaded = nil
                 return
             }
-            loaded = (info.id, state)
+            let id = info.id
+            let state = await Task.detached(priority: .userInitiated) { try? store.load(id) }.value
+            guard !Task.isCancelled else { return }
+            loaded = state.map { (id, $0) }
         }
         .task(id: blocked) { if UILoadHooks.isActive { UILoadHooks.trainingBlockedSeen = blocked } }
     }
@@ -243,7 +253,8 @@ struct TrainingVersionDetail: View {
             Text(L("Cannot be read"))
                 .foregroundStyle(.secondary)
         } else if let loaded, loaded.id == info.id, let current = model.readyModelState() {
-            let lines = model.trainingDiffLines(ModelState.diff(from: current, to: loaded.state))
+            let lines = model.trainingDiffLines(ModelState.diff(from: current, to: loaded.state),
+                                                adaptersNotCompared: TrainingAdapterRule.notCompared(current, loaded.state))
             TrainingDiffList(lines: lines)
                 .task(id: lines) { if UILoadHooks.isActive { UILoadHooks.trainingDiffSeen = lines } }
         } else {
@@ -285,7 +296,8 @@ struct TrainingRestoreConfirm: View {
     let close: () -> Void
 
     var body: some View {
-        let lines = model.trainingDiffLines(proposal.plan.diff)
+        let lines = model.trainingDiffLines(proposal.plan.diff, adaptersNotCompared: proposal.adaptersNotCompared)
+        let reason = model.trainingBlockedReason
         let blocked = proposal.plan.blocked.map(model.trainingBlockedText)
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Go back to this state?"))
@@ -316,13 +328,22 @@ struct TrainingRestoreConfirm: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .lineLimit(3)
+            // 「戻す」を押せない時は、紙の中に理由を出す
+            if let reason {
+                Text(reason)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(3)
+                    .selfTestMark("training.confirm.blocked")
+            }
             HStack {
                 Spacer()
                 Button(L("Cancel")) { close() }
                     .keyboardShortcut(.cancelAction)
                 Button(L("Go back")) { restore() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(model.trainingBlockedReason != nil)
+                    .disabled(reason != nil)
             }
         }
         .padding(20)
