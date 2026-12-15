@@ -170,7 +170,9 @@ final class UserInstructionsTests: XCTestCase {
         }
         let with = Translator.userPrompt(lines: ["Roblox is fun."], context: context, glossary: "Kikimimi", terms: terms,
                                          instructions: " Use a polite style. ")
-        XCTAssertEqual(with, Self.translationHeader + "Use a polite style.\n\n" + plain)
+        // 指示が在る時は、終わりの見出しに訳す先の名前が入る (段 3a の 2 回目、区切り E で決めた形)
+        XCTAssertEqual(with, Self.translationHeader + "Use a polite style.\n\n"
+            + plain.replacingOccurrences(of: "Lines to translate:", with: "Lines to translate into Japanese:"))
         XCTAssertTrue(plain.hasPrefix("Glossary (keep exactly as written): Kikimimi"))
         XCTAssertEqual(with.components(separatedBy: Self.translationHeader).count, 2)
     }
@@ -195,7 +197,8 @@ final class UserInstructionsTests: XCTestCase {
         XCTAssertEqual(with.prompts.count, 2)
         for (p, w) in zip(plain.prompts, with.prompts) {
             XCTAssertEqual(w.system, p.system)
-            XCTAssertEqual(w.user, Self.translationHeader + "Use a polite style.\n\n" + p.user)
+            XCTAssertEqual(w.user, Self.translationHeader + "Use a polite style.\n\n"
+                + p.user.replacingOccurrences(of: "Lines to translate:", with: "Lines to translate into Japanese:"))
         }
         XCTAssertEqual(try run("  \n").prompts.map(\.user), plain.prompts.map(\.user))
     }
