@@ -102,11 +102,15 @@ enum UILoadSelfTest {
         let loadOnly = arguments.contains("--load-only")
         // `--chat-model <gguf>`: 最後に、本物の LLM でチャットの本当の道を通す (UILoadRealChatCheck.swift。無ければ飛ばす)
         let chatModel = value(after: "--chat-model", in: arguments)
+        // `--only <段>`: その段だけを走らせる (今は training だけ)。重さを測らず、ほかの確認も行わない。
+        // 途中の確かめ用で、「完了」の証拠には使わない (成功しても UI LOAD OK を出さない)
+        let only = value(after: "--only", in: arguments)
         let header = [
             LaunchLog.versionLine + " UI load self-test",
             LaunchLog.environmentLine,
             "rows: \(rows), audio: \(audio?.path ?? "(none)")"
         ] + (loadOnly ? ["UI LOAD: load only (feature checks are skipped)"] : [])
+            + (only.map { ["PARTIAL CHECK (only: \($0))"] } ?? [])
         // メインスレッドが止まったまま終わらないなら、別のスレッドから知らせて終わる
         // (8000 行では、段階と、行を作る手間を測るのとで 2 分近くかかることがある)
         // ウインドウの絵も残すときは、場面を出して落ち着くのを待つぶん、長くかかる
@@ -172,7 +176,7 @@ enum UILoadSelfTest {
         }
         Task { @MainActor in
             await run(rows: rows, audio: audio, screenshots: screenshots, header: header,
-                      reportPath: reportPath, loadOnly: loadOnly, chatModel: chatModel)
+                      reportPath: reportPath, loadOnly: loadOnly, chatModel: chatModel, only: only)
         }
     }
 
@@ -183,7 +187,7 @@ enum UILoadSelfTest {
 
     @MainActor
     private static func run(rows: Int, audio: URL?, screenshots: URL?, header: [String],
-                            reportPath: String?, loadOnly: Bool, chatModel: String?) async {
+                            reportPath: String?, loadOnly: Bool, chatModel: String?, only: String?) async {
         // 実行機の 1 行 (CI と手元を比べるため)
         var lines = header + [environmentDetailLine]
         // 一覧が、絵を残すときに動かす口を入れる (一覧が出る前に)
@@ -212,6 +216,11 @@ enum UILoadSelfTest {
             .appendingPathComponent("kikimimi-ui-load-no-audio.wav")
         let load = LoadRun(model: model, rows: rows, url: url)
         load.insertJobs()
+        // `--only`: 下ごしらえ (確認用の結果を入れる) だけを行い、その段を走らせて終わる
+        if let only {
+            await runOnly(only, load: load, model: model, libraryRoot: libraryRoot, screenshots: screenshots,
+                          lines: lines, reportPath: reportPath)
+        }
         // 画面を使わずに、一覧の行を作る手間を測る
         lines += load.costReport()
         lines.append("shown bilingual: finished (bilingual) \(load.isShownBilingual(load.doneBilingual)),"
@@ -290,6 +299,31 @@ enum UILoadSelfTest {
         model.flushLibrary()
         try? FileManager.default.removeItem(at: libraryRoot)
         finish(lines, code: code, reportPath: reportPath)
+    }
+
+    /// `--only <段>` の時: その段だけを走らせて終わる。成功は `PARTIAL CHECK OK (<段>)` と終了コード 0
+    /// (UI LOAD OK は出さない。全部の確認と取り違えないため)。失敗は、その段の今の決まりの終了コード
+    @MainActor
+    private static func runOnly(_ only: String, load: LoadRun, model: AppModel, libraryRoot: URL, screenshots: URL?,
+                                lines: [String], reportPath: String?) async -> Never {
+        var lines = lines
+        var code = UILoadExit.ok
+        switch only {
+        case "training":
+            await load.settle()
+            let check = await load.trainingCheck(screenshots: screenshots)
+            lines += check.lines
+            if check.failed { code = .library }
+        default:
+            lines.append("PARTIAL CHECK FAILED: unknown part “\(only)” (known: training)")
+            code = .library
+        }
+        if let note = SelfTestInput.shared.summaryLine { lines.append(note) }
+        let okLine = "PARTIAL CHECK OK (\(only))"
+        if code == .ok { lines.append(okLine) }
+        model.flushLibrary()
+        try? FileManager.default.removeItem(at: libraryRoot)
+        finish(lines, code: code, reportPath: reportPath, okLine: okLine)
     }
 
     /// 機能の確認 (保存の確認から、チャットの動作の確認 ACTIONS まで)。出力の行を足し、失敗した確認の組を返す
@@ -411,10 +445,10 @@ enum UILoadSelfTest {
         return failed
     }
 
-    private static func finish(_ lines: [String], code: UILoadExit, reportPath: String?) -> Never {
+    private static func finish(_ lines: [String], code: UILoadExit, reportPath: String?, okLine: String = "UI LOAD OK") -> Never {
         // macOS が確認のあいだに本物の設定へ書いた物を元に戻し、戻した鍵を合格の行の前に出す (合否・終了コードは変えない)
         let restored = SettingsWriter.putBackAfterSelfTest().map { SettingsSnapshot.reportLines(restored: $0) } ?? []
-        let lines = SettingsSnapshot.insert(restored, into: lines, before: "UI LOAD OK")
+        let lines = SettingsSnapshot.insert(restored, into: lines, before: okLine)
         let text = lines.joined(separator: "\n") + "\n"
         FileHandle.standardError.write(Data(text.utf8))
         LaunchLog.note("UI load self-test finished with code \(code.rawValue)")

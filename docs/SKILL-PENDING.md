@@ -291,3 +291,12 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 
 終了コード 7 の時は、どの行が FAILED かを出力で探して、どの確認が落ちたかを読む (7 は 3 つの確認で同じ)。
 
+
+## 置き換え 12 (続き 47 の分。2026-12-15。置き換え 1〜11 を当てた後の文に、足す)
+
+### 12a (2 章「命令」の、4 の項目の後に、項目を足す)
+
+```
+- 1 つの段だけを見る時 (途中の確かめ): `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 3000 --audio Tests/Fixtures/mixed-en-ja.wav --screenshots <置き場> --only training`。重さの測り・絵の 01〜78・ほかの確認を飛ばし、確認用の結果を入れてから、その段 (今は `training` だけ) を走らせて終わる。出力の初めに `PARTIAL CHECK (only: training)`、成功の終わりに `PARTIAL CHECK OK (training)` が出て、終了コードは 0。`UI LOAD OK` は出ない。失敗は、その段の今の終了コード (育成は 7)。知らない段の名前は `PARTIAL CHECK FAILED: unknown part …` で 7。
+- **`--only` の出力は「完了」の証拠にしない。** 「完了」は、今までどおり、全部の確認 (`make check-ui` か、上の命令の `--only` 無し) の `UI LOAD OK` と終了コード 0 で見る。`--only` は速さを測らないので、札 (重い仕事の順番) は要らないが、札が在る間は始めない。
+```
