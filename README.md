@@ -303,6 +303,8 @@ build/Kikimimi.app/Contents/MacOS/Kikimimi --eval-llm ~/Library/Application\ Sup
 
 `--baseline <前の結果.json>` を付けると前の結果と比べ、悪くなっていれば終了コード 3 で止まります (正しい行を壊した数が増えた・直せた行が減った)。`--adapter <差分.lora.gguf>` で追加学習の差分を重ね、`--ledger <台帳.json>` で学習した直しを使い、`--rules-only` で LLM なしの規則だけを測ります。
 
+**標準のテスト (アプリに入っている問題集。2026-12-15)**: `Kikimimi --exam <standard-short|standard-full> (--rules-only | --model <モデル.gguf>) [--cpu] [--report <出力.json>] [--baseline <前の結果.json>]` は、アプリに埋めてある決まった問題で、監査と翻訳を続けて測ります。場面のファイルを渡す必要はありません。条件は `--eval-llm` と同じです (設定・学習した直し・覚えた訳は読みません)。`standard-short` は監査 12 場面 50 行と翻訳 16 問題 34 行 (Qwen3.5 4B・M1 で約 3 分)、`standard-full` は監査 30 場面 259 行と、同じ翻訳 34 行です。`--baseline` を付けると、役目ごとに「良くなった・変わらない・悪くなった・比べられない」を出し、どちらかの役目が悪くなっていれば終了コード 3 で止まります。問題の中身が違う結果どうしは「比べられない」になります。これは、モデルを育てる画面 (「テスト」と「履歴」。まだ在りません) の土台で、同じ仕組みが、モデルの状態 (メモリ・辞書・スイッチ・差分) を残す・比べる・戻す案を作る所まで入っています (`Sources/KikimimiCore/Growth/`)。標準の場面 (`Tests/Fixtures/llm-eval/`) を直した時は、`/usr/bin/python3 -I tools/llm-eval/embed_exams.py` を走らせ、作られた `BuiltInExamsGenerated.swift` も一緒に commit します (ずれていると、`swift test` が落ちます)。
+
 **翻訳を 13 言語で測る**: 翻訳の場面に `target` (訳す先。無ければ日本語) と `references` (人の訳) を書くと、訳す先ごとに、訳せた行・その言語だった行 (日本語は文字の種類、ほかは macOS の言語の判定)・数と語が残ったか・原文の写し・同じ語句の繰り返し・chrF (人の訳との近さ、0〜100。コーパスの点) を数え、表に出します。`--baseline` は訳す先ごとに比べ、どれかが悪くなった (chrF は 1 点より大きく下がった) ら終了コード 3 です。公開の対訳データ WMT24++ から 13 の問題 (各 30 行) を作って、まとめて測る手順は `tools/translation-eval/README.md` に在ります。
 結果 (`--report`) には問題ごとの LLM の訳そのもの (`translationOutputs`) が残るので、採点の決まりを直した後は `--eval-llm none --rescore <結果.json>` (フォルダごとなら `evaluate.py --rescore <結果のフォルダ>`) で、LLM を回さずに採点し直せます。千の区切り (4,000・4.000・4 000) は外してから数を比べます。
 **関門を LLM なしで測る**: `--eval-llm none --gate <問題か結果>` (フォルダごとなら `evaluate.py --gate <フォルダ>`) は、人の訳 (問題) か LLM の訳 (結果) に関門を掛けて、印の数を数えます。
@@ -590,6 +592,7 @@ python3 tools/translation-eval/evaluate.py --model ~/Library/Application\ Suppor
 | リンク切れと古い依存に気づく仕組み (2026-11-20、9a98c83) | `make check-links` (`tools/check-links/check_links.py`) は、アプリが実行時に使う URL 14 本 (モデルの一覧 `Sources/KikimimiCore/Catalog/models.json` から作る: Whisper 7・VAD 1・LLM のリポジトリ 6。2026-11-20 までは手書きの `runtime-urls.txt`) と、README・docs・Package.swift・workflow・tools の中の URL を調べ、切れが在ると終了コード 1 (転送の `MOVED` と、相手の一時の都合の `UNSURE` は失敗にしない)。whisper.cpp・llama.cpp の今の版と最新の版も出す (参考)。手元の結果 (2026-11-20): OK 30・MOVED 1 (README の clone の行。URL の終わりに `.git` が付いていて、付かない形へ転送されていた。2026-12-01 に、付かない形に直した)・BROKEN 0、`LINK CHECK OK (31 urls)`。無い URL を入れた一覧では、終了コード 1 と `BROKEN … HTTP 404` が出る事を見た。`LinkListTests` (実行時の URL の一覧が `ModelCatalog`・`LLMCatalog` と順番も含めて同じ・llama.cpp の版が `Package.swift` と `build.yml` で同じ) は、一覧の 1 行を書き換えると落ちる事を見た。`.github/workflows/links.yml` は、週 1 回 (月曜 03:17 UTC) と、関わるファイルが変わった push で走る。週 1 回の実行は main に入ってから動くので、まだ動いていない。このコミットの CI (run 番号は 9a98c83 の分): build (44663878948) は 2 列とも success (どちらも「Executed 509 tests, with 0 failures」、`CHAT CHECK OK`・`UI LOAD OK` が 3000 行と 8000 行の 2 回、`UI LOAD: SLOW` なし)、links (44663879095) は success (GitHub の上で初めて走った)。finetune (44663879033。Python の版を固定した後の初めての実行) も success。追加学習の CI の Python の部品は `tools/requirements-finetune.txt` で版を固定した (成功した実行 44540422570 の版)。`build.yml` の Python の部品 (gguf 0.19.0・numpy 2.5.5。上の build の実行で入った版) も、`tools/requirements-ci.txt` で固定した (`pip install -r tools/requirements-ci.txt`。この固定での実行は、次の push の CI で初めて走る) |
 | 依存の版を上げた事 (2026-11-20。whisper.cpp v1.9.2 → b5454、llama.cpp b12211 → b12556) | b5454 は v1.9.5 と同じコミット (d1be6fde)。v1.9.3 からは、XCFramework の zip が vN.N.N の release でなく bNNNN の release に付く。`Package.swift` の URL とチェックサム、`build.yml` の語彙のファイル (ggml-vocab-qwen2.gguf) のタグを合わせた。コードの直しは無く、コンパイルは通った。上げてよいかを、先に決めた基準 (`swift test` 失敗 0、`make check-ui` の 4 つの OK と終了コード 0、文字起こしに悪くなった行が無い、翻訳の chrF がどの言語も 1.0 より大きく下がらない、`--selftest-chat` が `CHAT STREAM OK` で 12/16 以上) で測った (手元、Apple Silicon の同じ Mac)。`swift test`: 「Executed 509 tests, with 0 failures」。`make check-ui`: `LIBRARY CHECK OK`・`PRACTICE CHECK OK`・`CHAT CHECK OK`・`UI LOAD OK`、終了コード 0、`UI LOAD: SLOW` なし。翻訳 (Qwen3.5 4B、5 言語 × 100 行、上げる前と同じ問題・設定): chrF は de 57.17・ja 29.06・ko 28.73・th 42.76・zh 35.52 で、5 言語とも上げる前と同じ値。訳の文も、475 行のうち変わった行は 0 (かかった時間は 37 分。前は 94 分だが、前の回はほかの作業と同時に走っていたので、どれだけ速くなったかは確かめていない)。`--selftest-llm`: 訳 4 行と監査 2 件は前と同じ、`SELFTEST OK`。`--selftest-chat`: `CHAT STREAM OK`、`CHAT EVAL: 14/16` (前と同じ点)。文字起こし (`--selftest-whisper`、large-v3-turbo-q5_0、silero VAD、`Tests/Fixtures/mixed-en-ja.wav`、日本語＋英語、47 秒): 文は 1 字も変わらない。区間の分け方が 1 か所だけ変わった (前は 2 つの区間 00:26-00:30 と 00:30-00:33 だった英語の 1 文が、1 つの区間 00:26-00:34 になった)。ほかの 8 区間は文も時刻も同じで、抜け・くり返し・言語の取り違えは無い。リンクの検査 (文書の側): `LINK CHECK OK (19 urls)`、新しい 2 つの zip と新しいタグの語彙のファイルは OK、`DEPENDENCY: whisper.cpp b5454 is the latest`・`DEPENDENCY: llama.cpp b12556 is the latest`。新しい版で出る事: `LlamaEngine.swift` に llama.cpp の非推奨の警告が 4 つ (エラーではない。この時は直していない。2026-11-22 に新しい呼び出し `llama_batch_ext_*`・`llama_process` へ置き換え、警告は 0。本物のモデルで出る文が前と同じ事を確かめた)。ほかの 8 言語 (es・fr・id・it・pt・ru・vi・en) は、2026-11-22 に測った: chrF は 8 言語とも上げる前と同じ値で、訳の文 762 個のうち変わった物は 0。同じ日に、先の 5 言語も新しい呼び出しで測り直した: 5 言語とも同じ値で、訳の文 475 個のうち変わった物は 0。確かめていない事: 翻訳を測ったモデルは Qwen3.5 4B だけ、whisper.cpp を上げた後の長い録音・ほかのモデル・ほかの言語での文字起こし (見たのは 47 秒の 1 つの音声だけ)、Intel Mac。この版での CI は、次の push で初めて走る |
 | 設定の窓 (左の項目の列・「?」の解説・メモリ・辞書。2026-12-15) | 設定の鍵と読み書きの口・項目の名前と古い「タブ」の案内が残っていない事・チャットの開く先 (7 つ) と部品の置き場が合う事・「?」と「消す」のボタンの読み上げの名前・メモリの欄の上限の決まりは、ユニットテストで確認 (`ChatSettingsLabelGuardTests` など。手元で 1230 件・失敗 0)。古い案内の鍵 2 つと、辞書の設定の開く先をわざと戻すと、見張りの 3 つの試験が落ちる事を見た。アプリの確認の `SETTINGS CHECK OK` (手元、日本語・3000 行・音声と絵つき。終了コード 0・OK の行 25 個と `UI LOAD OK`・SLOW と FAILED の行は無し) が、7 つの項目の切り替え・メモリの欄の上限・700 字の貼り付けを断って知らせを出し、次の入力で消える事・アプリのシステム・プロンプトは開いた時だけ作られる事 (閉じたまま打つ間は 0 回) を見て、絵 69〜78 (78 は 13 の言語) を残す。本物の Qwen3.5 4B・9B で、メモリを 600 字にした時のトークン数を測った (チャットの指示の文 (日本語の画面) 4130 → 日本語 600 字で 4520・英語 600 字で 4329。チャットの決まった分を足しても 8192 のうち 1322 以上余る)。チャットに「システム・プロンプトはどこで書くか」など 3 問を聞くと、4B・9B とも 3 問とも正しい項目を開く札を出した (1 回ずつ)。チャットの指示の文には、設定の 7 つの項目の名前を、今の画面の言語で渡す (日本語の画面なら「メモリ」「辞書」)。渡す前は、答えの中で「「Memory」タブ」「「メモ」設定」と言っていたが、渡した後の 3 問では、4B・9B とも「メモリ」「辞書」「モデル」と言い、「メモ」「タブ」とは言わなかった (1 回ずつ)。ただし、その 6 つの答えのうち 2 つに、画面に無い操作が出た (9B「「+」ボタン…辞書やメモリから読み込む」・4B「右クリックして削除」。画面に在るのは「削除」のボタン)。未確認: 本物の日本語入力 (変換の途中) でのメモリの欄・VoiceOver で実際に読ませた名前・「?」の小さな窓の実際の見た目 (確認の絵 77 には、灰色の四角として写る。中の文は、確認が値で見る)・メモリに書いた文が結果を良くするか (測る道具は、次の段の「テスト」で作る)・ほかの 12 の言語での 69〜77 の絵 (78 のメモリの項目の絵は 13 の言語ぶん在り、目で見たのは de・ru・zh・fr・th) |
+| テストと履歴の土台 (標準の問題集 `--exam`・前の結果との判定・モデルの状態の履歴の置き場。画面は、まだ在りません。2026-12-15) | 状態の写しと指紋・履歴の置き場 (保存・同じ状態の使い回し・自動の版 20 個の上限・一覧が壊れた時の作り直し・戻す案)・問題集・条件・判定・結果の置き場は、ユニットテストで確認 (`ExamTests`・`ModelStateTests`・`ModelVersionStoreTests`)。前から在る命令 (`--eval-llm` など) の出力が、入れる前と後で同じ事は、8 通りの出力の差分で確認 (7 つが 0 行、1 つは秒の 1 字だけ)。2026-12-15 に、M1 の Mac で、本物の LLM で `--exam standard-short` を走らせた。**Qwen3.5 4B で 2 回** (翻訳を 34 行にした後。どちらも 169 秒。監査 2.30〜2.31 秒/行・翻訳 1.56〜1.57 秒/行): 監査は直すべき 14 行のうち 12 行を見つけ (自動 7・提案 5・見逃し 2)、正しい行を壊した数は 0、余計な提案 1、翻訳は 34 行とも検査を通り、chrF 78.50。2 回目を 1 回目と比べた判定は、監査も翻訳も「変わらない」(数は全部同じ。翻訳が 19 行だった時の 2 回も、同じく「変わらない」)。**Qwen3.5 9B で 1 回** (301 秒。監査 4.15 秒/行・翻訳 2.74 秒/行): 監査は 14 行のうち 11 行 (自動 7・提案 4・見逃し 3)、壊した数 0、翻訳は 34 行とも検査を通り、訳語は 18/18、chrF 74.56。これを 4B の結果と比べた判定は、監査も翻訳も「悪くなった」で、終了コード 3 (監査は 1 行の差。翻訳は、人の訳との近さが en・fr・th で下がり、ja の訳語は 1 つ増えた)。この問題集は小さいので、これだけで「9B の方が悪い」とは言えません。わざと悪い結果を元にした比べ (規則だけ) で、「悪くなった」と終了コード 3 が出る事も見た。**未確認**: `standard-full` を本物の LLM で・2B・自分の直しから作る問題集を、本物の台帳と記憶で・履歴から戻す事 (書き換えるのは画面の側で、まだ在りません)・利用者の設定とメモリと辞書を使う条件でのテスト (口は在り、ユニットテストだけ) |
 
 ## テスト
 
@@ -716,6 +719,15 @@ Sources/
       ChatProposalBefore.swift  設定の案の札の「前の値」の決め (対訳)
       WebPageText.swift  HTML から文を取り出す
       ChatEvalCases.swift  チャットの測りの問題 (--selftest-chat)
+    Growth/              モデルを育てる仕組み (テストと履歴。画面に依存しない部分。2026-12-15)
+      ModelRole.swift    役目 (文字起こし・監査・翻訳・チャット) と、役目ごとの、状態に入る設定の鍵
+      ModelState.swift   モデルの状態の写し (設定・台帳・訳の記憶・差分・土台)、役目ごとの指紋、2 つの状態の違い
+      ModelVersionStore.swift  状態の履歴の置き場 (保存・一覧・消す・名前。一覧が壊れても、版のフォルダーから作り直す) と、戻す案 (RestorePlan。何も書き換えない)
+      ExamSet.swift      問題集 (標準の 2 つと、自分の直しから作る物) と、時間の見積もり
+      BuiltInExamsGenerated.swift  標準の場面を埋めた物 (tools/llm-eval/embed_exams.py が作る。手で直さない)
+      ExamConditions.swift  テストの条件 (状態から、アプリの本番と同じ監査・翻訳の設定を作る)。本番の設定を作る口 AppTaskOptions も、ここ
+      ExamResult.swift   テストを走らせる口 (ExamRunner) と、結果と、その置き場
+      ExamVerdict.swift  前の結果との判定 (良くなった・変わらない・悪くなった・比べられない)。--eval-llm --baseline の判定も、ここの条件
   KikimimiWhisper/       whisper.cpp の C API を包む層
     WhisperContext.swift 推論・進捗・区間ごとの通知・中止、VAD・言語判定
     MixedTranscription.swift  「日本語＋英語」の流れに whisper をつなぐ
@@ -743,6 +755,7 @@ Sources/
     LLMService.swift     LLM 専用スレッド、モデルの使い回し、チャットの割り込み
     LLMSelfTest.swift    --selftest-llm (診断・CI 用)
     LLMEvalRunner.swift  --eval-llm (評価ハーネス)、--export-translation-eval (取り分けた直しを問題にする)
+    ExamTool.swift       --exam (アプリに入っている標準のテストを走らせ、前の結果と比べる)
     TrainingExport.swift --export-training (監査の追加学習用のデータの書き出し)、--export-translation-training (翻訳の追加学習用)
     WhisperSelfTest.swift  --selftest-whisper (診断・CI 用)
     LanguageSelfTest.swift  --selftest-language (言語の判定だけを測る。文字起こしはしない。診断用)
@@ -796,7 +809,7 @@ tools/finetune/          追加学習 (LoRA)
   mlx_lora_to_gguf.py    MLX の差分を、llama.cpp が読める GGUF に変える
   selftest/              通しの確認用の練習データ (CI 用)
 tools/translation-eval/  翻訳の評価 (13 言語)
-tools/llm-eval/          本物の聞き取りで監査を測る問題集を作る道具 (読み上げの音声 → 文字起こし → 元の文と比べる)
+tools/llm-eval/          本物の聞き取りで監査を測る問題集を作る道具 (読み上げの音声 → 文字起こし → 元の文と比べる)。embed_exams.py は、標準のテスト (--exam) の場面を、アプリに埋める Swift のファイルにする
   fetch_wmt24pp.py       WMT24++ から問題を作る
   evaluate.py            問題ごとに --eval-llm を走らせ、訳す先ごとの表にまとめる (--rescore で採点し直し、--gate で関門を測る、--baseline で採る・採らないを判定、--save-baseline で基準を残す)
   make_memory.py         WMT24++ の、評価の問題に入っていない行から、見立ての訳の記憶を作る (似た文の手本の実験用)
@@ -900,6 +913,8 @@ Tests/Fixtures/          英日交互の短い録音 (CI の --selftest-whisper 
 - 設定の窓の題 (「“ききみみ” 設定」など) は、アプリの画面の言語でなく、macOS の言語に従います (macOS が付ける題の為)。
 - チャットは、設定の項目の名前は画面のとおりに言いますが、項目の中の操作 (ボタンの名前など) は、チャットの指示の文に無いので、画面に無い操作を言う事が在ります (2026-12-15 の試しでは、6 つの答えのうち 2 つ。例: 「右クリックして削除」。画面に在るのは「削除」のボタン)。開く札が開く項目は、6 つとも合っていました。
 - 日本語などの画面の「メモリ」は、Mac の記憶装置 (RAM) を言う「メモリ」と同じ語です。本物の 9B が、チャットの答えで「メモリから読み込む」と言った例が、1 回在ります (2026-12-15)。
+- 標準のテスト (`--exam`) は、問題が多くありません (短い方: 監査は、直すべき 14 行と正しい 36 行。翻訳は 34 行)。小さな差は、偶然の事が在ります。監査の判定は、数が 1 つ違うだけで「良くなった」「悪くなった」になります (幅を持たせていません)。翻訳の chrF は、1.0 を超える差だけを見ます。役目の中で、良くなった数と悪くなった数が両方在る時は、「悪くなった」と出ます。例 (2026-12-15): Qwen3.5 9B を 4B と比べると、監査は 1 行の差 (14 行のうち 12 行 → 11 行) で「悪くなった」、翻訳は、訳語が 1 つ増えたのに、人の訳との近さが下がって「悪くなった」と出ました。
+- 標準のテストの、かかる時間の見積もりは、目安です。LLM の大きさを見ていません。M1 の Mac で、短い方の見積もり 202 秒に、実測は、Qwen3.5 4B が 169 秒、9B が 301 秒でした (2026-12-15)。
 
 ## ライセンス
 
