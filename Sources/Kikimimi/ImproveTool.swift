@@ -8,7 +8,9 @@ import KikimimiLLM
 ///
 /// 自己改善のコア (`ImprovementRunner`) を、本物の LLM で 1 回走らせ、出来ばえを人が読む道具 (画面は出さない)。
 /// `--pairs` は、読みやすい一覧 (source・sourceLanguage・target・machine・person) から訳の記憶を組み立てる
-/// (日付は決まった時刻から 1 分ずつ。取り分けは、いつもの決まりで付く)。`--memory` は、訳の記憶のファイルを読むだけ。
+/// (日付は決まった時刻から 1 分ずつ。取り分けは、いつもの決まりで付く)。`--memory` は、訳の記憶のファイルを、
+/// アプリと同じ読み方で読むだけ (読めないファイルを、よけて空として読む口は使わない。読めなければ失敗)。
+/// 依頼の文と LLM の生の答えは、`--show-prompt` の時だけ印刷し、報告のファイルにも入れる。
 /// 状態は、既定の設定 + 渡したメモリ + 組み立てた記憶 (覚えた訳を使う設定は入)。問題集は、取り分けた物から作る
 /// 「自分の問題集」と、標準・短い (翻訳だけ)。
 /// 書くのは `--report` と `--work` (案と、案のテストの結果の置き場。無ければ一時のフォルダーを作り、終わりに場所を印刷する) だけ。
@@ -48,10 +50,11 @@ enum ImproveTool {
                 memory = ImprovementSample.memory(samples, start: ImprovementSample.fixedStart)
                 log("pairs: \(samples.count) from \(pairsPath)")
             } else {
+                // アプリの読み方 (`TranslationMemory.load`) と同じ。読めない時は、空として読まずに失敗にする
                 let decoder = JSONDecoder()
                 decoder.dateDecodingStrategy = .iso8601
-                memory = try decoder.decode(TranslationMemory.self,
-                                            from: Data(contentsOf: URL(fileURLWithPath: memoryPath ?? "")))
+                memory = try JSONInput.decode(TranslationMemory.self,
+                                              from: Data(contentsOf: URL(fileURLWithPath: memoryPath ?? "")), with: decoder)
                 log("memory: \(memoryPath ?? "") (read only)")
             }
         } catch {
@@ -73,9 +76,11 @@ enum ImproveTool {
         } else {
             work = FileManager.default.temporaryDirectory.appendingPathComponent("kikimimi-improve-" + UUID().uuidString.lowercased())
         }
+        // リンクをたどった先で比べる (リンクを通して、アプリの置き場に書かないように)
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Kikimimi").standardizedFileURL.path ?? ""
-        if !support.isEmpty, work.standardizedFileURL.path.hasPrefix(support) {
+            .appendingPathComponent("Kikimimi").resolvingSymlinksInPath().standardizedFileURL.path ?? ""
+        let workPath = work.resolvingSymlinksInPath().standardizedFileURL.path
+        if !support.isEmpty, workPath == support || workPath.hasPrefix(support + "/") {
             log("IMPROVE FAILED: --work must not be inside the app's own folder (\(support))")
             return 1
         }
@@ -119,9 +124,17 @@ enum ImproveTool {
                     log("IMPROVE:   lines \(p.linesDone)/\(p.linesTotal)")
                 }
             })
-            report(run, showPrompt: args.contains("--show-prompt"))
+            let showPrompt = args.contains("--show-prompt")
+            report(run, showPrompt: showPrompt)
             if let path = value("--report") {
-                try ImprovementProposal.encoder().encode(run).write(to: URL(fileURLWithPath: expand(path)), options: .atomic)
+                // 依頼の文と生の答えは、--show-prompt の時だけ残す
+                var kept = run
+                if !showPrompt {
+                    kept.ruleSystem = nil
+                    kept.ruleUser = nil
+                    kept.rawAnswer = nil
+                }
+                try ImprovementProposal.encoder().encode(kept).write(to: URL(fileURLWithPath: expand(path)), options: .atomic)
                 log("IMPROVE: report \(path)")
             }
             log("IMPROVE: work folder \(work.path)")
@@ -129,8 +142,25 @@ enum ImproveTool {
             return 0
         } catch {
             log("IMPROVE FAILED: \(error.localizedDescription)")
+            // 途中で失敗しても、測り終えて置き場に残った案の一覧を出す
+            let saved = proposals.list()
+            log("IMPROVE: proposals saved before the failure: \(saved.proposals.count)"
+                + (saved.setAside > 0 ? " (\(saved.setAside) unreadable files set aside)" : ""))
+            for p in saved.proposals { log("IMPROVE:   " + title(p) + " (\(p.measurements.count) measurements)") }
             log("IMPROVE: work folder \(work.path)")
             return 1
+        }
+    }
+
+    /// 案の 1 行の名前
+    static func title(_ p: ImprovementProposal) -> String {
+        switch p.kind {
+        case .translationRule:
+            return "[rule] \(p.rule ?? "") (\(p.target))"
+        case .term:
+            let t = p.term
+            return "[term] \(t?.source ?? "") => \(t?.translation ?? "") (\(p.target))"
+                + (t?.replacing.map { " replacing \($0)" } ?? "")
         }
     }
 
@@ -138,7 +168,8 @@ enum ImproveTool {
     static func report(_ run: ImprovementRun, showPrompt: Bool) {
         log("IMPROVE: target \(run.target ?? "-"); material used \(run.materialUsed) of \(run.materialAvailable)"
             + " (memory \(run.materialTotal), held out and excluded \(run.heldOutExcluded))")
-        log("IMPROVE: retranslated pairs that differ from the person's translation: \(run.retranslated.count)")
+        log("IMPROVE: retranslated pairs that differ from the person's translation: \(run.retranslated.count);"
+            + " lines without a translation: \(run.untranslatedLines)")
         for (i, p) in run.retranslated.enumerated() {
             log(String(format: "IMPROVE:   [%d] closeness %.1f", i + 1, p.closeness))
             log("IMPROVE:     source:  \(p.source)")
@@ -154,11 +185,13 @@ enum ImproveTool {
             log("IMPROVE: --- grammar ---")
             for line in ImprovementPrompt.grammar.components(separatedBy: "\n") { log("IMPROVE: | " + line) }
         }
-        if let raw = run.rawAnswer {
-            log("IMPROVE: --- raw answer (rules) ---")
-            for line in raw.components(separatedBy: "\n") { log("IMPROVE: > " + line) }
-        } else {
-            log("IMPROVE: raw answer (rules): (not asked)")
+        if showPrompt {
+            if let raw = run.rawAnswer {
+                log("IMPROVE: --- raw answer (rules) ---")
+                for line in raw.components(separatedBy: "\n") { log("IMPROVE: > " + line) }
+            } else {
+                log("IMPROVE: raw answer (rules): (not asked)")
+            }
         }
         log("IMPROVE: terms counted from the source side: \(run.termFindings.count)")
         for f in run.termFindings {
@@ -170,15 +203,9 @@ enum ImproveTool {
         }
         log("IMPROVE: proposals: \(run.proposals.count)")
         for p in run.proposals {
-            switch p.kind {
-            case .translationRule:
-                log("IMPROVE:   [rule] \(p.rule ?? "")")
-            case .term:
-                let t = p.term
-                log("IMPROVE:   [term] \(t?.source ?? "") => \(t?.translation ?? "") (\(p.target))"
-                    + (t?.replacing.map { " replacing \($0)" } ?? ""))
-            }
-            log("IMPROVE:     support \(p.support); evidence \(p.evidence.count); hash \(p.contentHash.prefix(12))")
+            log("IMPROVE:   " + title(p))
+            log("IMPROVE:     " + (p.kind == .translationRule ? "pairs shown \(p.support)" : "corrections \(p.support)")
+                + "; evidence \(p.evidence.count); hash \(p.contentHash.prefix(12))")
             if let reason = p.notApplied { log("IMPROVE:     not applied: \(text(reason))") }
             // 元になった文での確かめ (案を作るのに使った文での数。良く出やすいので、判定は付けない)
             if let c = p.materialCheck {
@@ -218,6 +245,7 @@ enum ImproveTool {
         case .reuseOff: return "reusing remembered translations is off, so learned rules and terms have no effect"
         case .noEffect: return "no effect (the same content is already there)"
         case .empty: return "empty"
+        case .unknownTarget: return "the target is not a language the app translates into"
         }
     }
 
@@ -229,6 +257,10 @@ enum ImproveTool {
         case .rulesFull(let count, let characters):
             return "the learned rules for this language are full (\(count) rules, \(characters) characters)"
         case .termsNeedReuse: return "reusing remembered translations is off, so no term proposals"
+        case .untranslated(let lines, let of):
+            return "\(lines) of \(of) lines got no translation when retranslated (they are not in the pairs)"
+        case .answerTruncated: return "the answer was cut at the length limit; its last line was not read"
+        case .allRulesFiltered(let count): return "the answer had rules, but the checks dropped all of them (\(count))"
         case .cancelled: return "cancelled"
         }
     }

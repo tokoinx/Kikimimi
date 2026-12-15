@@ -26,12 +26,16 @@ public struct ImprovementMaterial: Codable, Hashable, Sendable {
     }
 
     /// 記憶から材料を選ぶ。取り分けていない直しを訳す先ごとに数え、いちばん多い訳す先 1 つを選ぶ
-    /// (同じ数なら、新しい直しが在る方。それも同じなら、コードの順)。その訳す先の新しい順に 20 件まで
+    /// (同じ数なら、新しい直しが在る方。それも同じなら、コードの順)。その訳す先の新しい順に 20 件まで。
+    /// 訳す先は `TranslationTarget.known` でそろえ (`fr-FR` は fr)、訳せる言語でない直しは使わない
     public static func select(from memory: TranslationMemory) -> Result<ImprovementMaterial, Shortage> {
         let usable = memory.sentences.filter { !$0.heldOut }
         let heldOut = memory.sentences.count - usable.count
         var groups: [String: [RememberedTranslation]] = [:]
-        for entry in usable { groups[TranslationMemory.normalizedTarget(entry.target), default: []].append(entry) }
+        for entry in usable {
+            guard let target = TranslationTarget.known(entry.target) else { continue }
+            groups[target, default: []].append(entry)
+        }
         let best = groups.max { a, b in
             if a.value.count != b.value.count { return a.value.count < b.value.count }
             let la = a.value.map(\.updated).max() ?? .distantPast, lb = b.value.map(\.updated).max() ?? .distantPast
@@ -57,8 +61,11 @@ public struct ImprovementMaterial: Codable, Hashable, Sendable {
         }
     }
 
-    /// 材料の問題集 (訳し直しに使う)
-    public func exam(detector: LanguageDetector? = LLMEval.defaultLanguageDetector) -> ExamSet {
-        ExamSet(id: "improvement-material", translation: evaluationCases(detector: detector))
+    /// 材料の問題集 (訳し直しに使う)。ledgerExclusions は、台帳から抜く物 (自分の問題集と同じ物を渡す。
+    /// 取り分けた台帳の直しが、語彙のヒントとして材料の訳し直しに入らないように)
+    public func exam(detector: LanguageDetector? = LLMEval.defaultLanguageDetector,
+                     ledgerExclusions: [ExamLedgerExclusion] = []) -> ExamSet {
+        ExamSet(id: "improvement-material", translation: evaluationCases(detector: detector),
+                ledgerExclusions: ledgerExclusions)
     }
 }

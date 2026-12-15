@@ -12,6 +12,8 @@ import Foundation
     case noEffect
     /// 中身が空 (決まりの文・原語・訳語のどれかが無い)
     case empty
+    /// 訳す先が、訳せる言語のコードでない
+    case unknownTarget
 }
 
 /// 案を当てた結果
@@ -40,6 +42,7 @@ extension ModelState {
             case .failure(let reason):
                 switch reason {
                 case .empty: return .notApplied(.empty)
+                case .unknownTarget: return .notApplied(.unknownTarget)
                 case .duplicate: return .notApplied(.noEffect)
                 case .tooLong, .multiline: return .notApplied(.ruleTooLong)
                 case .tooMany, .tooMuchText:

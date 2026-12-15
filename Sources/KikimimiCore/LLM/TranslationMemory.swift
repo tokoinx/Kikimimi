@@ -258,8 +258,9 @@ public struct TranslationMemory: Codable, Hashable, Sendable {
     public mutating func setRule(text: String, target: String, date: Date = Date())
         -> Result<TranslationRule, TranslationRule.Rejection> {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let g = Self.normalizedTarget(target)
-        guard !t.isEmpty, !g.isEmpty else { return .failure(.empty) }
+        guard !t.isEmpty, !Self.normalizedTarget(target).isEmpty else { return .failure(.empty) }
+        // 訳す先は、訳せる言語のコードにそろえる (知らないコードは、既定の言語に寄せずに断る)
+        guard let g = TranslationTarget.known(target) else { return .failure(.unknownTarget) }
         guard !t.contains(where: { $0.isNewline }) else { return .failure(.multiline) }
         guard t.count <= TranslationRule.maxLength else { return .failure(.tooLong) }
         let same = ruleList(target: g)
@@ -847,6 +848,8 @@ public struct TranslationRule: Codable, Hashable, Sendable, Identifiable {
         case tooMuchText
         /// そろえた文が同じ決まりが、もう在る
         case duplicate
+        /// 訳す先が、訳せる言語のコードでない (`TranslationTarget.known`)
+        case unknownTarget
     }
 
     public init(id: UUID = UUID(), text: String, target: String, updated: Date = Date()) {

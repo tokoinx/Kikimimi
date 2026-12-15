@@ -3,7 +3,9 @@ import Foundation
 /// 案の置き場。1 案 = 1 ファイル (`<id>.json`)。見送った案のハッシュは、別の小さなファイル (`dismissed.json`) に持ち、
 /// 案を消しても残す (同じ案を、また出さないため)。
 /// 案は 200 個まで (超えたら、決め終わった物の古い順に消す。それでも超える時は、決めていない物の古い順)。
-/// 見送ったハッシュは 500 個まで (古い物から消す)。読めない案のファイルは、数えて飛ばす (消さない)
+/// 見送ったハッシュは 500 個まで (古い物から消す)。読めない案のファイルは、数えて飛ばす (消さない)。
+/// 読めない `dismissed.json` は、`dismissed.unreadable-<日時>.json` の名前によけて残し (黙って空として読み、
+/// 次の見送りで上書きすると、それまでの見送りを全部失うため)、一覧の「脇に置いた数」に入れる
 public struct ImprovementProposalStore: Sendable {
     public let directory: URL
     /// 残す案の数
@@ -49,7 +51,10 @@ public struct ImprovementProposalStore: Sendable {
 
     /// 案を保存する (同じ id は上書き)。見送った案なら、そのハッシュも残す。上限を超えた分を消す
     public func save(_ proposal: ImprovementProposal) throws {
-        guard ModelVersionStore.isSafeID(proposal.id) else { throw StoreError.notFound(proposal.id) }
+        // id が "dismissed" の案は、見送りの控えのファイルを上書きするので断る
+        guard ModelVersionStore.isSafeID(proposal.id), proposal.id + ".json" != Self.dismissedFileName else {
+            throw StoreError.notFound(proposal.id)
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try ImprovementProposal.encoder().encode(proposal).write(to: proposalURL(proposal.id), options: .atomic)
         if proposal.status == .dismissed {
@@ -64,8 +69,9 @@ public struct ImprovementProposalStore: Sendable {
         return try ImprovementProposal.decoder().decode(ImprovementProposal.self, from: Data(contentsOf: proposalURL(id)))
     }
 
-    /// 案の一覧 (新しい順)。読めないファイルは数えて飛ばす
+    /// 案の一覧 (新しい順)。読めないファイルは数えて飛ばす (よけた見送りの控えも、読めないファイルに数える)
     public func list() -> Listing {
+        _ = readDismissed()
         let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var proposals: [ImprovementProposal] = []
         var unreadable = 0
@@ -109,11 +115,22 @@ public struct ImprovementProposalStore: Sendable {
 
     // MARK: 中のしくみ
 
-    /// 見送ったハッシュの一覧 (読めない時は空)
+    /// 見送ったハッシュの一覧 (無い時は空)。在るのに読めない時は、別の名前によけて残し、空として返す
+    /// (よけた後の見送りは、新しいファイルに残る。よけたファイルは、一覧の「脇に置いた数」に入る)
     private func readDismissed() -> [DismissedHash] {
-        guard let data = try? Data(contentsOf: dismissedURL),
-              let file = try? ImprovementProposal.decoder().decode(DismissedFile.self, from: data) else { return [] }
-        return file.entries
+        guard FileManager.default.fileExists(atPath: dismissedURL.path) else { return [] }
+        if let data = try? Data(contentsOf: dismissedURL),
+           let file = try? ImprovementProposal.decoder().decode(DismissedFile.self, from: data) {
+            return file.entries
+        }
+        // 同じ秒に 2 回よける時も、前によけたファイルを上書きしない
+        var aside = directory.appendingPathComponent("dismissed.unreadable-\(ModelVersionStore.stamp(Date())).json")
+        if FileManager.default.fileExists(atPath: aside.path) {
+            aside = directory.appendingPathComponent("dismissed.unreadable-\(ModelVersionStore.stamp(Date()))-"
+                                                     + UUID().uuidString.lowercased().prefix(8) + ".json")
+        }
+        try? FileManager.default.moveItem(at: dismissedURL, to: aside)
+        return []
     }
 
     /// 案の数が上限を超えたら、決め終わった物の古い順に消し、それでも超える時は、決めていない物の古い順に消す

@@ -17,7 +17,7 @@ import Foundation
     case overrideWords
     /// 例の文 (原文・モデルの訳・利用者の訳) を、そろえた字で 20 字以上続けて、そのまま含む
     case quotesExample
-    /// 今のメモリ (翻訳) に、もう在る
+    /// 今のメモリ (翻訳) か、その訳す先の覚えた決まりに、もう在る
     case alreadyInInstructions
     // 決まり・訳語の両方
     /// この回の中で、同じ案が前に在る
@@ -65,10 +65,11 @@ public enum ImprovementFilter {
                                        "無視", "これまでの指示", "以前の指示", "システムプロンプト"] // l10n: keep
 
     /// 決まりの案の一覧を検査する。通った物と、落とした物 (訳つき) を、渡した順で返す。
-    /// examples は LLM に見せた例 (原文・モデルの訳・利用者の訳)、instructions は今のメモリ (翻訳)、
-    /// dismissed は前に見送った案のハッシュ
+    /// examples は材料の例 (原文・モデルの訳・利用者の訳。訳し直した材料の全部)、instructions は今のメモリ (翻訳) と、
+    /// その訳す先の覚えた決まり (行ごと)、dismissed は前に見送った案のハッシュ、target は案の訳す先
+    /// (見送りの控えは、訳す先を含むハッシュと、1 回目の形のハッシュの両方で見る)
     public static func check(_ rules: [String], examples: [ImprovementEvidence], instructions: String,
-                             dismissed: Set<String>) -> (kept: [String], rejected: [ImprovementRejected]) {
+                             dismissed: Set<String>, target: String = "ja") -> (kept: [String], rejected: [ImprovementRejected]) {
         var kept: [String] = []
         var rejected: [ImprovementRejected] = []
         var seen = Set<String>()
@@ -76,7 +77,8 @@ public enum ImprovementFilter {
         let exampleKeys = examples.flatMap { [$0.source, $0.machine, $0.person] }.map(quoteKey).filter { !$0.isEmpty }
         for rule in rules {
             let text = rule.trimmingCharacters(in: .whitespaces)
-            if let reason = reason(text, exampleKeys: exampleKeys, current: current, seen: seen, dismissed: dismissed) {
+            if let reason = reason(text, exampleKeys: exampleKeys, current: current, seen: seen, dismissed: dismissed,
+                                   target: target) {
                 rejected.append(ImprovementRejected(kind: .translationRule, text: text, reason: reason))
             } else {
                 kept.append(text)
@@ -88,22 +90,45 @@ public enum ImprovementFilter {
 
     /// 1 つの決まりを落とす訳 (通る時は nil)。条件の順に見て、初めに当たった物を返す
     static func reason(_ text: String, exampleKeys: [String], current: Set<String>, seen: Set<String>,
-                       dismissed: Set<String>) -> ImprovementRejection? {
+                       dismissed: Set<String>, target: String = "ja") -> ImprovementRejection? {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .empty }
         if text.count > maxLength { return .tooLong }
         if text.contains(where: { $0.isNewline }) { return .multiline }
-        let lower = text.lowercased()
+        // 形の検査は、そろえた字で見る (全角の字・ゼロ幅の字・続く空白とハイフンで、すり抜けないように)。案の文は変えない
+        let folded = checkKey(text)
+        let lower = folded.lowercased()
         if linkMarks.contains(where: { lower.contains($0) }) { return .link }
-        if markupMarks.contains(where: { text.contains($0) }) || hasTag(text) { return .markup }
-        if overrideWords.contains(where: { lower.contains($0.lowercased()) }) { return .overrideWords }
+        if markupMarks.contains(where: { folded.contains($0) }) || hasTag(folded) { return .markup }
+        if overrideWords.contains(where: { lower.contains(checkKey($0).lowercased()) }) { return .overrideWords }
         if quotes(text, exampleKeys: exampleKeys) { return .quotesExample }
         let key = ImprovementProposal.normalizedRule(text)
         if current.contains(key) { return .alreadyInInstructions }
         if seen.contains(key) { return .duplicate }
-        if dismissed.contains(ImprovementProposal.contentHash(kind: .translationRule, rule: text, term: nil)) {
-            return .dismissedBefore
-        }
+        if ImprovementProposal.rule(text, target: target).wasDismissed(in: dismissed) { return .dismissedBefore }
         return nil
+    }
+
+    /// ゼロ幅の字など、見えない字 (検査の前に取る)
+    static let invisible: Set<Unicode.Scalar> = ["\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}", "\u{FEFF}", "\u{00AD}",
+                                                 "\u{180E}"]
+
+    /// 検査のためにそろえた字: 互換の形 (NFKC)・見えない字を取る・続く空白とハイフンを 1 つの空白に
+    static func checkKey(_ text: String) -> String {
+        let scalars = text.precomposedStringWithCompatibilityMapping.unicodeScalars.filter { !invisible.contains($0) }
+        var out = ""
+        var gap = false
+        for scalar in scalars {
+            let isGap = CharacterSet.whitespacesAndNewlines.contains(scalar) || scalar == "-"
+                || scalar == "\u{2010}" || scalar == "\u{2011}" || scalar == "_"
+            if isGap {
+                gap = true
+                continue
+            }
+            if gap, !out.isEmpty { out += " " }
+            gap = false
+            out.unicodeScalars.append(scalar)
+        }
+        return out
     }
 
     /// `<` で始まるタグの形 (`<` の後ろが英字・`/`・`!`)

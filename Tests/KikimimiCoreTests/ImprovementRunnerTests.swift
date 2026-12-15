@@ -257,10 +257,10 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertEqual(store.list().proposals.map(\.id), run.proposals.map(\.id))
     }
 
-    /// 見送ったハッシュの案は出ない
+    /// 見送ったハッシュの案は出ない (決まりは、1 回目の形 = 訳す先を含まないハッシュで残った見送りにも当たる)
     func testDismissedProposalsDoNotReturn() throws {
         let rule = "Use the plain form (da/dearu)."
-        try proposalStore.recordDismissed(ImprovementProposal.contentHash(kind: .translationRule, rule: rule, term: nil))
+        try proposalStore.recordDismissed(ImprovementProposal.legacyRuleHash(rule))
         try proposalStore.recordDismissed(ImprovementProposal.term(ImprovementTerm(source: "audit fee", translation: "監査手数料",
                                                                                    target: "ja")).contentHash)
         let g = ImprovementFixtures.generator(rules: "- \(rule)\n")

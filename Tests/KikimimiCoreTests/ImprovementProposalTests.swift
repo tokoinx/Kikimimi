@@ -249,7 +249,7 @@ final class ImprovementFilterTests: XCTestCase {
     /// 落とす条件の 1 つずつ (表にして回す)
     func testEachRejection() {
         let dismissedRule = "Prefer short sentences."
-        let dismissed: Set<String> = [ImprovementProposal.contentHash(kind: .translationRule, rule: dismissedRule, term: nil)]
+        let dismissed: Set<String> = [ImprovementProposal.contentHash(kind: .translationRule, rule: dismissedRule, term: nil, target: "ja")]
         let table: [(String, ImprovementRejection)] = [
             ("", .empty),
             ("   ", .empty),

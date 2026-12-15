@@ -183,7 +183,7 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
     public var target: String
     /// 元になった直し (3 つまで)
     public var evidence: [ImprovementEvidence]
-    /// 支えた直しの数
+    /// 支えた数。訳語の案 = 利用者が訳語に直した直しの数。決まりの案 = LLM に見せた組の数 (支えた直しの数ではない)
     public var support: Int
     /// 測った時の、翻訳の役目の指紋 (`ModelState.fingerprint(for: .translation)`)
     public var stateFingerprint: String
@@ -212,7 +212,7 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
         self.kind = kind
         self.rule = rule
         self.term = term
-        self.target = TranslationMemory.normalizedTarget(target)
+        self.target = TranslationTarget.known(target) ?? TranslationMemory.normalizedTarget(target)
         self.evidence = Array(evidence.prefix(Self.evidenceLimit))
         self.support = support
         self.stateFingerprint = stateFingerprint
@@ -221,7 +221,7 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
         self.status = status
         self.decided = decided
         self.versionBeforeAdoption = versionBeforeAdoption
-        contentHash = Self.contentHash(kind: kind, rule: rule, term: term)
+        contentHash = Self.contentHash(kind: kind, rule: rule, term: term, target: self.target)
     }
 
     /// 決まりの案を作る
@@ -248,16 +248,28 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
             .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    /// そろえた中身のハッシュ。決まり = そろえた文。訳語 = そろえた原語 + 訳す先 + そろえた訳語
-    public static func contentHash(kind: ImprovementKind, rule: String?, term: ImprovementTerm?) -> String {
+    /// そろえた中身のハッシュ。決まり = そろえた文 + 訳す先 (同じ文でも、訳す先が違えば別の案)。
+    /// 訳語 = そろえた原語 + 訳す先 + そろえた訳語。target は決まりだけが使う (訳語は、訳語の訳す先を使う)
+    public static func contentHash(kind: ImprovementKind, rule: String?, term: ImprovementTerm?, target: String) -> String {
         switch kind {
         case .translationRule:
-            return ModelDigest.sha256(normalizedRule(rule ?? ""))
+            let t = TranslationTarget.known(target) ?? TranslationMemory.normalizedTarget(target)
+            return ModelDigest.sha256(normalizedRule(rule ?? "") + "\u{1}" + t)
         case .term:
             guard let term else { return ModelDigest.sha256("") }
             return ModelDigest.sha256(normalizedTerm(term.source) + "\u{1}" + TranslationMemory.normalizedTarget(term.target)
                                       + "\u{1}" + normalizedTerm(term.translation))
         }
+    }
+
+    /// 1 回目の決まりのハッシュ (訳す先を含まない)。前の形で残った見送りは、どの訳す先の同じ文にも当たる
+    public static func legacyRuleHash(_ rule: String) -> String {
+        ModelDigest.sha256(normalizedRule(rule))
+    }
+
+    /// 前に見送ったか (今のハッシュか、決まりなら 1 回目の形のハッシュが、見送りの控えに在る)
+    public func wasDismissed(in dismissed: Set<String>) -> Bool {
+        dismissed.contains(contentHash) || (kind == .translationRule && dismissed.contains(Self.legacyRuleHash(rule ?? "")))
     }
 
     /// 決め終わったか (採用・見送り)

@@ -111,11 +111,12 @@ public enum ImprovementTerms {
 
     // MARK: 材料
 
-    /// 訳語を数える材料: 取り分けていない・訳す先が同じ・機械の訳が在る直し (新しい順に 500 件まで)
+    /// 訳語を数える材料: 取り分けていない・訳す先が同じ・機械の訳が在る直し (新しい順に 500 件まで)。
+    /// 訳す先は `TranslationTarget.known` でそろえる (知らないコードの直しは使わない)
     public static func materials(_ entries: [RememberedTranslation], target: String) -> [RememberedTranslation] {
-        let t = TranslationTarget.normalized(target)
+        guard let t = TranslationTarget.known(target) else { return [] }
         return Array(entries.filter {
-            !$0.heldOut && TranslationTarget.normalized($0.target) == t
+            !$0.heldOut && TranslationTarget.known($0.target) == t
                 && !($0.machine ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }.sorted { ($0.updated, $0.id.uuidString) > ($1.updated, $1.id.uuidString) }.prefix(materialLimit))
     }

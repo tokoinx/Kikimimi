@@ -38,6 +38,14 @@ public enum ImprovementPrompt {
 
     // MARK: 組を作る
 
+    /// 訳し直しで訳が付かなかった行の数 (人の訳が在る行のうち。組から外れる。知らせ `untranslated` に使う)
+    public static func untranslatedCount(_ part: ExamTranslationPart) -> Int {
+        part.lines.filter { line in
+            (line.output?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
+                && !(line.reference?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
+        }.count
+    }
+
     /// 訳し直した結果から、組を作る (近さの低い順)。訳が付かなかった行と、そろえた文が利用者の訳と同じ行は外す
     public static func pairs(from part: ExamTranslationPart) -> [ImprovementPair] {
         var out: [ImprovementPair] = []
@@ -67,8 +75,10 @@ public enum ImprovementPrompt {
         return shown
     }
 
+    /// 見せる文を整える: 改行を空白 1 つに畳み (`Person:` のような行で、組の形を偽れないように)、240 字で切る
     static func clip(_ text: String) -> String {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
         return t.count > textLimit ? String(t.prefix(textLimit)) : t
     }
 
@@ -112,6 +122,13 @@ public enum ImprovementPrompt {
     public static func prompt(language: UILanguage, target: String, pairs: [ImprovementPair]) -> LLMPrompt {
         LLMPrompt(system: system(language: language, target: target), user: user(target: target, pairs: pairs),
                   grammar: grammar, maxTokens: maxTokens, maxLineBytes: maxLineBytes)
+    }
+
+    /// 答えが途中で切れたか (NONE でなく、終わりが改行でない = 最後の行を書き切っていない。その行は読まない)
+    public static func isTruncated(_ output: String) -> Bool {
+        let t = output.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, t.trimmingCharacters(in: .whitespacesAndNewlines) != "NONE" else { return false }
+        return !t.hasSuffix("\n")
     }
 
     /// 答えを読む: `NONE` なら空。ほかは、書き切った行のうち「- 」で始まる物の、「- 」の後ろ

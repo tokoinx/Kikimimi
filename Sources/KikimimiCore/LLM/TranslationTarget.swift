@@ -15,6 +15,16 @@ public enum TranslationTarget {
         return code
     }
 
+    /// 覚えた決まり・案・道具の `--rule` に使う、訳す先のそろえ方。訳せる言語のコードなら、それ (小文字)。
+    /// `fr-FR`・`pt_BR` のような形は、初めの部分が訳せる言語なら、それにそろえる。ほかは nil (断る)。
+    /// `normalized` (知らないコードを既定の言語に寄せる) は、ほかの所が使うので変えない
+    public static func known(_ code: String?) -> String? {
+        guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !code.isEmpty else { return nil }
+        if all.contains(code) { return code }
+        let head = String(code.prefix { $0 != "-" && $0 != "_" })
+        return all.contains(head) ? head : nil
+    }
+
     /// LLM への指示文に入れる名前 (英語)
     public static func englishName(for code: String) -> String {
         switch code.lowercased() {

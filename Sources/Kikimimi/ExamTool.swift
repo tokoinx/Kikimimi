@@ -62,7 +62,8 @@ enum ExamTool {
         guard let examID = value("--exam"), let exam = BuiltInExams.exam(id: examID),
               rulesOnly != (modelPath != nil) else {
             log("usage: Kikimimi --exam <\(BuiltInExams.ids.joined(separator: "|"))> (--rules-only | --model <model.gguf>) [--cpu]"
-                + " [--report <out.json>] [--baseline <earlier report.json>]")
+                + " [--report <out.json>] [--baseline <earlier report.json>] [--roles <translation|audit>]"
+                + " [--instructions <text>] [--audit-instructions <text>] [--rule <target>=<text>]...")
             return 2
         }
         if let modelPath, !FileManager.default.fileExists(atPath: modelPath) {
@@ -85,7 +86,20 @@ enum ExamTool {
                 log("usage: --rule <target>=<text> (for example --rule en=Use the plain form.)")
                 return 2
             }
-            rules.append((String(raw[..<eq]), String(raw[raw.index(after: eq)...])))
+            // 訳す先は、訳せる言語のコードだけ (fr-FR は fr にそろえる。知らないコードは、既定の言語に寄せずに断る)
+            let code = String(raw[..<eq])
+            let text = String(raw[raw.index(after: eq)...])
+            guard let target = TranslationTarget.known(code) else {
+                log("EXAM FAILED: --rule: unknown target \(code) (known: " + TranslationTarget.all.joined(separator: ", ") + ")")
+                return 2
+            }
+            var check = TranslationMemory()
+            for r in rules { check.setRule(text: r.text, target: r.target) }
+            if case .failure(let reason) = check.setRule(text: text, target: target) {
+                log("EXAM FAILED: --rule \(target): the rule was not added (\(reason))")
+                return 2
+            }
+            rules.append((target, text))
         }
         let given = conditions(instructions: value("--instructions"), auditInstructions: value("--audit-instructions"),
                                rules: rules)
