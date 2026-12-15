@@ -178,7 +178,7 @@ final class ImprovementRunnerTests: XCTestCase {
                          previous: ExamResultStore? = nil) -> ImprovementRequest {
         ImprovementRequest(state: state, exams: exams, language: .ja, generator: generator, modelName: "fake.gguf",
                            proposals: proposalStore, results: resultStore, previousResults: previous, measure: measure,
-                           date: ImprovementFixtures.date, detector: nil)
+                           date: ImprovementFixtures.date, detector: nil, styleDetectors: [])
     }
 
     /// 1 回の翻訳で、目印の行を何回 LLM に送るか (偽の LLM は訳し直しをしないので、ふつう 1)
@@ -195,10 +195,11 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertFalse(run.cancelled)
         XCTAssertEqual(run.target, "ja")
         XCTAssertEqual(run.materialUsed, 7)
-        XCTAssertEqual(run.proposals.map(\.kind), [.translationRule, .term], "\(run.rejected)")
-        XCTAssertEqual(run.proposals.last?.term?.source, "audit fee")
-        XCTAssertEqual(run.proposals.last?.term?.translation, "監査手数料")
-        XCTAssertEqual(run.proposals.last?.support, 3)
+        // 並びは、見つけた物 → 訳語 → LLM の決まり (区切り H3)
+        XCTAssertEqual(run.proposals.map(\.kind), [.term, .translationRule], "\(run.rejected)")
+        XCTAssertEqual(run.proposals.first?.term?.source, "audit fee")
+        XCTAssertEqual(run.proposals.first?.term?.translation, "監査手数料")
+        XCTAssertEqual(run.proposals.first?.support, 3)
         for p in run.proposals {
             XCTAssertEqual(p.measurements.count, 1)
             XCTAssertTrue(p.measurements[0].verdict.wasRun, "\(p.measurements)")
@@ -206,7 +207,7 @@ final class ImprovementRunnerTests: XCTestCase {
             XCTAssertEqual(p.stateFingerprint, state().fingerprint(for: .translation))
         }
         XCTAssertEqual(run.proposals[0].measurements[0].beforeResultID, run.proposals[1].measurements[0].beforeResultID)
-        XCTAssertEqual(run.proposals.last?.measurements.first?.matchingLines, 1)
+        XCTAssertEqual(run.proposals.first?.measurements.first?.matchingLines, 1)
         // 前 1 回 + 案 2 つ
         let k = try callsPerRun(exam())
         XCTAssertGreaterThan(k, 0)
@@ -253,7 +254,7 @@ final class ImprovementRunnerTests: XCTestCase {
                                             shouldCancel: { !store.list().proposals.isEmpty })
         XCTAssertTrue(run.cancelled)
         XCTAssertTrue(run.notices.contains(.cancelled))
-        XCTAssertEqual(run.proposals.map(\.kind), [.translationRule])
+        XCTAssertEqual(run.proposals.map(\.kind), [.term], "the first one (terms come before LLM rules)")
         XCTAssertEqual(store.list().proposals.map(\.id), run.proposals.map(\.id))
     }
 
@@ -400,7 +401,7 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertTrue(g.prompts.filter(ImprovementFixtures.isTranslation).contains { $0.user.contains("QZXMARKER") })
         // 依頼の文は、固定の英語 (画面の言語の名前と、訳す先の名前だけが入る)
         XCTAssertEqual(rulePrompts.first { $0.system.hasPrefix("You study") }?.system,
-                       ImprovementPrompt.system(language: .ja, target: "ja"))
+                       ImprovementPrompt.system(language: .ja, target: "ja", version: ImprovementPrompt.defaultVersion))
         XCTAssertTrue(ImprovementPrompt.system(language: .en, target: "ko").contains("written in English"))
         XCTAssertTrue(ImprovementPrompt.system(language: .en, target: "ko").contains("translating into Korean"))
     }

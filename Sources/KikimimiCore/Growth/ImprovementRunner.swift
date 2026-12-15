@@ -6,10 +6,12 @@ import Foundation
     case material
     /// 材料を、今の状態で訳し直す
     case retranslate
-    /// 決まりの案を書かせる
-    case rules
+    /// 書き方の癖を、見つける仕組みで数える (LLM は使わない)
+    case detect
     /// 訳語の案を数える (原語を軸に。LLM は使わない)
     case terms
+    /// 決まりの案を書かせる
+    case rules
     /// 元になった文での確かめ (案を当てて、材料の文を訳し直す)
     case materialCheck
     /// 前 (今の状態) の結果を走らせる
@@ -48,6 +50,8 @@ public struct ImprovementProgress: Equatable, Sendable {
     case rulesFull(count: Int, characters: Int)
     /// 覚えた訳を使う設定が切なので、訳語の案は作らなかった
     case termsNeedReuse
+    /// 今回落ちた案と同じ中身の、決めていない古い案を、置き場から消した (消した数)
+    case removedStale(count: Int)
     /// 中止した (測り終えた案だけを残した)
     case cancelled
 }
@@ -76,10 +80,18 @@ public struct ImprovementRequest {
     /// 案の作った日
     public var date: Date
     public var detector: LanguageDetector?
+    /// 決まりを書かせる依頼の版 (既定は `ImprovementPrompt.defaultVersion`)
+    public var promptVersion: ImprovementPromptVersion
+    /// LLM に決まりを書かせるか (false なら、見つける仕組みと訳語だけ。道具の `--no-llm-rules`)
+    public var llmRules: Bool
+    /// 使う見つける仕組み (既定は全部。訳す先に当てはまる物だけが動く)
+    public var styleDetectors: [StyleDetector]
 
     public init(state: ModelState, exams: [ExamSet], language: UILanguage, generator: any TextGenerating, modelName: String,
                 proposals: ImprovementProposalStore, results: ExamResultStore, previousResults: ExamResultStore? = nil,
-                measure: Bool = true, date: Date = Date(), detector: LanguageDetector? = LLMEval.defaultLanguageDetector) {
+                measure: Bool = true, date: Date = Date(), detector: LanguageDetector? = LLMEval.defaultLanguageDetector,
+                promptVersion: ImprovementPromptVersion = ImprovementPrompt.defaultVersion, llmRules: Bool = true,
+                styleDetectors: [StyleDetector] = StyleDetector.all) {
         self.state = state
         self.exams = exams
         self.language = language
@@ -91,6 +103,9 @@ public struct ImprovementRequest {
         self.measure = measure
         self.date = date
         self.detector = detector
+        self.promptVersion = promptVersion
+        self.llmRules = llmRules
+        self.styleDetectors = styleDetectors
     }
 }
 
@@ -114,6 +129,12 @@ public struct ImprovementRun: Codable, Sendable {
     public var ruleSystem: String?
     public var ruleUser: String?
     public var rawAnswer: String?
+    /// 決まりを書かせた依頼の版 (書かせなかった時は nil)
+    public var promptVersion: Int?
+    /// 見つける仕組みが見つけた物 (落とした物も含む)
+    public var styleFindings: [StyleFinding] = []
+    /// 置き場から消した、もう要らない古い案の数
+    public var removedStale = 0
     /// 原語を軸に数えて見つけた訳語 (落とした物も含む。C の多い順)
     public var termFindings: [ImprovementTerms.Finding] = []
     /// 同じ長さの訳語の候補が残り、見送った原語
@@ -130,7 +151,7 @@ public struct ImprovementRun: Codable, Sendable {
     public init() {}
 }
 
-/// 自己改善の 1 回: 材料 → 訳し直し → 決まりの案 → 訳語の案 → 検査 → 案ごとに測る
+/// 自己改善の 1 回: 材料 → 訳し直し → 見つける仕組み → 訳語の案 → 決まりの案 (LLM) → 検査 → 案ごとに測る
 public enum ImprovementRunner {
     /// かかる時間の見積もり (純粋な関数): (訳し直す行 + (前 + 案の数) × 問題集の翻訳の行) × 秒/行 (`ExamEstimate`)
     public static func estimatedSeconds(materialLines: Int, proposals: Int, exams: [ExamSet], modelBytes: Int64?,
@@ -216,52 +237,64 @@ public enum ImprovementRunner {
 
         let dismissed = request.proposals.dismissedHashes()
         let fingerprint = state.fingerprint(for: .translation)
-        var made: [ImprovementProposal] = []
+        // 1 回に出す案の並び: 見つけた物 → 訳語 → LLM の決まり
+        var detected: [ImprovementProposal] = []
+        var termMade: [ImprovementProposal] = []
+        var llmMade: [ImprovementProposal] = []
+        // 今回落ちた案のハッシュのうち、置き場に new のまま残る古い案を消す物 (もう要らない案。区切り H3)
+        var stale = Set<String>()
+        // もう在る物: メモリ (翻訳) と、その訳す先の覚えた決まり
+        let learned = state.memory.ruleList(target: target)
+        let current = ([state.string(.translationInstructions)] + learned.map(\.text)).joined(separator: "\n")
+        let currentKeys = Set(ImprovementFilter.instructionLines(current).map(ImprovementProposal.normalizedRule))
+        // 訳す先 T の、取り分けていない直し (G と同じ材料。例の候補と、見つける仕組みの利用者の訳)
+        let corrections = ImprovementTerms.materials(state.memory.sentences, target: target)
+        let correctionPairs = corrections.map {
+            ImprovementEvidence(source: $0.source, machine: $0.machine ?? "", person: $0.translation)
+        }
+        let detectors = request.styleDetectors.filter { $0.applies(to: target) }
 
-        // 決まりの案
-        progress(.rules)
-        try clock.timed(.rules) {
-            guard pairs.count >= ImprovementPrompt.pairMinimum else {
-                // 訳せなかった行が在る時は、その知らせ (untranslated) を先に出してある
-                out.notices.append(.nearlySame(pairs: pairs.count))
-                return
-            }
-            let shown = ImprovementPrompt.shownPairs(pairs, language: request.language, target: target, generator: generator)
-            out.shownPairs = shown
-            guard shown.count >= ImprovementPrompt.pairMinimum else {
-                out.notices.append(.promptTooLong)
-                return
-            }
-            let prompt = ImprovementPrompt.prompt(language: request.language, target: target, pairs: shown)
-            out.ruleSystem = prompt.system
-            out.ruleUser = prompt.user
-            let answer = try generator.generate(prompt, shouldCancel: shouldCancel)
-            out.rawAnswer = answer
-            if ImprovementPrompt.isTruncated(answer) { out.notices.append(.answerTruncated) }
-            // 例の長い引用は、見せた組だけでなく、訳し直した材料の全部 (原文・今の訳・利用者の訳) と比べる
-            let examples = retranslated.lines.map {
-                ImprovementEvidence(source: $0.source, machine: $0.output ?? "", person: $0.reference ?? "")
-            }
-            // もう在る物: メモリ (翻訳) と、その訳す先の覚えた決まり
-            let current = ([state.string(.translationInstructions)] + state.memory.ruleList(target: target).map(\.text))
-                .joined(separator: "\n")
-            let parsed = ImprovementPrompt.parse(answer)
-            let checked = ImprovementFilter.check(parsed, examples: examples, instructions: current, dismissed: dismissed,
-                                                  target: target)
-            out.rejected += checked.rejected
-            if !parsed.isEmpty, checked.kept.isEmpty { out.notices.append(.allRulesFiltered(count: checked.rejected.count)) }
-            for rule in checked.kept {
-                var p = ImprovementProposal.rule(rule, target: target, created: request.date)
-                p.evidence = Array(shown.prefix(ImprovementProposal.evidenceLimit).map(\.evidence))
-                // 決まりの案の support は、LLM に見せた組の数 (支えた直しの数ではない)
-                p.support = shown.count
+        // 見つける仕組み (コードが数える。LLM は使わない)
+        progress(.detect)
+        clock.timed(.detect) {
+            // 機械の訳は、訳し直した今の訳 (在る行だけ)。5 件に満たない時は、直す前の機械の訳
+            let now = retranslated.lines.compactMap { $0.output?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            let machine = now.count >= StyleDetector.endingsMinimum ? now : corrections.compactMap(\.machine)
+            let input = StyleInput(person: corrections.map(\.translation), machine: machine)
+            for d in detectors {
+                guard let finding = d.detect(input, target: target) else { continue }
+                out.styleFindings.append(finding)
+                var p = ImprovementProposal.rule(finding.text, target: target, created: request.date)
+                // 同じ出どころの決まりが、もう在る時は、案を出さない (逆の向きは、当てる時に置き換える)
+                if learned.contains(where: { $0.origin == finding.origin }) {
+                    out.rejected.append(ImprovementRejected(kind: .translationRule, text: finding.text, reason: .sameOrigin))
+                    stale.insert(p.contentHash)
+                    continue
+                }
+                if currentKeys.contains(ImprovementProposal.normalizedRule(finding.text)) {
+                    out.rejected.append(ImprovementRejected(kind: .translationRule, text: finding.text,
+                                                            reason: .alreadyInInstructions))
+                    stale.insert(p.contentHash)
+                    continue
+                }
+                if p.wasDismissed(in: dismissed) {
+                    out.rejected.append(ImprovementRejected(kind: .translationRule, text: finding.text, reason: .dismissedBefore))
+                    continue
+                }
+                // 例は、見つけた書き方に当たる利用者の訳から選ぶ
+                let chosen = ImprovementExamples.choose(correctionPairs, target: target, matching: finding.matches)
+                p.examples = chosen.map(ImprovementExamples.example)
+                p.evidence = Array(chosen.prefix(ImprovementProposal.evidenceLimit))
+                p.detector = finding.origin
+                p.detected = ImprovementDetectedCounts(finding)
+                p.support = finding.personHits
                 p.stateFingerprint = fingerprint
-                made.append(p)
+                detected.append(p)
             }
         }
-        if shouldCancel() { throw LLMError.cancelled }
 
-        // 訳語の案 (原語を軸に数える。LLM は使わない)
+        // 訳語の案 (原語を軸に数える。LLM は使わない)。LLM の決まりの検査 (sameAsTerm) に使うので、先に数える
         progress(.terms)
         clock.timed(.terms) {
             guard state.bool(.reuseTranslationMemory) else {
@@ -281,24 +314,26 @@ public enum ImprovementRunner {
                 guard accepted < ImprovementTerms.maxProposals else { break }
                 let text = finding.source + " => " + finding.translation
                 let existing = state.memory.terms.first { $0.matches(source: finding.source, target: target) }
+                let term = ImprovementTerm(source: finding.source, translation: finding.translation, target: target,
+                                           replacing: existing.map(\.translation))
+                var p = ImprovementProposal.term(term, created: request.date)
                 if let existing, ImprovementProposal.normalizedTerm(existing.translation)
                     == ImprovementProposal.normalizedTerm(finding.translation) {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .alreadyInDictionary))
+                    stale.insert(p.contentHash)
                     continue
                 }
                 // 用語集 (語彙のヒント) に、その訳語がもう在る
                 if glossary.range(of: finding.translation, options: .caseInsensitive) != nil {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .alreadyInDictionary))
+                    stale.insert(p.contentHash)
                     continue
                 }
-                let term = ImprovementTerm(source: finding.source, translation: finding.translation, target: target,
-                                           replacing: existing.map(\.translation))
-                var p = ImprovementProposal.term(term, created: request.date)
                 if p.wasDismissed(in: dismissed) {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .dismissedBefore))
                     continue
                 }
-                if made.contains(where: { $0.contentHash == p.contentHash }) {
+                if termMade.contains(where: { $0.contentHash == p.contentHash }) {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .duplicate))
                     continue
                 }
@@ -308,19 +343,114 @@ public enum ImprovementRunner {
                 }
                 p.support = finding.support
                 p.stateFingerprint = fingerprint
-                made.append(p)
+                termMade.append(p)
                 accepted += 1
             }
         }
+        if shouldCancel() { throw LLMError.cancelled }
+
+        // LLM が書く決まりの案
+        if request.llmRules {
+            progress(.rules)
+            try clock.timed(.rules) {
+                let version = request.promptVersion
+                out.promptVersion = version.rawValue
+                guard pairs.count >= ImprovementPrompt.pairMinimum else {
+                    // 訳せなかった行が在る時は、その知らせ (untranslated) を先に出してある
+                    out.notices.append(.nearlySame(pairs: pairs.count))
+                    return
+                }
+                let phrases = version == .v1 ? [] : detectors.map(\.exclusionPhrase)
+                let shown = ImprovementPrompt.shownPairs(pairs, language: request.language, target: target, generator: generator,
+                                                         version: version, exclusions: phrases)
+                out.shownPairs = shown
+                guard shown.count >= ImprovementPrompt.pairMinimum else {
+                    out.notices.append(.promptTooLong)
+                    return
+                }
+                let prompt = ImprovementPrompt.prompt(language: request.language, target: target, pairs: shown,
+                                                      version: version, exclusions: phrases)
+                out.ruleSystem = prompt.system
+                out.ruleUser = prompt.user
+                let answer = try generator.generate(prompt, shouldCancel: shouldCancel)
+                out.rawAnswer = answer
+                if ImprovementPrompt.isTruncated(answer) { out.notices.append(.answerTruncated) }
+                // 3 版: 行の終わりの番号を取り、決まりの文から外す。3 つに満たない決まりは落とす
+                var parsed: [String] = []
+                var numbersOf: [String: [Int]] = [:]
+                var noSupport: [ImprovementRejected] = []
+                for line in ImprovementPrompt.parse(answer) {
+                    guard version == .v3 else {
+                        parsed.append(line)
+                        continue
+                    }
+                    let split = ImprovementPrompt.splitNumbers(line, pairCount: shown.count)
+                    guard split.numbers.count >= ImprovementPrompt.numberedMinimum else {
+                        noSupport.append(ImprovementRejected(kind: .translationRule, text: line, reason: .noSupport))
+                        continue
+                    }
+                    parsed.append(split.text)
+                    numbersOf[split.text] = split.numbers
+                }
+                out.rejected += noSupport
+                // 例の長い引用は、見せた組だけでなく、訳し直した材料の全部 (原文・今の訳・利用者の訳) と比べる
+                let examples = retranslated.lines.map {
+                    ImprovementEvidence(source: $0.source, machine: $0.output ?? "", person: $0.reference ?? "")
+                }
+                let terms = out.termFindings.map { ImprovementTerm(source: $0.source, translation: $0.translation, target: target) }
+                let checked = ImprovementFilter.check(parsed, examples: examples, instructions: current, dismissed: dismissed,
+                                                      target: target, covered: detectors.flatMap(\.coveredWords),
+                                                      promptExampleWords: version == .v1 ? []
+                                                          : ImprovementFilter.promptExampleWords(target: target),
+                                                      terms: terms)
+                out.rejected += checked.rejected
+                for r in checked.rejected where r.reason == .alreadyInInstructions {
+                    stale.insert(ImprovementProposal.rule(r.text, target: target).contentHash)
+                }
+                if !parsed.isEmpty || !noSupport.isEmpty, checked.kept.isEmpty {
+                    out.notices.append(.allRulesFiltered(count: checked.rejected.count + noSupport.count))
+                }
+                for (i, rule) in checked.kept.enumerated() {
+                    guard i < ImprovementPrompt.llmRuleLimit else {
+                        out.rejected.append(ImprovementRejected(kind: .translationRule, text: rule, reason: .overLimit))
+                        continue
+                    }
+                    var p = ImprovementProposal.rule(rule, target: target, created: request.date)
+                    switch version {
+                    case .v1:
+                        // 1 版: 例は付けない。support は LLM に見せた組の数 (支えた直しの数ではない)
+                        p.evidence = Array(shown.prefix(ImprovementProposal.evidenceLimit).map(\.evidence))
+                        p.support = shown.count
+                    case .v2:
+                        // 2 版: 例は、LLM に見せた組から選ぶ (条件なし)。取れなければ例なし
+                        let chosen = ImprovementExamples.choose(shown.map(\.evidence), target: target)
+                        p.examples = chosen.isEmpty ? nil : chosen.map(ImprovementExamples.example)
+                        p.evidence = Array(shown.prefix(ImprovementProposal.evidenceLimit).map(\.evidence))
+                        p.support = shown.count
+                    case .v3:
+                        // 3 版: 挙げた組が、元になった直し。support = 挙げた組の数。例は、挙げた組から選ぶ (条件なし)
+                        let listed = (numbersOf[rule] ?? []).map { shown[$0 - 1].evidence }
+                        let chosen = ImprovementExamples.choose(listed, target: target)
+                        p.examples = chosen.isEmpty ? nil : chosen.map(ImprovementExamples.example)
+                        p.evidence = Array(listed.prefix(ImprovementProposal.evidenceLimit))
+                        p.support = listed.count
+                    }
+                    p.stateFingerprint = fingerprint
+                    llmMade.append(p)
+                }
+            }
+            if shouldCancel() { throw LLMError.cancelled }
+        }
+        let made = detected + termMade + llmMade
         // 測らない時は、作った案を返す (置き場には書かない)
         guard request.measure else {
             out.proposals = made
             return
         }
-        if shouldCancel() { throw LLMError.cancelled }
 
         // 案ごとに測る (測り終えた案だけを、置き場に書き、out.proposals に足す)。
-        // 同じ中身の案が、決めていないまま置き場に在る時は、新しく作らず、その案の測りを新しくする (id と作った日はそのまま)
+        // 同じ中身の案が、決めていないまま置き場に在る時は、新しく作らず、その案の測りを新しくする (id と作った日はそのまま。
+        // 例と数は、この回の物に新しくする)
         let waiting = request.proposals.list().proposals.filter { !$0.isDecided }
         var baselines: [String: ExamResult] = [:]
         for (index, original) in made.enumerated() {
@@ -344,10 +474,12 @@ public enum ImprovementRunner {
                                       exclusions: exclusions, request: request, shouldCancel: shouldCancel,
                                       progress: { progress(.materialCheck, $0, index: index + 1, count: made.count) })
                 }
-                p.materialCheck = check
-                if p.kind == .term, let check, let before = check.usedBefore, check.lines > 0, before == check.lines {
+                p.materialCheck = check?.check
+                if let style = check?.style { p.styleCheck = [style] }
+                if p.kind == .term, let c = check?.check, let before = c.usedBefore, c.lines > 0, before == c.lines {
                     out.rejected.append(ImprovementRejected(kind: .term, text: (p.term?.source ?? "") + " => "
                                                             + (p.term?.translation ?? ""), reason: .alreadyUsed))
+                    stale.insert(p.contentHash)
                     continue
                 }
                 for exam in request.exams {
@@ -355,7 +487,8 @@ public enum ImprovementRunner {
                         let m = try measure(p, exam: exam, role: role, before: state, after: after, request: request,
                                             baselines: &baselines, clock: clock, shouldCancel: shouldCancel,
                                             progress: { progress($0, $1, index: index + 1, count: made.count) })
-                        p.measurements.append(m)
+                        p.measurements.append(m.measurement)
+                        if let style = m.style { p.styleCheck = (p.styleCheck ?? []) + [style] }
                     }
                 }
             }
@@ -363,22 +496,47 @@ public enum ImprovementRunner {
             try request.proposals.save(p)
             out.proposals.append(p)
         }
+        // もう要らなくなった古い案 (今回落ちた案と同じハッシュで、置き場に new のまま在る物) を消す。採った・見送った案は触らない
+        let kept = Set(out.proposals.map(\.id))
+        var removed = 0
+        for old in waiting where stale.contains(old.contentHash) && !kept.contains(old.id) {
+            try request.proposals.delete(old.id)
+            removed += 1
+        }
+        if removed > 0 {
+            out.removedStale = removed
+            out.notices.append(.removedStale(count: removed))
+        }
     }
 
     /// 訳語の確かめに使う、材料の文の数の上限 (新しい順)
     public static let termCheckLimit = 8
+    /// 決まりの確かめで、例の組を外した後に要る行の数
+    public static let materialCheckMinimum = 3
 
     /// 元になった文での確かめ (案を作るのに使った文での数なので、良く出やすい。判定は付けない)。
     /// 決まり: 材料の文 (訳し直した物) を、案を当てた状態でもう 1 度訳し、利用者の訳との近さの平均の前 → 後と、
     /// 近づいた行・遠ざかった行の数 (1.0 を超えた差)。
+    /// 決まりに例が在る時は、例に使った組を外して測る (依頼の文に入っている文で測ると、良く出るため)。外して 3 行に満たない時は、
+    /// 測らずに、行の数と外した数だけを返す。見つけた案は、書き方に当たった行の数の前 → 後も返す。
     /// 訳語: 原語を含む材料の文 (新しい順に 8 件まで) を、前の状態と案を当てた状態で訳し、訳語が訳に入っている行の数の前 → 後
     static func materialCheck(_ p: ImprovementProposal, before: ModelState, after: ModelState,
-                              retranslated: ExamTranslationPart, materialExam: ExamSet, exclusions: [ExamLedgerExclusion],
+                              retranslated: ExamTranslationPart, materialExam full: ExamSet, exclusions: [ExamLedgerExclusion],
                               request: ImprovementRequest, shouldCancel: () -> Bool,
-                              progress: (ExamRunner.Progress) -> Void) throws -> ImprovementMaterialCheck? {
+                              progress: (ExamRunner.Progress) -> Void) throws
+        -> (check: ImprovementMaterialCheck, style: ImprovementStyleCount?)? {
         switch p.kind {
         case .translationRule:
-            guard !materialExam.translation.isEmpty else { return nil }
+            guard !full.translation.isEmpty else { return nil }
+            let held = Set((p.examples ?? []).map(TranslationRule.cleanedExample))
+            let cases = full.translation.filter { c in
+                !(c.references ?? []).contains { held.contains(TranslationRule.cleanedExample($0)) }
+            }
+            let excluded = full.translation.count - cases.count
+            if !held.isEmpty, cases.count < materialCheckMinimum {
+                return (ImprovementMaterialCheck(lines: cases.count, excludedExamples: excluded), nil)
+            }
+            let materialExam = ExamSet(id: full.id, translation: cases, ledgerExclusions: full.ledgerExclusions)
             let again = try ExamRunner.runTranslation(materialExam, conditions: ExamConditions(state: after),
                                                       generator: request.generator, detector: request.detector,
                                                       shouldCancel: shouldCancel, onProgress: progress)
@@ -395,9 +553,20 @@ public enum ImprovementRunner {
             guard !keys.isEmpty else { return nil }
             let avgA = keys.reduce(0) { $0 + (a[$1] ?? 0) } / Double(keys.count)
             let avgB = keys.reduce(0) { $0 + (b[$1] ?? 0) } / Double(keys.count)
-            return ImprovementMaterialCheck(lines: keys.count, closenessBefore: avgA, closenessAfter: avgB,
-                                            closer: keys.filter { (b[$0] ?? 0) - (a[$0] ?? 0) > 1.0 }.count,
-                                            farther: keys.filter { (a[$0] ?? 0) - (b[$0] ?? 0) > 1.0 }.count)
+            let check = ImprovementMaterialCheck(lines: keys.count, closenessBefore: avgA, closenessAfter: avgB,
+                                                 closer: keys.filter { (b[$0] ?? 0) - (a[$0] ?? 0) > 1.0 }.count,
+                                                 farther: keys.filter { (a[$0] ?? 0) - (b[$0] ?? 0) > 1.0 }.count,
+                                                 excludedExamples: held.isEmpty ? nil : excluded)
+            // 書き方の数 (見つけた案だけ): 同じ行の、前の訳と後の訳で、見つけた書き方に当たった数
+            var style: ImprovementStyleCount?
+            if let origin = p.detector {
+                let keySet = Set(keys)
+                func hits(_ part: ExamTranslationPart) -> Int {
+                    part.lines.filter { keySet.contains($0.caseID) && StyleDetector.matches(origin: origin, $0.output ?? "") }.count
+                }
+                style = ImprovementStyleCount(place: "material", before: hits(retranslated), after: hits(again), lines: keys.count)
+            }
+            return (check, style)
         case .term:
             guard let term = p.term else { return nil }
             let entries = ImprovementTerms.materials(before.memory.sentences, target: term.target)
@@ -419,7 +588,7 @@ public enum ImprovementRunner {
             let usedBefore = try used(before)
             // 前から全部で使っている時は、後を訳さない (案を落とすので)
             let usedAfter = usedBefore == entries.count ? usedBefore : try used(after)
-            return ImprovementMaterialCheck(lines: entries.count, usedBefore: usedBefore, usedAfter: usedAfter)
+            return (ImprovementMaterialCheck(lines: entries.count, usedBefore: usedBefore, usedAfter: usedAfter), nil)
         }
     }
 
@@ -431,23 +600,32 @@ public enum ImprovementRunner {
             .reduce(0) { $0 + $1.lines.filter { TermPair.occurs(term.source, in: $0) }.count }
     }
 
+    /// 判定の決め方: あなたの問題集 (見本の訳 = 利用者の訳) は点検と近さ、ほか (標準の問題集など) は点検の数だけ
+    public static func basis(for exam: ExamSet) -> ImprovementVerdictBasis {
+        exam.id == OwnExamBuilder.examID ? .checksAndCloseness : .checksOnly
+    }
+
     /// 案 1 つを、問題集 1 つ・役目 1 つで測る。翻訳は、案の訳す先へ訳す問題だけに絞る
-    /// (ほかの訳す先の依頼の文は変わらないので、走らせない)。問題が 0 なら `noCases`
+    /// (ほかの訳す先の依頼の文は変わらないので、走らせない)。問題が 0 なら `noCases`。
+    /// 見つけた案の翻訳は、書き方に当たった行の数の前 → 後も返す
     private static func measure(_ p: ImprovementProposal, exam full: ExamSet, role: ModelRole, before: ModelState,
                                 after: ModelState, request: ImprovementRequest, baselines: inout [String: ExamResult],
                                 clock: Clock, shouldCancel: () -> Bool,
-                                progress: (ImprovementStage, ExamRunner.Progress?) -> Void) throws -> ImprovementMeasurement {
+                                progress: (ImprovementStage, ExamRunner.Progress?) -> Void) throws
+        -> (measurement: ImprovementMeasurement, style: ImprovementStyleCount?) {
         let exam = role == .translation ? full.translationOnly(target: p.target) : full
+        let basis = basis(for: full)
         var m = ImprovementMeasurement(examID: exam.id, examFingerprint: exam.fingerprint, role: role, verdict: .noCases)
         m.lineCount = exam.lines(for: role)
         m.referenceOnly = exam.isReferenceOnly(role)
-        guard exam.cases(for: role) > 0 else { return m }
+        m.basis = basis
+        guard exam.cases(for: role) > 0 else { return (m, nil) }
         if p.kind == .term, role == .translation, let term = p.term {
             let lines = matchingLines(term, in: exam)
             m.matchingLines = lines
             guard lines > 0 else {
                 m.verdict = .noMatchingLines
-                return m
+                return (m, nil)
             }
         }
         // 前 (今の状態) の結果: 同じ回の中では必ず使い回し、無ければ置き場から探し、それでも無ければ 1 回走らせる
@@ -478,13 +656,18 @@ public enum ImprovementRunner {
         try request.results.save(result)
         m.beforeResultID = baseline.id
         m.afterResultID = result.id
-        if let c = ExamComparison.compare(before: baseline, after: result).first(where: { $0.role == role }) {
-            m.verdict = ImprovementVerdict(c.verdict)
-            m.changes = c.changes.map(ImprovementCountChange.init)
-        } else {
-            m.verdict = .notComparable
+        // 標準の問題集は、点検の数だけで判定する (chrF の数は、変わった数として残す)
+        let c = ExamComparison.compare(role: role, before: baseline, after: result, closeness: basis == .checksAndCloseness)
+        m.verdict = ImprovementVerdict(c.verdict)
+        m.changes = c.changes.map(ImprovementCountChange.init)
+        var style: ImprovementStyleCount?
+        if let origin = p.detector, role == .translation, let a = baseline.translation, let b = result.translation {
+            func hits(_ part: ExamTranslationPart) -> Int {
+                part.lines.filter { StyleDetector.matches(origin: origin, $0.output ?? "") }.count
+            }
+            style = ImprovementStyleCount(place: full.id, before: hits(a), after: hits(b), lines: b.lines.count)
         }
-        return m
+        return (m, style)
     }
 
     /// 役目 1 つを、状態の条件で走らせた結果

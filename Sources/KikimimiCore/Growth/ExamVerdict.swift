@@ -79,14 +79,29 @@ public enum ExamComparison {
 
     /// 翻訳の「良くなった」(悪くなった所が無い時に見る): 訳す先のどれかで、訳せた・その言語・数・語が増えた、
     /// 写し・繰り返しが減った、chrF が 1.0 を超えて上がった (`tools/translation-eval/evaluate.py` と同じ幅)
-    static func translationIsBetter(_ now: [String: TranslationEvalScore], than before: [String: TranslationEvalScore]) -> Bool {
+    static func translationIsBetter(_ now: [String: TranslationEvalScore], than before: [String: TranslationEvalScore],
+                                    closeness: Bool = true) -> Bool {
         for (target, a) in now {
             guard let b = before[target] else { continue }
             if a.translated > b.translated || a.inTarget > b.inTarget || a.numbersKept > b.numbersKept
                 || a.termsKept > b.termsKept || a.copied < b.copied || a.repeated < b.repeated {
                 return true
             }
-            if let x = a.chrF, let y = b.chrF, x > y + LLMEval.chrFTolerance { return true }
+            if closeness, let x = a.chrF, let y = b.chrF, x > y + LLMEval.chrFTolerance { return true }
+        }
+        return false
+    }
+
+    /// 翻訳の「悪くなった」を、点検の数だけで見る (chrF は見ない。案の測りの、標準の問題集の判定)
+    static func translationChecksWorse(_ now: [String: TranslationEvalScore],
+                                       than before: [String: TranslationEvalScore]) -> Bool {
+        for (target, a) in now {
+            guard let b = before[target] else { continue }
+            if a.lines != b.lines || a.cases != b.cases { return true }
+            if a.translated < b.translated || a.inTarget < b.inTarget || a.numbersKept < b.numbersKept
+                || a.termsKept < b.termsKept || a.copied > b.copied || a.repeated > b.repeated {
+                return true
+            }
         }
         return false
     }
@@ -97,7 +112,10 @@ public enum ExamComparison {
         return roles.map { compare(role: $0, before: before, after: after) }
     }
 
-    static func compare(role: ModelRole, before: ExamResult, after: ExamResult) -> ExamRoleComparison {
+    /// closeness が false の時、翻訳の判定は点検の数だけで決める (chrF の数は、変わった数としては残す)。
+    /// 段 2 のテストの比べ (`compare(before:after:)`) は、いつも true
+    static func compare(role: ModelRole, before: ExamResult, after: ExamResult,
+                        closeness: Bool = true) -> ExamRoleComparison {
         func notComparable(_ reason: ExamVerdict.Reason) -> ExamRoleComparison {
             ExamRoleComparison(role: role, verdict: .notComparable(reason), changes: [], lines: [])
         }
@@ -124,8 +142,10 @@ public enum ExamComparison {
                 return notComparable(.differentSize(casesBefore: b.cases, casesAfter: a.cases, linesBefore: b.lineCount,
                                                    linesAfter: a.lineCount))
             }
-            let worse = !LLMEval.translationRegressions(a.byTarget, baseline: b.byTarget).isEmpty
-            let verdict: ExamVerdict = worse ? .worse : (translationIsBetter(a.byTarget, than: b.byTarget) ? .better : .same)
+            let worse = closeness ? !LLMEval.translationRegressions(a.byTarget, baseline: b.byTarget).isEmpty
+                : translationChecksWorse(a.byTarget, than: b.byTarget)
+            let verdict: ExamVerdict = worse ? .worse
+                : (translationIsBetter(a.byTarget, than: b.byTarget, closeness: closeness) ? .better : .same)
             return ExamRoleComparison(role: role, verdict: verdict, changes: translationChanges(a.byTarget, b.byTarget),
                                       lines: translationLineChanges(before: b.lines, after: a.lines))
         case .transcription, .chat:

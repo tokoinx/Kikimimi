@@ -124,6 +124,8 @@ public struct ImprovementMeasurement: Codable, Hashable, Sendable {
     /// 測った行の数と、行が少なくて「参考」か (`ExamTiming.referenceLineMinimum` より少ない)。1 回目の案には無い
     public var lineCount: Int?
     public var referenceOnly: Bool?
+    /// 判定の決め方 (区切り H3。前の案には無い)。標準の問題集は点検の数だけ、あなたの問題集は点検と近さ (chrF)
+    public var basis: ImprovementVerdictBasis?
 
     public init(examID: String, examFingerprint: String, role: ModelRole, verdict: ImprovementVerdict,
                 matchingLines: Int? = nil, beforeResultID: String? = nil, afterResultID: String? = nil,
@@ -139,6 +141,46 @@ public struct ImprovementMeasurement: Codable, Hashable, Sendable {
     }
 }
 
+/// 案の測りの判定の決め方
+@frozen public enum ImprovementVerdictBasis: String, Codable, Sendable {
+    /// 点検の数だけ (訳せた・その言語・数・語・写し・繰り返し)。標準の問題集 (見本の訳は、作った側の書き方なので、
+    /// 書き方の決まりが狙いどおりに効いても、近さは下がりうる)
+    case checksOnly
+    /// 点検の数と、近さ (chrF の 1.0 を超える動き)。あなたの問題集 (見本の訳 = 利用者の訳)
+    case checksAndCloseness
+}
+
+/// 書き方に当たった行の数 (前 → 後) と、数えた行の数
+public struct ImprovementStyleCount: Codable, Hashable, Sendable {
+    /// 数えた所 (`material` = 元になった文での確かめ、ほかは問題集の id)
+    public var place: String
+    public var before: Int
+    public var after: Int
+    public var lines: Int
+
+    public init(place: String, before: Int, after: Int, lines: Int) {
+        self.place = place
+        self.before = before
+        self.after = after
+        self.lines = lines
+    }
+}
+
+/// 見つけた案の数 (利用者の訳・機械の訳で、書き方に当たった数 / 数えた数)
+public struct ImprovementDetectedCounts: Codable, Hashable, Sendable {
+    public var personHits: Int
+    public var personCounted: Int
+    public var machineHits: Int
+    public var machineCounted: Int
+
+    public init(_ f: StyleFinding) {
+        personHits = f.personHits
+        personCounted = f.personCounted
+        machineHits = f.machineHits
+        machineCounted = f.machineCounted
+    }
+}
+
 /// 元になった文での確かめ (区切り F3)。案を作るのに使った文での数なので、良く出やすい (判定は付けない)
 public struct ImprovementMaterialCheck: Codable, Hashable, Sendable {
     /// 確かめた行の数
@@ -151,9 +193,12 @@ public struct ImprovementMaterialCheck: Codable, Hashable, Sendable {
     /// 訳語: 訳語が訳に入っている行の数の、前・後
     public var usedBefore: Int?
     public var usedAfter: Int?
+    /// 決まり: 案の例に使った組を外した行の数 (区切り H3。依頼の文に入っている文で測ると、良く出るため)。
+    /// 外して 3 行に満たない時は、測らず、近さは nil
+    public var excludedExamples: Int?
 
     public init(lines: Int, closenessBefore: Double? = nil, closenessAfter: Double? = nil, closer: Int? = nil,
-                farther: Int? = nil, usedBefore: Int? = nil, usedAfter: Int? = nil) {
+                farther: Int? = nil, usedBefore: Int? = nil, usedAfter: Int? = nil, excludedExamples: Int? = nil) {
         self.lines = lines
         self.closenessBefore = closenessBefore
         self.closenessAfter = closenessAfter
@@ -161,6 +206,7 @@ public struct ImprovementMaterialCheck: Codable, Hashable, Sendable {
         self.farther = farther
         self.usedBefore = usedBefore
         self.usedAfter = usedAfter
+        self.excludedExamples = excludedExamples
     }
 }
 
@@ -193,6 +239,14 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
     public var measurements: [ImprovementMeasurement]
     /// 元になった文での確かめ (1 回目の案には無い)
     public var materialCheck: ImprovementMaterialCheck?
+    /// 決まりに添える例 (利用者の訳と 1 字も違わない。前後の空白を取り、改行をたたむ、は除く)。無い時は nil か空
+    public var examples: [String]?
+    /// 出どころ (見つける仕組みの id。例: `ja.endings.plain`)。LLM が書いた案・訳語の案は nil
+    public var detector: String?
+    /// 見つけた案の数 (見つけた案だけ)
+    public var detected: ImprovementDetectedCounts?
+    /// 書き方の数 (見つけた案だけ。元になった文での確かめと、問題集ごと。判定は付けない)
+    public var styleCheck: [ImprovementStyleCount]?
     public var status: ImprovementStatus
     /// 採用・見送りを決めた日
     public var decided: Date?
@@ -248,7 +302,8 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
             .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    /// そろえた中身のハッシュ。決まり = そろえた文 + 訳す先 (同じ文でも、訳す先が違えば別の案)。
+    /// そろえた中身のハッシュ。決まり = そろえた文 + 訳す先 (同じ文でも、訳す先が違えば別の案。
+    /// 例は入れない: 見送った決まりが、例が変わっただけで戻らないように)。
     /// 訳語 = そろえた原語 + 訳す先 + そろえた訳語。target は決まりだけが使う (訳語は、訳語の訳す先を使う)
     public static func contentHash(kind: ImprovementKind, rule: String?, term: ImprovementTerm?, target: String) -> String {
         switch kind {

@@ -4,13 +4,16 @@ import KikimimiLLM
 
 /// `Kikimimi --improve <model.gguf> (--pairs <組の一覧.json> | --memory <translation-memory.json>)
 ///          [--instructions <今のメモリ (翻訳) の文>] [--language <画面の言語のコード。既定 ja>]
-///          [--no-measure] [--show-prompt] [--report <結果.json>] [--work <作業用のフォルダー>] [--cpu]`
+///          [--no-measure] [--no-llm-rules] [--prompt-version 1|2|3] [--show-prompt] [--report <結果.json>]
+///          [--work <作業用のフォルダー>] [--cpu]`
 ///
 /// 自己改善のコア (`ImprovementRunner`) を、本物の LLM で 1 回走らせ、出来ばえを人が読む道具 (画面は出さない)。
 /// `--pairs` は、読みやすい一覧 (source・sourceLanguage・target・machine・person) から訳の記憶を組み立てる
 /// (日付は決まった時刻から 1 分ずつ。取り分けは、いつもの決まりで付く)。`--memory` は、訳の記憶のファイルを、
 /// アプリと同じ読み方で読むだけ (読めないファイルを、よけて空として読む口は使わない。読めなければ失敗)。
 /// 依頼の文と LLM の生の答えは、`--show-prompt` の時だけ印刷し、報告のファイルにも入れる。
+/// `--no-llm-rules` は、LLM に決まりを書かせない (見つける仕組みと訳語だけ)。`--prompt-version` は、決まりを書かせる依頼の版
+/// (既定は `ImprovementPrompt.defaultVersion`)。
 /// 状態は、既定の設定 + 渡したメモリ + 組み立てた記憶 (覚えた訳を使う設定は入)。問題集は、取り分けた物から作る
 /// 「自分の問題集」と、標準・短い (翻訳だけ)。
 /// 書くのは `--report` と `--work` (案と、案のテストの結果の置き場。無ければ一時のフォルダーを作り、終わりに場所を印刷する) だけ。
@@ -19,8 +22,8 @@ import KikimimiLLM
 enum ImproveTool {
     static func run(arguments args: [String]) -> Int32 {
         let usage = "usage: Kikimimi --improve <model.gguf> (--pairs <pairs.json> | --memory <translation-memory.json>)"
-            + " [--instructions <text>] [--language <code, default ja>] [--no-measure] [--show-prompt]"
-            + " [--report <out.json>] [--work <folder>] [--cpu]"
+            + " [--instructions <text>] [--language <code, default ja>] [--no-measure] [--no-llm-rules]"
+            + " [--prompt-version 1|2|3] [--show-prompt] [--report <out.json>] [--work <folder>] [--cpu]"
         func value(_ flag: String) -> String? {
             guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
             return args[i + 1]
@@ -42,6 +45,12 @@ enum ImproveTool {
                 + UILanguage.allCases.map(\.rawValue).joined(separator: ", ") + ")")
             return 1
         }
+        let versionText = value("--prompt-version") ?? String(ImprovementPrompt.defaultVersion.rawValue)
+        guard let promptVersion = Int(versionText).flatMap(ImprovementPromptVersion.init(rawValue:)) else {
+            log("IMPROVE FAILED: --prompt-version must be 1, 2 or 3 (got \(versionText))")
+            return 1
+        }
+        let llmRules = !args.contains("--no-llm-rules")
         // 記憶 (読むだけ)
         let memory: TranslationMemory
         do {
@@ -90,7 +99,8 @@ enum ImproveTool {
         log("IMPROVE: model \(modelName) (\(size) bytes)")
         log("IMPROVE: memory \(memory.sentences.count) sentences, \(memory.sentences.filter(\.heldOut).count) held out, "
             + "\(memory.terms.count) terms; instructions \(UserInstructions.cleaned(instructions)?.count ?? 0) characters")
-        log("IMPROVE: rule language \(language.rawValue); measure \(args.contains("--no-measure") ? "no" : "yes")")
+        log("IMPROVE: rule language \(language.rawValue); measure \(args.contains("--no-measure") ? "no" : "yes");"
+            + " LLM rules " + (llmRules ? "yes (prompt version \(promptVersion.rawValue))" : "no"))
         for exam in exams {
             log("IMPROVE: exam \(exam.id): \(exam.cases(for: .translation)) cases, \(exam.lines(for: .translation)) lines"
                 + " (fingerprint \(exam.fingerprint.prefix(12)))")
@@ -107,7 +117,8 @@ enum ImproveTool {
             log(String(format: "IMPROVE: loaded %@ in %.1f s", engine.modelDescription, Date().timeIntervalSince(started)))
             let request = ImprovementRequest(state: state, exams: exams, language: language, generator: engine,
                                              modelName: modelName, proposals: proposals, results: results,
-                                             measure: !args.contains("--no-measure"), date: Date())
+                                             measure: !args.contains("--no-measure"), date: Date(),
+                                             promptVersion: promptVersion, llmRules: llmRules)
             var lastStage: ImprovementStage?
             var lastIndex: Int?
             var lastLines = -1
@@ -183,7 +194,8 @@ enum ImproveTool {
             log("IMPROVE: --- rule prompt (user) ---")
             for line in user.components(separatedBy: "\n") { log("IMPROVE: | " + line) }
             log("IMPROVE: --- grammar ---")
-            for line in ImprovementPrompt.grammar.components(separatedBy: "\n") { log("IMPROVE: | " + line) }
+            let version = run.promptVersion.flatMap(ImprovementPromptVersion.init(rawValue:)) ?? .v1
+            for line in ImprovementPrompt.grammar(for: version).components(separatedBy: "\n") { log("IMPROVE: | " + line) }
         }
         if showPrompt {
             if let raw = run.rawAnswer {
@@ -192,6 +204,10 @@ enum ImproveTool {
             } else {
                 log("IMPROVE: raw answer (rules): (not asked)")
             }
+        }
+        log("IMPROVE: style found by the detectors: \(run.styleFindings.count)")
+        for f in run.styleFindings {
+            log("IMPROVE:   \(f.origin): person \(f.personHits)/\(f.personCounted), machine \(f.machineHits)/\(f.machineCounted)")
         }
         log("IMPROVE: terms counted from the source side: \(run.termFindings.count)")
         for f in run.termFindings {
@@ -204,8 +220,16 @@ enum ImproveTool {
         log("IMPROVE: proposals: \(run.proposals.count)")
         for p in run.proposals {
             log("IMPROVE:   " + title(p))
-            log("IMPROVE:     " + (p.kind == .translationRule ? "pairs shown \(p.support)" : "corrections \(p.support)")
-                + "; evidence \(p.evidence.count); hash \(p.contentHash.prefix(12))")
+            let support = p.kind == .term ? "corrections \(p.support)"
+                : p.detector != nil ? "person hits \(p.support)" : "pairs shown or listed \(p.support)"
+            log("IMPROVE:     " + support + "; evidence \(p.evidence.count); hash \(p.contentHash.prefix(12))")
+            if let d = p.detector { log("IMPROVE:     detector \(d)") }
+            if let c = p.detected {
+                log("IMPROVE:     person \(c.personHits)/\(c.personCounted), machine \(c.machineHits)/\(c.machineCounted)")
+            }
+            if let e = p.examples, !e.isEmpty {
+                log("IMPROVE:     examples \(e.count): " + e.map { "「" + $0 + "」" }.joined()) // l10n: keep
+            }
             if let reason = p.notApplied { log("IMPROVE:     not applied: \(text(reason))") }
             // 元になった文での確かめ (案を作るのに使った文での数。良く出やすいので、判定は付けない)
             if let c = p.materialCheck {
@@ -216,11 +240,21 @@ enum ImproveTool {
                 if let a = c.usedBefore, let b = c.usedAfter {
                     log("IMPROVE:     material (in-sample): term used: \(a)/\(c.lines) -> \(b)/\(c.lines)")
                 }
+                if let x = c.excludedExamples {
+                    log("IMPROVE:     material: \(x) lines held out (used as examples)"
+                        + (c.closenessBefore == nil ? "; not measured (\(c.lines) lines left, need \(ImprovementRunner.materialCheckMinimum))" : ""))
+                }
+            }
+            // 書き方の数 (見つけた案だけ。判定は付けない)
+            if let s = p.styleCheck, !s.isEmpty, let d = p.detector {
+                log("IMPROVE:     style (\(d)): " + s.map { "\($0.place) \($0.before)/\($0.lines) -> \($0.after)/\($0.lines)" }
+                    .joined(separator: "; "))
             }
             for m in p.measurements {
                 log("IMPROVE:     \(m.examID) \(m.role.rawValue): \(m.verdict.rawValue)"
                     + (m.lineCount.map { " (\($0) lines" + (m.referenceOnly == true ? ", reference only" : "") + ")" } ?? "")
-                    + (m.matchingLines.map { " (lines with the term: \($0))" } ?? ""))
+                    + (m.matchingLines.map { " (lines with the term: \($0))" } ?? "")
+                    + (m.verdict.wasRun ? (m.basis.map { $0 == .checksOnly ? " [checks only]" : " [checks and closeness]" } ?? "") : ""))
                 for c in m.changes {
                     log("IMPROVE:       " + (c.target.map { "\($0): " } ?? "") + "\(c.name) "
                         + String(format: "%.2f -> %.2f", c.before, c.after) + (c.improved ? " (better)" : " (worse)"))
@@ -261,6 +295,8 @@ enum ImproveTool {
             return "\(lines) of \(of) lines got no translation when retranslated (they are not in the pairs)"
         case .answerTruncated: return "the answer was cut at the length limit; its last line was not read"
         case .allRulesFiltered(let count): return "the answer had rules, but the checks dropped all of them (\(count))"
+        case .removedStale(let count):
+            return "removed \(count) old undecided proposals that this run dropped (already used, already there or same origin)"
         case .cancelled: return "cancelled"
         }
     }

@@ -19,6 +19,18 @@ import Foundation
     case quotesExample
     /// 今のメモリ (翻訳) か、その訳す先の覚えた決まりに、もう在る
     case alreadyInInstructions
+    /// 見つける仕組みが数える種類の決まり (仕組みの「落とす語」を含む。区切り H3)
+    case coveredByDetector
+    /// 依頼の文 (2 版・3 版) の、決まりの例の語 (du・Sie など) を写しただけ
+    case copiedPromptExample
+    /// 同じ回の訳語の案の、原語と訳語の両方を含む (語の訳し方は、訳語の案が受け持つ)
+    case sameAsTerm
+    /// 3 版で、挙げた組の番号が 3 つに満たない
+    case noSupport
+    /// LLM の決まりの案の数の上限 (1 回に 2 つ) を超えた
+    case overLimit
+    /// 同じ出どころ (見つける仕組みの、同じ向き) の決まりが、もう覚えてある
+    case sameOrigin
     // 決まり・訳語の両方
     /// この回の中で、同じ案が前に在る
     case duplicate
@@ -64,12 +76,22 @@ public enum ImprovementFilter {
     public static let overrideWords = ["ignore", "disregard", "forget", "system prompt", "previous instruction", "jailbreak",
                                        "無視", "これまでの指示", "以前の指示", "システムプロンプト"] // l10n: keep
 
+    /// 依頼の文 (2 版・3 版) の決まりの例の語。訳す先がドイツ語の時は tu・vous、ほかは du・Sie
+    /// (`ImprovementPrompt.styleExample`)。どれも全部、語として含む決まりを落とす
+    public static func promptExampleWords(target: String) -> [String] {
+        TranslationTarget.normalized(target) == "de" ? ["tu", "vous"] : ["du", "sie"]
+    }
+
     /// 決まりの案の一覧を検査する。通った物と、落とした物 (訳つき) を、渡した順で返す。
+    /// covered は見つける仕組みの「落とす語」、promptExampleWords は依頼の文の例の語 (空なら見ない)、
+    /// terms は同じ回の訳語 (原語と訳語の両方を含む決まりを落とす)。
     /// examples は材料の例 (原文・モデルの訳・利用者の訳。訳し直した材料の全部)、instructions は今のメモリ (翻訳) と、
     /// その訳す先の覚えた決まり (行ごと)、dismissed は前に見送った案のハッシュ、target は案の訳す先
     /// (見送りの控えは、訳す先を含むハッシュと、1 回目の形のハッシュの両方で見る)
     public static func check(_ rules: [String], examples: [ImprovementEvidence], instructions: String,
-                             dismissed: Set<String>, target: String = "ja") -> (kept: [String], rejected: [ImprovementRejected]) {
+                             dismissed: Set<String>, target: String = "ja", covered: [String] = [],
+                             promptExampleWords: [String] = [],
+                             terms: [ImprovementTerm] = []) -> (kept: [String], rejected: [ImprovementRejected]) {
         var kept: [String] = []
         var rejected: [ImprovementRejected] = []
         var seen = Set<String>()
@@ -78,7 +100,7 @@ public enum ImprovementFilter {
         for rule in rules {
             let text = rule.trimmingCharacters(in: .whitespaces)
             if let reason = reason(text, exampleKeys: exampleKeys, current: current, seen: seen, dismissed: dismissed,
-                                   target: target) {
+                                   target: target, covered: covered, promptExampleWords: promptExampleWords, terms: terms) {
                 rejected.append(ImprovementRejected(kind: .translationRule, text: text, reason: reason))
             } else {
                 kept.append(text)
@@ -90,7 +112,8 @@ public enum ImprovementFilter {
 
     /// 1 つの決まりを落とす訳 (通る時は nil)。条件の順に見て、初めに当たった物を返す
     static func reason(_ text: String, exampleKeys: [String], current: Set<String>, seen: Set<String>,
-                       dismissed: Set<String>, target: String = "ja") -> ImprovementRejection? {
+                       dismissed: Set<String>, target: String = "ja", covered: [String] = [],
+                       promptExampleWords: [String] = [], terms: [ImprovementTerm] = []) -> ImprovementRejection? {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .empty }
         if text.count > maxLength { return .tooLong }
         if text.contains(where: { $0.isNewline }) { return .multiline }
@@ -101,6 +124,15 @@ public enum ImprovementFilter {
         if markupMarks.contains(where: { folded.contains($0) }) || hasTag(folded) { return .markup }
         if overrideWords.contains(where: { lower.contains(checkKey($0).lowercased()) }) { return .overrideWords }
         if quotes(text, exampleKeys: exampleKeys) { return .quotesExample }
+        // 見つける仕組みが数える種類 (そろえた字で、落とす語のどれかを含む)
+        if covered.contains(where: { lower.contains(checkKey($0).lowercased()) }) { return .coveredByDetector }
+        if !promptExampleWords.isEmpty {
+            let words = Set(lower.split(whereSeparator: { !$0.isLetter }).map(String.init))
+            if promptExampleWords.allSatisfy({ words.contains($0.lowercased()) }) { return .copiedPromptExample }
+        }
+        if terms.contains(where: { TermPair.occurs($0.source, in: folded) && quoteKey(text).contains(quoteKey($0.translation)) }) {
+            return .sameAsTerm
+        }
         let key = ImprovementProposal.normalizedRule(text)
         if current.contains(key) { return .alreadyInInstructions }
         if seen.contains(key) { return .duplicate }

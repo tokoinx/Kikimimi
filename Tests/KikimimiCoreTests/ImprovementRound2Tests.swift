@@ -151,12 +151,12 @@ final class ImprovementRound2Tests: XCTestCase {
                          measure: Bool = true) -> ImprovementRequest {
         ImprovementRequest(state: state, exams: exams, language: .ja, generator: generator, modelName: "fake.gguf",
                            proposals: proposalStore, results: resultStore, measure: measure,
-                           date: ImprovementFixtures.date, detector: nil)
+                           date: ImprovementFixtures.date, detector: nil, styleDetectors: [])
     }
 
     /// 問題集: ja と fr の 1 問ずつ
-    private func exam() -> ExamSet {
-        ExamSet(id: "probe", translation: [
+    private func exam(id: String = "probe") -> ExamSet {
+        ExamSet(id: id, translation: [
             TranslationEvalCase(id: "probe-ja", language: "en", lines: ["Our ZEBRA audit fee was paid."], target: "ja",
                                 references: ["監査手数料を払った。"]),
             TranslationEvalCase(id: "probe-fr", language: "en", lines: ["Our ZEBRA invoice was paid."], target: "fr",
@@ -225,7 +225,9 @@ final class ImprovementRound2Tests: XCTestCase {
         let run = try ImprovementRunner.run(request(state(), exams: [exam()], generator: g))
         let rule = try XCTUnwrap(run.proposals.first { $0.kind == .translationRule })
         let rc = try XCTUnwrap(rule.materialCheck)
-        XCTAssertEqual(rc.lines, 7)
+        // 2 版の決まりは、例に使った組を外して確かめる (区切り H3)
+        XCTAssertEqual(rc.lines + (rc.excludedExamples ?? 0), 7)
+        XCTAssertEqual(rc.excludedExamples, rule.examples?.count)
         XCTAssertNotNil(rc.closenessBefore)
         XCTAssertNotNil(rc.closenessAfter)
         XCTAssertNil(rc.usedBefore)
@@ -302,7 +304,8 @@ final class ImprovementRound2Tests: XCTestCase {
     // MARK: R4 判定の写し
 
     func testBetterAndWorseAreCopied() throws {
-        let better = try ImprovementRunner.run(request(state(), exams: [exam()],
+        // あなたの問題集 (見本の訳 = 利用者の訳) は、点検と近さで判定する (区切り H3)
+        let better = try ImprovementRunner.run(request(state(), exams: [exam(id: OwnExamBuilder.examID)],
                                                        generator: steering(rules: "- Use the plain form.\n", towards: true)))
         XCTAssertFalse(better.proposals.isEmpty)
         for p in better.proposals {
@@ -311,12 +314,23 @@ final class ImprovementRound2Tests: XCTestCase {
             XCTAssertTrue(p.measurements.first?.changes.contains(where: \.improved) ?? false)
         }
         try? FileManager.default.removeItem(at: dir)
-        let worse = try ImprovementRunner.run(request(state(), exams: [exam()],
+        let worse = try ImprovementRunner.run(request(state(), exams: [exam(id: OwnExamBuilder.examID)],
                                                       generator: steering(rules: "- Use the plain form.\n", towards: false)))
         XCTAssertFalse(worse.proposals.isEmpty)
         for p in worse.proposals {
             XCTAssertEqual(p.measurements.first?.verdict, .worse, "\(p.kind) \(p.measurements)")
             XCTAssertTrue(p.measurements.first?.changes.contains { !$0.improved } ?? false)
+            XCTAssertEqual(p.measurements.first?.basis, .checksAndCloseness)
+        }
+        // 標準の問題集 (ほかの id) は、点検の数だけ: chrF だけが動いた時は same (chrF の数は残す)
+        try? FileManager.default.removeItem(at: dir)
+        let standard = try ImprovementRunner.run(request(state(), exams: [exam()],
+                                                         generator: steering(rules: "- Use the plain form.\n", towards: false)))
+        XCTAssertFalse(standard.proposals.isEmpty)
+        for p in standard.proposals {
+            XCTAssertEqual(p.measurements.first?.verdict, .same, "\(p.kind) \(p.measurements)")
+            XCTAssertEqual(p.measurements.first?.basis, .checksOnly)
+            XCTAssertTrue(p.measurements.first?.changes.contains { $0.name == "chrF" && !$0.improved } ?? false)
         }
     }
 

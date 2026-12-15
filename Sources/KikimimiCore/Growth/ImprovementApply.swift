@@ -37,7 +37,16 @@ extension ModelState {
             guard !rule.isEmpty, !TermPair.cleaned(proposal.target).isEmpty else { return .notApplied(.empty) }
             // 覚えた決まりは、覚えた訳を使う設定が入の時だけ翻訳に渡る (`ExamConditions.translationLookup`)
             guard bool(.reuseTranslationMemory) else { return .notApplied(.reuseOff) }
-            switch copy.memory.setRule(text: rule, target: proposal.target, date: proposal.created) {
+            // 見つけた案で、同じ仕組みの逆の向き (例: ja.endings.polite と ja.endings.plain) の決まりが在る時は、古い方を消して置き換える
+            if let origin = proposal.detector, let owner = StyleDetector.detector(owning: origin) {
+                let target = TranslationTarget.known(proposal.target) ?? proposal.target
+                for old in copy.memory.ruleList(target: target) {
+                    if let o = old.origin, o != origin, owner.owns(origin: o) { copy.memory.removeRule(old.id) }
+                }
+            }
+            // 言葉・例・出どころを足す (例は、指紋に入る)
+            switch copy.memory.setRule(text: rule, target: proposal.target, date: proposal.created,
+                                       examples: proposal.examples ?? [], origin: proposal.detector) {
             case .success: break
             case .failure(let reason):
                 switch reason {
@@ -46,7 +55,7 @@ extension ModelState {
                 case .duplicate: return .notApplied(.noEffect)
                 case .tooLong, .multiline: return .notApplied(.ruleTooLong)
                 case .tooMany, .tooMuchText:
-                    let same = memory.ruleList(target: proposal.target)
+                    let same = copy.memory.ruleList(target: proposal.target)
                     return .notApplied(.rulesFull(count: same.count, characters: same.reduce(0) { $0 + $1.text.count }))
                 }
             }
