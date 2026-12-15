@@ -238,6 +238,8 @@ struct SourceScan {
         ("KikimimiCore/LLM/Translator.swift", "LLM prompt"),
         // 翻訳の手本 (LLM に見せる、訳す先の言語ごとの依頼と答えの例。画面には出ない)
         ("KikimimiCore/LLM/TranslationExamples.swift", "LLM translation examples"),
+        // 見つけた書き方の決まりの言葉と、文末の見分けの語 (LLM へ渡す材料と判定の語。画面の言語では訳さない)
+        ("KikimimiCore/Growth/StyleDetector.swift", "style rules for the LLM and ending words"),
         // チャットの測りの問題 (LLM に渡す利用者の発言の例。画面には出ない)
         ("KikimimiCore/Chat/ChatEvalCases.swift", "chat eval utterances"),
         // 標準のテストの場面 (Tests/Fixtures/llm-eval の JSON を、そのまま埋めた物。画面には出ない)
