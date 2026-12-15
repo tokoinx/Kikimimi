@@ -169,3 +169,70 @@ final class PromptFrameTests: XCTestCase {
             .hasSuffix("Lines to translate into Japanese:\n[1] Hello."))
     }
 }
+
+/// 決まりの例と出どころ (段 3a の 2 回目、区切り H3-a)
+final class TranslationRuleExamplesTests: XCTestCase {
+    /// 例・出どころの無い古い形は、空・nil として読む。書いて読み直すと残る
+    func testOldFormReadsAndRoundTrips() throws {
+        let old = #"{"version":1,"rules":[{"text":"A rule.","target":"ja"}]}"#
+        let memory = try JSONDecoder().decode(TranslationMemory.self, from: Data(old.utf8))
+        XCTAssertEqual(memory.rules.first?.examples, [])
+        XCTAssertNil(memory.rules.first?.origin)
+        var m = TranslationMemory()
+        m.setRule(text: "Plain.", target: "ja", examples: ["a\nb ", "c"], origin: "ja.endings.plain")
+        let back = try JSONDecoder().decode(TranslationMemory.self, from: JSONEncoder().encode(m))
+        XCTAssertEqual(back.rules.first?.examples, ["a b", "c"], "newlines fold to one space")
+        XCTAssertEqual(back.rules.first?.origin, "ja.endings.plain")
+        XCTAssertEqual(back.version, 1)
+    }
+
+    /// 上限: 例は 3 つまで・1 つ 100 字まで・訳す先ごとの合計 600 字 (言葉とは別)。言葉の無い決まりは作れない
+    func testExampleLimits() {
+        var m = TranslationMemory()
+        XCTAssertEqual(m.setRule(text: "R.", target: "ja", examples: ["a", "b", "c", "d"]), .failure(.tooLong))
+        XCTAssertEqual(m.setRule(text: "R.", target: "ja", examples: [String(repeating: "a", count: 101)]), .failure(.tooLong))
+        XCTAssertEqual(m.setRule(text: " ", target: "ja", examples: ["a"]), .failure(.empty))
+        for i in 0..<2 {
+            XCTAssertNotNil(try? m.setRule(text: "Rule \(i).", target: "ja",
+                                           examples: (0..<3).map { "\(i)\($0)" + String(repeating: "x", count: 98) }).get())
+        }
+        // 例の合計は 600 字。言葉の合計 (まだ少ない) とは別に数える
+        XCTAssertEqual(m.setRule(text: "Rule 2.", target: "ja", examples: ["y"]), .failure(.tooMuchText))
+        XCTAssertNotNil(try? m.setRule(text: "Rule 2.", target: "ja").get(), "a rule without examples still fits")
+        XCTAssertNotNil(try? m.setRule(text: "Rule 3.", target: "fr", examples: ["y"]).get(), "another target is counted apart")
+    }
+
+    /// 依頼の文: 例が無い時は今のまま (1 字も変わらない)。在る時は、ja は「例:」、ほかは Examples:
+    func testPromptForm() {
+        var m = TranslationMemory()
+        m.setRule(text: "Use the plain form.", target: "ja")
+        XCTAssertEqual(m.lookup(target: "ja", reuse: true)?.rules, ["Use the plain form."])
+        let lines = ["We set materiality at five percent."]
+        XCTAssertEqual(Translator.userPrompt(lines: lines, context: [], glossary: nil,
+                                             rules: m.lookup(target: "ja", reuse: true)?.rules ?? []),
+                       Translator.userPrompt(lines: lines, context: [], glossary: nil, rules: ["Use the plain form."]))
+        m.setRule(text: "文の終わりは、だ・である調にする。", target: "ja", examples: ["監査を始めた。", "数を確かめた。"]) // l10n: keep
+        m.setRule(text: "Use du.", target: "de", examples: ["Kannst du das sehen?", "Du hast recht."])
+        let ja = Translator.userPrompt(lines: lines, context: [], glossary: nil,
+                                       rules: m.lookup(target: "ja", reuse: true)?.rules ?? [], target: "ja")
+        XCTAssertTrue(ja.contains("\n- 文の終わりは、だ・である調にする。 例: 「監査を始めた。」「数を確かめた。」"), ja) // l10n: keep
+        let de = Translator.userPrompt(lines: lines, context: [], glossary: nil,
+                                       rules: m.lookup(target: "de", reuse: true)?.rules ?? [], target: "de")
+        XCTAssertTrue(de.contains("\n- Use du. Examples: “Kannst du das sehen?” “Du hast recht.”"), de)
+    }
+
+    /// 指紋は例で変わり、出どころでは変わらない。差分は、例が違えば 消す 1・足す 1
+    func testFingerprintCountsExamplesNotOrigin() {
+        var a = ModelStateTests.state()
+        a.memory.setRule(text: "Use the plain form.", target: "ja")
+        var b = ModelStateTests.state()
+        b.memory.setRule(text: "Use the plain form.", target: "ja", origin: "ja.endings.plain")
+        XCTAssertEqual(a.fingerprint(for: .translation), b.fingerprint(for: .translation))
+        var c = ModelStateTests.state()
+        c.memory.setRule(text: "Use the plain form.", target: "ja", examples: ["It is done."])
+        XCTAssertNotEqual(a.fingerprint(for: .translation), c.fingerprint(for: .translation))
+        let d = ModelState.diff(from: a, to: c)
+        XCTAssertEqual([d.memoryRulesAdded, d.memoryRulesRemoved], [1, 1])
+        XCTAssertTrue(ModelState.diff(from: a, to: b).memoryRulesAdded == 0)
+    }
+}

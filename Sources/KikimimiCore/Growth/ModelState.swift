@@ -302,10 +302,11 @@ public struct ModelState: Codable, Sendable, Equatable {
             for (key, pair) in terms {
                 lines.append("memory|term|" + key + "|" + pair.source + "|" + pair.translation)
             }
-            // 覚えた決まり (訳す先・そろえた文)。並びは指紋の行を並べ替えるので、入れた順には依らない
+            // 覚えた決まり (訳す先・そろえた文・例)。並びは指紋の行を並べ替えるので、入れた順には依らない。
+            // 例は依頼の文に入るので含める (例が無い時は、例を足す前の行と同じ)。出どころは訳を変えないので含めない
             for rule in memory.rules {
                 lines.append("memory|rule|" + TranslationMemory.normalizedTarget(rule.target) + "|"
-                             + TranslationRule.normalized(rule.text))
+                             + TranslationRule.normalized(rule.text) + rule.examplesKey)
             }
         }
         for count in memory.suppressedGate {
@@ -456,7 +457,9 @@ extension ModelState {
         d.memoryTermsRemoved = Set(ta.keys).subtracting(tb.keys).count
         d.memoryTermsChanged = Set(ta.keys).intersection(tb.keys).filter { ta[$0]?.translation != tb[$0]?.translation }.count
         func ruleKeys(_ memory: TranslationMemory) -> Set<String> {
-            Set(memory.rules.map { TranslationMemory.normalizedTarget($0.target) + "\u{1}" + TranslationRule.normalized($0.text) })
+            // 例が違えば、別の決まりとして数える (消した 1 つと足した 1 つ)
+            Set(memory.rules.map { TranslationMemory.normalizedTarget($0.target) + "\u{1}" + TranslationRule.normalized($0.text)
+                + $0.examplesKey })
         }
         let ra = ruleKeys(before.memory), rb = ruleKeys(after.memory)
         d.memoryRulesAdded = rb.subtracting(ra).count
