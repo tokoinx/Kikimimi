@@ -83,6 +83,18 @@ fi
 # ログは、1 度だけ取る (一時のファイル。終わりに消す)
 LOG="$(mktemp)"
 gh run view "$RUN" --repo "$REPO" --log > "$LOG" 2> /dev/null
+# ランナーが付かないまま取り消された列が在ると、run 全体のログは 0 行で返る (2026-12-15 の run 49518613332・49562651004: 走った列の行も読めなかった)。
+# その時は、段が走った列だけを、列ごとに取る (行の形は同じ)
+if [ ! -s "$LOG" ]; then
+  for JOB in $(gh run view "$RUN" --repo "$REPO" --json jobs --jq '.jobs[] | select((.steps | length) > 0) | .databaseId' 2> /dev/null); do
+    gh run view --job "$JOB" --repo "$REPO" --log >> "$LOG" 2> /dev/null
+  done
+  if [ -s "$LOG" ]; then
+    echo "log: read job by job (the log of the whole run came back empty)"
+  else
+    echo "log: nothing to read (no job ran a step, or the log could not be fetched)"
+  fi
+fi
 grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI LOAD: SLOW|UI LOAD FAILED|UI LOAD RETRY: |narrow window|screenshot failed|MONKEY (OK|FAILED)|: exit [1-9][0-9]* \|| [A-Z]: (ok|FAILED|SKIPPED)|REAL SETTINGS DIFF|: SKIPPED \(|NOT TRIED:|has timed out|LEFTOVER APP" "$LOG" \
   | grep -a -v -E 'echo|ui-load-3000-run1\.log' | cut -f1,3-| sed -E 's/[0-9T:.-]+Z //' | cut -c1-200 | sort | uniq -c
 
