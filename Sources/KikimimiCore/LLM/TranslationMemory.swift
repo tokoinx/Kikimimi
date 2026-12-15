@@ -125,8 +125,43 @@ public struct TranslationMemory: Codable, Hashable, Sendable {
                 value = try? TranslationRule(from: decoder)
             }
         }
-        rules = ((try? c.decodeIfPresent([RuleEntry].self, forKey: .rules)) ?? []).compactMap { $0.value }
-            .filter { !$0.text.isEmpty && !$0.target.isEmpty }
+        // 読んだ後に、足す時 (`setRule`) と同じ上限をかける (手で書き換えたファイルでも、依頼の文が長くなりすぎないように)
+        rules = Self.limitedRules(((try? c.decodeIfPresent([RuleEntry].self, forKey: .rules)) ?? []).compactMap { $0.value })
+    }
+
+    /// 決まりに、`setRule` と同じ条件をかける (訳語の `cleaned` と同じ流儀で、合わない物は飛ばす):
+    /// 訳す先は `TranslationTarget.known` でそろえ、知らないコードは飛ばす・文は前後の空白を取り、改行を空白 1 つにたたむ・
+    /// 空と 200 字を超える物は飛ばす・同じ訳す先の同じ文は 1 つ・訳す先ごとに、先の 8 個と、言葉の合計 600 字まで。
+    /// 例は 3 つまで・1 つ 100 字まで・訳す先ごとに合計 600 字まで (超えた例は外し、決まりは残す)
+    static func limitedRules(_ rules: [TranslationRule]) -> [TranslationRule] {
+        var out: [TranslationRule] = []
+        var seen = Set<String>()
+        var count: [String: Int] = [:]
+        var characters: [String: Int] = [:]
+        var exampleCharacters: [String: Int] = [:]
+        for var rule in rules {
+            guard let target = TranslationTarget.known(rule.target) else { continue }
+            let text = rule.text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }.joined(separator: " ")
+            guard !text.isEmpty, text.count <= TranslationRule.maxLength,
+                  (count[target] ?? 0) < TranslationRule.maxPerTarget,
+                  (characters[target] ?? 0) + text.count <= TranslationRule.maxTotalLength,
+                  seen.insert(target + "\u{1}" + TranslationRule.normalized(text)).inserted else { continue }
+            rule.target = target
+            rule.text = text
+            var kept: [String] = []
+            for example in rule.examples.map(TranslationRule.cleanedExample) where !example.isEmpty {
+                guard kept.count < TranslationRule.maxExamples, example.count <= TranslationRule.maxExampleLength,
+                      (exampleCharacters[target] ?? 0) + example.count <= TranslationRule.maxExamplesTotalLength else { continue }
+                kept.append(example)
+                exampleCharacters[target, default: 0] += example.count
+            }
+            rule.examples = kept
+            count[target, default: 0] += 1
+            characters[target, default: 0] += text.count
+            out.append(rule)
+        }
+        return out
     }
 
     /// 覚えた文が無いか (訳語の対は数えない。対も無いかは `hasNothing`)

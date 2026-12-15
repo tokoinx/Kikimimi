@@ -207,6 +207,14 @@ public enum ImprovementPrompt {
         return (String(t[..<open]).trimmingCharacters(in: .whitespaces), numbers.sorted())
     }
 
+    /// 答えに、`NONE` でも「- 」の行でもない、書き切った行だけが在るか (決まりの形の行が無かった)
+    public static func isUnreadable(_ output: String) -> Bool {
+        let t = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, t != "NONE" else { return false }
+        let lines = completeLines(of: output).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return !lines.isEmpty && !lines.contains { $0.hasPrefix("- ") }
+    }
+
     /// 答えを読む: `NONE` なら空。ほかは、書き切った行のうち「- 」で始まる物の、「- 」の後ろ
     public static func parse(_ output: String) -> [String] {
         if output.trimmingCharacters(in: .whitespacesAndNewlines) == "NONE" { return [] }

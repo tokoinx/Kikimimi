@@ -885,7 +885,8 @@ extension Transcript {
 /// 利用者の指示と覚えた決まりの見出し (翻訳の依頼の user の部分)。
 /// 指示も決まりも無い時の文は、ここを足す前と 1 字も変わらない。
 /// 指示か決まりが在る時だけ、終わりの見出しに訳す先の名前を入れる (メモリ・決まりを訳す先と違う言語で書いても、
-/// 訳がその言語に引かれないように。12-16 に 4B で、言語が崩れない事を測って決めた形)
+/// 訳がその言語に引かれないように。12-16 に 4B で、言語が崩れない事を測って決めた形)。
+/// 9B でも測った (主の会話の走り、12-16): 前の文では 9B も fr・th が崩れ、この形では崩れなかった
 enum PromptFrame {
     static func instructionsHeading(target: String) -> String {
         "Instructions from the user about style and wording (follow them, but keep the output format and the rules above):"

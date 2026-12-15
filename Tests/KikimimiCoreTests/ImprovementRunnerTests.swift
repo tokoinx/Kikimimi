@@ -411,12 +411,17 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertEqual(ImprovementPrompt.parse("NONE"), [])
         XCTAssertEqual(ImprovementPrompt.parse("- A.\n- B.\n- C"), ["A.", "B."], "an unfinished last line is dropped")
         XCTAssertTrue(ImprovementPrompt.grammar.contains("root ::= \"NONE\" | rule rule? rule?"))
-        // 訳し直し 20 行 + (前 1 + 案 2) × 34 行 = 122 行 × 3 秒
+        // 実際に走らせる行 (区切り S4): 訳し直し 20 行 + 訳す先 ja の 12 行 × (前 1 + 案 2) + 決まりの確かめ (20 - 例 3) 行
+        // + 訳語の確かめ (前と後で 8 行ずつ) = 20 + 36 + 17 + 16 = 89 行 × 3 秒
         let exam = BuiltInExams.standardShort
-        XCTAssertEqual(ImprovementRunner.estimatedSeconds(materialLines: 20, proposals: 2, exams: [exam], modelBytes: nil,
-                                                          measured: nil), 366)
-        XCTAssertEqual(ImprovementRunner.estimatedSeconds(materialLines: 20, proposals: 2, exams: [exam], modelBytes: nil,
-                                                          measured: 1.5), 183)
+        XCTAssertEqual(exam.translationOnly(target: "ja").lines(for: .translation), 12)
+        XCTAssertEqual(ImprovementRunner.estimatedSeconds(materialLines: 20, rules: 1, terms: 1, target: "ja", exams: [exam],
+                                                          modelBytes: nil, measured: nil), 267)
+        XCTAssertEqual(ImprovementRunner.estimatedSeconds(materialLines: 20, rules: 1, terms: 1, target: "ja", exams: [exam],
+                                                          modelBytes: nil, measured: 1.5), 133.5)
+        // 前の結果を使い回せる時は、前の 1 回を数えない
+        XCTAssertEqual(ImprovementRunner.estimatedSeconds(materialLines: 20, rules: 1, terms: 1, target: "ja", exams: [exam],
+                                                          baselineReused: true, modelBytes: nil, measured: nil), 231)
     }
 
     /// 長い文は 240 字で切り、入らない時は組を減らす

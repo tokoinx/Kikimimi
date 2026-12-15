@@ -44,6 +44,8 @@ public struct ImprovementProgress: Equatable, Sendable {
     case answerTruncated
     /// 答えは在ったが、検査で全部落ちた (落とした数)
     case allRulesFiltered(count: Int)
+    /// 答えは在ったが、`NONE` でも「- 」の行でもなかった (説明の文だけなど。決まりの形の行が無かった)
+    case answerUnreadable
     /// 例を減らしても、依頼が文脈の長さに入らない
     case promptTooLong
     /// 覚えた決まりが、その訳す先の上限に届いていて、決まりの案を当てられなかった (今の数・今の合計の字数)
@@ -153,12 +155,18 @@ public struct ImprovementRun: Codable, Sendable {
 
 /// 自己改善の 1 回: 材料 → 訳し直し → 見つける仕組み → 訳語の案 → 決まりの案 (LLM) → 検査 → 案ごとに測る
 public enum ImprovementRunner {
-    /// かかる時間の見積もり (純粋な関数): (訳し直す行 + (前 + 案の数) × 問題集の翻訳の行) × 秒/行 (`ExamEstimate`)
-    public static func estimatedSeconds(materialLines: Int, proposals: Int, exams: [ExamSet], modelBytes: Int64?,
-                                        measured: Double?) -> Double {
+    /// かかる時間の見積もり (純粋な関数)。実際に走らせる行で数える:
+    /// 材料の訳し直し + 訳す先の行 × (前の結果を使い回せない時の 1 回 + 案の数) + 元になった文での確かめの行
+    /// (決まりは、材料から例の組を外した行。訳語は、前と後で 8 行まで) × 秒/行 (`ExamEstimate`)
+    public static func estimatedSeconds(materialLines: Int, rules: Int, terms: Int, target: String, exams: [ExamSet],
+                                        baselineReused: Bool = false, examplesPerRule: Int = ImprovementExamples.count,
+                                        modelBytes: Int64?, measured: Double?) -> Double {
         let perLine = ExamEstimate.secondsPerLine(.translation, modelBytes: modelBytes, measured: measured)
-        let examLines = exams.reduce(0) { $0 + $1.lines(for: .translation) }
-        return perLine * Double(materialLines + (1 + proposals) * examLines)
+        let examLines = exams.reduce(0) { $0 + $1.translationOnly(target: target).lines(for: .translation) }
+        let measuring = examLines * ((baselineReused ? 0 : 1) + rules + terms)
+        let ruleCheck = rules * max(0, materialLines - examplesPerRule)
+        let termCheck = terms * 2 * termCheckLimit
+        return perLine * Double(materialLines + measuring + ruleCheck + termCheck)
     }
 
     /// 走らせる。中止した時は、測り終えた案だけを残して返す (`cancelled`)。LLM のほかの失敗は投げる
@@ -356,8 +364,11 @@ public enum ImprovementRunner {
                 let version = request.promptVersion
                 out.promptVersion = version.rawValue
                 guard pairs.count >= ImprovementPrompt.pairMinimum else {
-                    // 訳せなかった行が在る時は、その知らせ (untranslated) を先に出してある
-                    out.notices.append(.nearlySame(pairs: pairs.count))
+                    // 「今の訳は、直しとほぼ同じ」は、訳せなかった行が全部組になっていても 3 つに足りない時だけ。
+                    // そうでない時は、訳せなかった行が原因なので、その知らせ (untranslated。先に出してある) だけにする
+                    if pairs.count + out.untranslatedLines < ImprovementPrompt.pairMinimum {
+                        out.notices.append(.nearlySame(pairs: pairs.count))
+                    }
                     return
                 }
                 let phrases = version == .v1 ? [] : detectors.map(\.exclusionPhrase)
@@ -375,6 +386,7 @@ public enum ImprovementRunner {
                 let answer = try generator.generate(prompt, shouldCancel: shouldCancel)
                 out.rawAnswer = answer
                 if ImprovementPrompt.isTruncated(answer) { out.notices.append(.answerTruncated) }
+                if ImprovementPrompt.isUnreadable(answer) { out.notices.append(.answerUnreadable) }
                 // 3 版: 行の終わりの番号を取り、決まりの文から外す。3 つに満たない決まりは落とす
                 var parsed: [String] = []
                 var numbersOf: [String: [Int]] = [:]

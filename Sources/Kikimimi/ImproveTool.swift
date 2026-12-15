@@ -85,12 +85,13 @@ enum ImproveTool {
         } else {
             work = FileManager.default.temporaryDirectory.appendingPathComponent("kikimimi-improve-" + UUID().uuidString.lowercased())
         }
-        // リンクをたどった先で比べる (リンクを通して、アプリの置き場に書かないように)
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Kikimimi").resolvingSymlinksInPath().standardizedFileURL.path ?? ""
-        let workPath = work.resolvingSymlinksInPath().standardizedFileURL.path
-        if !support.isEmpty, workPath == support || workPath.hasPrefix(support + "/") {
-            log("IMPROVE FAILED: --work must not be inside the app's own folder (\(support))")
+        // リンクをたどった先で比べる (リンクを通して、アプリの置き場に書かないように)。--report も同じ
+        if ToolPaths.isInsideAppFolder(work.path) {
+            log("IMPROVE FAILED: --work must not be inside the app's own folder (\(ToolPaths.appFolder))")
+            return 1
+        }
+        if let path = value("--report"), ToolPaths.isInsideAppFolder(expand(path)) {
+            log("IMPROVE FAILED: --report must not be inside the app's own folder (\(ToolPaths.appFolder))")
             return 1
         }
         let proposals = ImprovementProposalStore(directory: work.appendingPathComponent("proposals"))
@@ -106,9 +107,13 @@ enum ImproveTool {
                 + " (fingerprint \(exam.fingerprint.prefix(12)))")
         }
         if case .success(let m) = ImprovementMaterial.select(from: memory) {
-            let estimate = ImprovementRunner.estimatedSeconds(materialLines: m.entries.count, proposals: 2, exams: exams,
-                                                              modelBytes: size, measured: nil)
-            log(String(format: "IMPROVE: estimate %.0f s (if 2 proposals)", estimate))
+            // 出うる案の数の上限で見積もる (見つけた物 + LLM の決まり 2 つ + 訳語 3 つ)
+            let rules = StyleDetector.applicable(to: m.target).count + (llmRules ? ImprovementPrompt.llmRuleLimit : 0)
+            let estimate = ImprovementRunner.estimatedSeconds(materialLines: m.entries.count, rules: rules,
+                                                              terms: ImprovementTerms.maxProposals, target: m.target,
+                                                              exams: exams, modelBytes: size, measured: nil)
+            log(String(format: "IMPROVE: estimate %.0f s (if %d rules and %d terms)", estimate, rules,
+                       ImprovementTerms.maxProposals))
         }
         do {
             let started = Date()
@@ -295,6 +300,7 @@ enum ImproveTool {
             return "\(lines) of \(of) lines got no translation when retranslated (they are not in the pairs)"
         case .answerTruncated: return "the answer was cut at the length limit; its last line was not read"
         case .allRulesFiltered(let count): return "the answer had rules, but the checks dropped all of them (\(count))"
+        case .answerUnreadable: return "the answer was neither NONE nor lines starting with \"- \" (no rules could be read)"
         case .removedStale(let count):
             return "removed \(count) old undecided proposals that this run dropped (already used, already there or same origin)"
         case .cancelled: return "cancelled"

@@ -17,11 +17,6 @@ import KikimimiLLM
 /// どれかを渡すと、条件はモデルの状態の形 (`ExamConditions(state:)`) で作る (語彙のヒント・台帳・記憶の文は空)。
 /// 何も渡さない時は、今までと同じ (`evalDefaults`)
 enum ExamTool {
-    /// 値を何度でも取る引数 (`--rule`)
-    static func values(_ name: String, in args: [String]) -> [String] {
-        args.indices.filter { args[$0] == name && $0 + 1 < args.count }.map { args[$0 + 1] }
-    }
-
     /// 渡した条件から、テストの条件を作る (何も渡さない時は nil = `evalDefaults`)
     static func conditions(instructions: String?, auditInstructions: String?, rules: [(target: String, text: String)])
         -> ExamConditions? {
@@ -37,19 +32,9 @@ enum ExamTool {
         return ExamConditions(state: state)
     }
 
-    /// 訳す先ごとの、前の結果と違った行の数 (同じ問題・同じ行で、訳が違う物。訳せなかった行も 1 つの訳として比べる)
+    /// 訳す先ごとの、前の結果と違った行の数 (`ExamToolArguments.differingLines`)
     static func differingLines(before: ExamTranslationPart, after: ExamTranslationPart) -> [String: (differ: Int, of: Int)] {
-        func key(_ l: TranslationLineOutcome) -> String { l.caseID + "|" + l.lines.map(String.init).joined(separator: ",") }
-        var old: [String: TranslationLineOutcome] = [:]
-        for l in before.lines { old[key(l)] = l }
-        var out: [String: (differ: Int, of: Int)] = [:]
-        for l in after.lines {
-            var cell = out[l.target] ?? (0, 0)
-            cell.of += 1
-            if old[key(l)]?.output != l.output || old[key(l)] == nil { cell.differ += 1 }
-            out[l.target] = cell
-        }
-        return out
+        ExamToolArguments.differingLines(before: before, after: after)
     }
 
     static func run(arguments args: [String]) -> Int32 {
@@ -57,18 +42,25 @@ enum ExamTool {
             guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
             return args[i + 1]
         }
-        let rulesOnly = args.contains("--rules-only")
-        let modelPath = value("--model").map(expand)
-        guard let examID = value("--exam"), let exam = BuiltInExams.exam(id: examID),
-              rulesOnly != (modelPath != nil) else {
-            log("usage: Kikimimi --exam <\(BuiltInExams.ids.joined(separator: "|"))> (--rules-only | --model <model.gguf>) [--cpu]"
-                + " [--report <out.json>] [--baseline <earlier report.json>] [--roles <translation|audit>]"
-                + " [--instructions <text>] [--audit-instructions <text>] [--rule <target>=<text>]...")
+        // 引数の読み方は、試験できるように分けてある (使い方の誤りは、理由の 1 行と終了コード 2)
+        let parsed: ExamToolArguments
+        switch ExamToolArguments.parse(args) {
+        case .success(let a): parsed = a
+        case .failure(let e):
+            log(e.message)
             return 2
         }
+        guard let exam = BuiltInExams.exam(id: parsed.examID) else { return 2 }
+        let rulesOnly = parsed.rulesOnly
+        let modelPath = parsed.modelPath.map(expand)
         if let modelPath, !FileManager.default.fileExists(atPath: modelPath) {
             log("EXAM FAILED: the model was not found: \(modelPath)")
             return 1
+        }
+        // 書く先の守り: アプリの置き場の中には書かない (リンクをたどった先で比べる)
+        if let path = parsed.reportPath, ToolPaths.isInsideAppFolder(expand(path)) {
+            log("EXAM FAILED: --report must not be inside the app's own folder (\(ToolPaths.appFolder))")
+            return 2
         }
         // 前の結果は、何かを書く前に読んでおく (--report と同じファイルでも、上書きする前の値と比べる)
         var baseline: ExamResult?
@@ -80,38 +72,11 @@ enum ExamTool {
                 return 1
             }
         }
-        var rules: [(target: String, text: String)] = []
-        for raw in values("--rule", in: args) {
-            guard let eq = raw.firstIndex(of: "="), !raw[..<eq].isEmpty, !raw[raw.index(after: eq)...].isEmpty else {
-                log("usage: --rule <target>=<text> (for example --rule en=Use the plain form.)")
-                return 2
-            }
-            // 訳す先は、訳せる言語のコードだけ (fr-FR は fr にそろえる。知らないコードは、既定の言語に寄せずに断る)
-            let code = String(raw[..<eq])
-            let text = String(raw[raw.index(after: eq)...])
-            guard let target = TranslationTarget.known(code) else {
-                log("EXAM FAILED: --rule: unknown target \(code) (known: " + TranslationTarget.all.joined(separator: ", ") + ")")
-                return 2
-            }
-            var check = TranslationMemory()
-            for r in rules { check.setRule(text: r.text, target: r.target) }
-            if case .failure(let reason) = check.setRule(text: text, target: target) {
-                log("EXAM FAILED: --rule \(target): the rule was not added (\(reason))")
-                return 2
-            }
-            rules.append((target, text))
-        }
+        let rules = parsed.rules.map { (target: $0.target, text: $0.text) }
         let given = conditions(instructions: value("--instructions"), auditInstructions: value("--audit-instructions"),
                                rules: rules)
         let conditions = given ?? ExamConditions.evalDefaults
-        var roles = rulesOnly ? exam.roles.filter { $0 == .audit } : exam.roles
-        if let only = value("--roles") {
-            guard let role = exam.roles.first(where: { $0.rawValue == only }) else {
-                log("usage: --roles <\(exam.roles.map(\.rawValue).joined(separator: "|"))>")
-                return 2
-            }
-            roles = roles.filter { $0 == role }
-        }
+        let roles = parsed.roles
         log("exam: \(exam.id) (fingerprint \(exam.fingerprint.prefix(12)))")
         for role in exam.roles {
             log("  \(role.rawValue): \(exam.cases(for: role)) cases, \(exam.lines(for: role)) lines, estimated "
