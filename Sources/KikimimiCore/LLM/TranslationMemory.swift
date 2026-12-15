@@ -299,8 +299,9 @@ public struct TranslationMemory: Codable, Hashable, Sendable {
         guard !t.contains(where: { $0.isNewline }) else { return .failure(.multiline) }
         guard t.count <= TranslationRule.maxLength else { return .failure(.tooLong) }
         let shown = examples.map(TranslationRule.cleanedExample).filter { !$0.isEmpty }
+        // 例の上限は、言葉の上限とは別の訳で返す (画面で「例の文がいっぱい」と言えるように)
         guard shown.count <= TranslationRule.maxExamples,
-              shown.allSatisfy({ $0.count <= TranslationRule.maxExampleLength }) else { return .failure(.tooLong) }
+              shown.allSatisfy({ $0.count <= TranslationRule.maxExampleLength }) else { return .failure(.examplesFull) }
         let same = ruleList(target: g)
         let key = TranslationRule.normalized(t)
         guard !same.contains(where: { TranslationRule.normalized($0.text) == key }) else { return .failure(.duplicate) }
@@ -310,7 +311,7 @@ public struct TranslationMemory: Codable, Hashable, Sendable {
         }
         let exampleCharacters = same.reduce(0) { $0 + $1.examples.reduce(0) { $0 + $1.count } }
         guard exampleCharacters + shown.reduce(0, { $0 + $1.count }) <= TranslationRule.maxExamplesTotalLength else {
-            return .failure(.tooMuchText)
+            return .failure(.examplesFull)
         }
         let rule = TranslationRule(text: t, target: g, updated: date, examples: shown, origin: origin)
         rules.append(rule)
@@ -896,12 +897,14 @@ public struct TranslationRule: Codable, Hashable, Sendable, Identifiable {
         case empty
         /// 改行を含む
         case multiline
-        /// 1 つが長すぎる (言葉が 200 字を超える、例が 3 つを超える、例 1 つが 100 字を超える)
+        /// 言葉が長すぎる (200 字を超える)
         case tooLong
         /// 同じ訳す先の数が上限
         case tooMany
-        /// 同じ訳す先の合計の字数 (言葉、または例) が上限を超える
+        /// 同じ訳す先の、言葉の合計の字数が上限を超える
         case tooMuchText
+        /// 例の上限に当たる (例が 3 つを超える・例 1 つが 100 字を超える・同じ訳す先の例の合計が 600 字を超える)
+        case examplesFull
         /// そろえた文が同じ決まりが、もう在る
         case duplicate
         /// 訳す先が、訳せる言語のコードでない (`TranslationTarget.known`)
@@ -922,9 +925,25 @@ public struct TranslationRule: Codable, Hashable, Sendable, Identifiable {
         case id, text, target, updated, examples, origin
     }
 
-    /// 例のそろえ方: 改行と続く空白を空白 1 つにたたみ、前後の空白を取る
+    /// 例のそろえ方: 改行を含む空白の連なりだけを、半角の空白 1 つにたたみ、前後の空白を取る。
+    /// 改行を含まない空白 (二重の空白・全角の空白・タブ) は、そのまま残す
     public static func cleanedExample(_ text: String) -> String {
-        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        var out = ""
+        var run = ""
+        func flush() {
+            out += run.contains(where: \.isNewline) ? " " : run
+            run = ""
+        }
+        for c in text {
+            if c.isWhitespace {
+                run.append(c)
+            } else {
+                flush()
+                out.append(c)
+            }
+        }
+        flush()
+        return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// 翻訳の依頼の文に入れる 1 行の中身 (前の「- 」は、並べる側 `Translator.userPrompt` が付ける)。
@@ -932,10 +951,23 @@ public struct TranslationRule: Codable, Hashable, Sendable, Identifiable {
     /// 例が在る時は、訳す先が ja なら `言葉 例: 「a」「b」`、ほかは `言葉 Examples: “a” “b”`
     public var promptText: String {
         guard !examples.isEmpty else { return text }
+        // 例の中の囲みの字は、念のため置き換えて書く (囲みの数が合うように。保存してある例そのものは書き換えない)
         if target == "ja" {
-            return text + " 例: " + examples.map { "「" + $0 + "」" }.joined() // l10n: keep
+            return text + " 例: " + examples.map { "「" + Self.replacingQuotes($0, target: target) + "」" }.joined() // l10n: keep
         }
-        return text + " Examples: " + examples.map { "“" + $0 + "”" }.joined(separator: " ")
+        return text + " Examples: " + examples.map { "“" + Self.replacingQuotes($0, target: target) + "”" }.joined(separator: " ")
+    }
+
+    /// 依頼の行で例を囲む字 (訳す先が ja なら 「 と 」、ほかは “ と ”)
+    public static func exampleQuotes(target: String) -> (open: Character, close: Character) {
+        TranslationMemory.normalizedTarget(target) == "ja" ? ("「", "」") : ("“", "”") // l10n: keep
+    }
+
+    /// 例の中の囲みの字を置き換える (「→『・」→』/ “→‘・”→’)
+    static func replacingQuotes(_ text: String, target: String) -> String {
+        let q = exampleQuotes(target: target)
+        let inner: (Character, Character) = q.open == "「" ? ("『", "』") : ("‘", "’") // l10n: keep
+        return String(text.map { $0 == q.open ? inner.0 : $0 == q.close ? inner.1 : $0 })
     }
 
     /// 指紋と差分に使う、例の部分 (例が無い時は空。例が無い決まりの指紋は、例を足す前と変わらない)

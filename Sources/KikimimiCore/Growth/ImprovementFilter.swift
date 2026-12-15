@@ -41,6 +41,8 @@ import Foundation
     case alreadyInDictionary
     /// 元になった文での確かめで、案を当てる前から、全部の行で訳語を使っている (区切り F3。測る時だけ見る)
     case alreadyUsed
+    /// 訳し直した行で、原語を含む行の全部に、今の LLM がもう訳語を使っている (区切り I。測る前に見る。数は `modelUse`)
+    case alreadyUsedByModel
     /// 同じ長さの訳語の候補が 2 つ残り、どちらか決められない (区切り G)
     case ambiguous
 }
@@ -51,11 +53,14 @@ public struct ImprovementRejected: Codable, Hashable, Sendable {
     /// 決まりの文、または訳語の「原語 => 訳語」(原語が決まらない時は「前 -> 後」)
     public var text: String
     public var reason: ImprovementRejection
+    /// alreadyUsedByModel の時の数 (今の LLM が訳語を使った行 / 原語を含む行)
+    public var modelUse: ImprovementModelUse?
 
-    public init(kind: ImprovementKind, text: String, reason: ImprovementRejection) {
+    public init(kind: ImprovementKind, text: String, reason: ImprovementRejection, modelUse: ImprovementModelUse? = nil) {
         self.kind = kind
         self.text = text
         self.reason = reason
+        self.modelUse = modelUse
     }
 }
 

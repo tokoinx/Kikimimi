@@ -181,6 +181,17 @@ public struct ImprovementDetectedCounts: Codable, Hashable, Sendable {
     }
 }
 
+/// 訳語を、今の LLM がもう使っている数 (区切り I。訳し直した行のうち、原語を含む行 lines と、その今の訳が訳語を含む行 used)
+public struct ImprovementModelUse: Codable, Hashable, Sendable {
+    public var used: Int
+    public var lines: Int
+
+    public init(used: Int, lines: Int) {
+        self.used = used
+        self.lines = lines
+    }
+}
+
 /// 元になった文での確かめ (区切り F3)。案を作るのに使った文での数なので、良く出やすい (判定は付けない)
 public struct ImprovementMaterialCheck: Codable, Hashable, Sendable {
     /// 確かめた行の数
@@ -247,6 +258,8 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
     public var detected: ImprovementDetectedCounts?
     /// 書き方の数 (見つけた案だけ。元になった文での確かめと、問題集ごと。判定は付けない)
     public var styleCheck: [ImprovementStyleCount]?
+    /// 訳語の案だけ: 訳し直した行のうち原語を含む行で、今の LLM がもう訳語を使っていた数 (原語を含む行が 0 の時は nil)
+    public var modelUse: ImprovementModelUse?
     public var status: ImprovementStatus
     /// 採用・見送りを決めた日
     public var decided: Date?

@@ -53,7 +53,8 @@ public struct ExamSet: Codable, Hashable, Sendable {
     /// 台帳から抜く物は、そのまま
     public func translationOnly(target: String) -> ExamSet {
         let t = TranslationTarget.normalized(target)
-        return ExamSet(id: id + "-translation-" + t,
+        // 名前が、もう「-translation」で終わる時は、重ねない (例: standard-short-translation → standard-short-translation-ja)
+        return ExamSet(id: id + (id.hasSuffix("-translation") ? "-" : "-translation-") + t,
                        translation: translation.filter { TranslationTarget.normalized($0.targetLanguage) == t },
                        ledgerExclusions: ledgerExclusions)
     }

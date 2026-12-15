@@ -189,15 +189,17 @@ final class TranslationRuleExamplesTests: XCTestCase {
     /// 上限: 例は 3 つまで・1 つ 100 字まで・訳す先ごとの合計 600 字 (言葉とは別)。言葉の無い決まりは作れない
     func testExampleLimits() {
         var m = TranslationMemory()
-        XCTAssertEqual(m.setRule(text: "R.", target: "ja", examples: ["a", "b", "c", "d"]), .failure(.tooLong))
-        XCTAssertEqual(m.setRule(text: "R.", target: "ja", examples: [String(repeating: "a", count: 101)]), .failure(.tooLong))
+        // 例の上限は、言葉の上限とは別の訳 (examplesFull。区切り I)
+        XCTAssertEqual(m.setRule(text: "R.", target: "ja", examples: ["a", "b", "c", "d"]), .failure(.examplesFull))
+        XCTAssertEqual(m.setRule(text: "R.", target: "ja", examples: [String(repeating: "a", count: 101)]),
+                       .failure(.examplesFull))
         XCTAssertEqual(m.setRule(text: " ", target: "ja", examples: ["a"]), .failure(.empty))
         for i in 0..<2 {
             XCTAssertNotNil(try? m.setRule(text: "Rule \(i).", target: "ja",
                                            examples: (0..<3).map { "\(i)\($0)" + String(repeating: "x", count: 98) }).get())
         }
         // 例の合計は 600 字。言葉の合計 (まだ少ない) とは別に数える
-        XCTAssertEqual(m.setRule(text: "Rule 2.", target: "ja", examples: ["y"]), .failure(.tooMuchText))
+        XCTAssertEqual(m.setRule(text: "Rule 2.", target: "ja", examples: ["y"]), .failure(.examplesFull))
         XCTAssertNotNil(try? m.setRule(text: "Rule 2.", target: "ja").get(), "a rule without examples still fits")
         XCTAssertNotNil(try? m.setRule(text: "Rule 3.", target: "fr", examples: ["y"]).get(), "another target is counted apart")
     }

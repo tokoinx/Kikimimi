@@ -43,8 +43,8 @@ public enum ImprovementPrompt {
     public static let textLimit = 240
     /// 文脈の長さに入るかを見る時の余り (チャットの型の印など)
     static let contextMargin = 64
-    /// 既定の版 (主の会話が、答えを読んで決める。それまでは 2 版)
-    public static let defaultVersion = ImprovementPromptVersion.v2
+    /// 既定の版 (LLM に決まりを書かせる時だけ使う。12-16 の 6 回の答えを読んで、主の会話が 3 版に決めた)
+    public static let defaultVersion = ImprovementPromptVersion.v3
     /// 3 版の、決まりに挙げる組の数の下限
     public static let numberedMinimum = 3
     /// 1 回に出す、LLM の決まりの案の数の上限
@@ -197,12 +197,29 @@ public enum ImprovementPrompt {
     }
 
     /// 3 版の答えの 1 行を分ける: 行の終わりの `[…]` から番号を取り (1〜pairCount の中だけ・重なりは 1 つ・小さい順)、
-    /// 決まりの文からは外す。`[…]` が無ければ、番号は空
+    /// 決まりの文からは外す。`[…]` が無ければ、番号は空。
+    /// `]` の後ろの句点 (。．.) と空白は許す。全角の数字と、全角のかっこ (［］) も読む
     public static func splitNumbers(_ line: String, pairCount: Int) -> (text: String, numbers: [Int]) {
-        let t = line.trimmingCharacters(in: .whitespaces)
-        guard t.hasSuffix("]"), let open = t.lastIndex(of: "[") else { return (t, []) }
-        let inside = t[t.index(after: open)..<t.index(before: t.endIndex)]
-        let numbers = Set(inside.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) })
+        // 全角の数字・かっこを半角にそろえる (番号を読むためだけ。決まりの文の中の字は、元のまま返す)
+        func folded(_ c: Character) -> Character {
+            switch c {
+            case "［": return "["
+            case "］": return "]"
+            default:
+                if let v = c.unicodeScalars.first?.value, c.unicodeScalars.count == 1, (0xFF10...0xFF19).contains(v),
+                   let u = Unicode.Scalar(v - 0xFF10 + 0x30) { return Character(u) }
+                return c
+            }
+        }
+        var t = line.trimmingCharacters(in: .whitespaces)
+        // 終わりの句点と空白を外す (かっこの後ろに在る時だけ。かっこが無ければ、元の行を返す)
+        var body = t
+        while let last = body.last, "。．.".contains(last) || last.isWhitespace { body.removeLast() }
+        guard let close = body.last, folded(close) == "]",
+              let open = body.lastIndex(where: { folded($0) == "[" }) else { return (t, []) }
+        t = body
+        let inside = String(t[t.index(after: open)..<t.index(before: t.endIndex)].map(folded))
+        let numbers = Set(inside.split(whereSeparator: { !$0.isASCII || !$0.isNumber }).compactMap { Int($0) })
             .filter { (1...max(pairCount, 1)).contains($0) && pairCount > 0 }
         return (String(t[..<open]).trimmingCharacters(in: .whitespaces), numbers.sorted())
     }

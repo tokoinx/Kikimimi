@@ -151,7 +151,8 @@ final class ImprovementRound2Tests: XCTestCase {
                          measure: Bool = true) -> ImprovementRequest {
         ImprovementRequest(state: state, exams: exams, language: .ja, generator: generator, modelName: "fake.gguf",
                            proposals: proposalStore, results: resultStore, measure: measure,
-                           date: ImprovementFixtures.date, detector: nil, styleDetectors: [])
+                           date: ImprovementFixtures.date, detector: nil, promptVersion: .v2, llmRules: true,
+                           styleDetectors: [])
     }
 
     /// 問題集: ja と fr の 1 問ずつ

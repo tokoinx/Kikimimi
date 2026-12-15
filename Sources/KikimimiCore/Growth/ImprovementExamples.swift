@@ -15,20 +15,22 @@ public enum ImprovementExamples {
 
     /// 例を選ぶ。pairs は訳す先の、取り分けていない直し (原文・機械の訳・利用者の訳)。
     /// matching が在れば、その利用者の訳が当たる物だけを候補にする。選んだ組を、選んだ順に返す (2 つに満たなければ空)。
-    /// 例の文は `example(_:)` (利用者の訳の、前後の空白を取り、改行をたたんだ物。ほかは 1 字も変えない)
+    /// 例の文は `example(_:)` (利用者の訳の、前後の空白を取り、改行を含む空白をたたんだ物。ほかは 1 字も変えない)
     public static func choose(_ pairs: [ImprovementEvidence], target: String, count: Int = count,
                               matching: ((String) -> Bool)? = nil) -> [ImprovementEvidence] {
         let t = TranslationTarget.known(target) ?? TranslationTarget.normalized(target)
         let byCharacter = characterTargets.contains(t)
         let range = byCharacter ? characterRange : wordRange
-        // 1. 候補: 利用者の訳が 1 行で、機械の訳と違い、長さが範囲の中 (条件が在れば、それに当たる物)
+        // 1. 候補: 利用者の訳が 1 行で、機械の訳と違い、長さが範囲の中 (条件が在れば、それに当たる物)。
+        //    依頼の行で例を囲む字 (ja は 「 」、ほかは “ ”) を含む訳は、候補にしない (ほかの引用符は外さない)
+        let quotes = TranslationRule.exampleQuotes(target: t)
         var seen = Set<String>()
         var candidates: [ImprovementEvidence] = []
         for pair in pairs {
             let person = pair.person.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !person.contains(where: \.isNewline) else { continue }
             let shown = example(pair)
-            guard range.contains(shown.count),
+            guard range.contains(shown.count), !shown.contains(quotes.open), !shown.contains(quotes.close),
                   shown != TranslationRule.cleanedExample(pair.machine),
                   matching?(person) ?? true,
                   seen.insert(shown).inserted else { continue }
@@ -67,7 +69,7 @@ public enum ImprovementExamples {
         return chosen.count >= minimum ? chosen : []
     }
 
-    /// 組から作る例の文 (利用者の訳の、前後の空白を取り、改行と続く空白を 1 つにたたんだ物)
+    /// 組から作る例の文 (利用者の訳の、前後の空白を取り、改行を含む空白の連なりを 1 つにたたんだ物)
     public static func example(_ pair: ImprovementEvidence) -> String {
         TranslationRule.cleanedExample(pair.person)
     }
@@ -79,7 +81,8 @@ public enum ImprovementExamples {
         return (s.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? "").lowercased()
     }
 
-    /// 終わりの句読点・かっこ・記号・空白を取る
+    /// 終わりの句読点・かっこ・記号・空白と、異体字の印 (U+FE00〜FE0F・U+E0100〜E01EF)・ゼロ幅の接ぎ (U+200D) を取る。
+    /// 結合文字の全部は取らない (濁点が落ちるため)
     static func trimmedEnd(_ text: String) -> String {
         var scalars = Substring(text).unicodeScalars
         while let last = scalars.last, ending.contains(last) { scalars.removeLast() }
@@ -87,4 +90,7 @@ public enum ImprovementExamples {
     }
 
     static let ending = CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines).union(.symbols)
+        .union(CharacterSet(charactersIn: Unicode.Scalar(0xFE00)!...Unicode.Scalar(0xFE0F)!))
+        .union(CharacterSet(charactersIn: Unicode.Scalar(0xE0100)!...Unicode.Scalar(0xE01EF)!))
+        .union(CharacterSet(charactersIn: "\u{200D}"))
 }

@@ -22,11 +22,12 @@ public enum ToolPaths {
         return out.standardizedFileURL.path
     }
 
-    /// path (リンクをたどった先) が、folder (リンクをたどった先) そのものか、その中か
+    /// path (リンクをたどった先) が、folder (リンクをたどった先) そのものか、その中か。
+    /// 大文字・小文字は区別しない (Mac の既定のディスクは、区別せずに同じ所を指すため)
     public static func isInside(_ path: String, folder: String) -> Bool {
-        let f = resolved(folder)
+        let f = resolved(folder).lowercased()
         guard !f.isEmpty, f != "/" else { return false }
-        let p = resolved(path)
+        let p = resolved(path).lowercased()
         return p == f || p.hasPrefix(f + "/")
     }
 

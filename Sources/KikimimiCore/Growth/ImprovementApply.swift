@@ -14,6 +14,8 @@ import Foundation
     case empty
     /// 訳す先が、訳せる言語のコードでない
     case unknownTarget
+    /// 例の上限に当たる (例の数・1 つの長さ・その訳す先の例の合計の字数。上限は `TranslationRule` の定数)
+    case examplesFull
 }
 
 /// 案を当てた結果
@@ -54,6 +56,7 @@ extension ModelState {
                 case .unknownTarget: return .notApplied(.unknownTarget)
                 case .duplicate: return .notApplied(.noEffect)
                 case .tooLong, .multiline: return .notApplied(.ruleTooLong)
+                case .examplesFull: return .notApplied(.examplesFull)
                 case .tooMany, .tooMuchText:
                     let same = copy.memory.ruleList(target: proposal.target)
                     return .notApplied(.rulesFull(count: same.count, characters: same.reduce(0) { $0 + $1.text.count }))

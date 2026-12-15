@@ -10,8 +10,10 @@ import Foundation
     case detect
     /// 訳語の案を数える (原語を軸に。LLM は使わない)
     case terms
-    /// 決まりの案を書かせる
+    /// 決まりの案を書かせる (LLM に書かせる時だけ)
     case rules
+    /// 数え終わって、測る案が決まった (進みに、案の数と残りの秒の見積もりが入る。測る時だけ)
+    case planned
     /// 元になった文での確かめ (案を当てて、材料の文を訳し直す)
     case materialCheck
     /// 前 (今の状態) の結果を走らせる
@@ -29,6 +31,9 @@ public struct ImprovementProgress: Equatable, Sendable {
     /// 済んだ行の数・全部の数 (テストを走らせる段だけ。ほかは 0)
     public var linesDone: Int
     public var linesTotal: Int
+    /// 段 planned だけ: 測る案の数と、残りの秒の見積もり
+    public var plannedProposals: Int?
+    public var remainingSeconds: Double?
 }
 
 /// 知らせ (測れなかった事を、「変わらない」と混ぜずに返す)
@@ -84,7 +89,8 @@ public struct ImprovementRequest {
     public var detector: LanguageDetector?
     /// 決まりを書かせる依頼の版 (既定は `ImprovementPrompt.defaultVersion`)
     public var promptVersion: ImprovementPromptVersion
-    /// LLM に決まりを書かせるか (false なら、見つける仕組みと訳語だけ。道具の `--no-llm-rules`)
+    /// LLM に決まりを書かせるか (既定は false: 見つける仕組みと訳語だけ。道具の `--llm-rules` の時だけ true。
+    /// 12-16 の 6 回の答えに、使える決まりが無かったため、既定では書かせない)
     public var llmRules: Bool
     /// 使う見つける仕組み (既定は全部。訳す先に当てはまる物だけが動く)
     public var styleDetectors: [StyleDetector]
@@ -92,7 +98,7 @@ public struct ImprovementRequest {
     public init(state: ModelState, exams: [ExamSet], language: UILanguage, generator: any TextGenerating, modelName: String,
                 proposals: ImprovementProposalStore, results: ExamResultStore, previousResults: ExamResultStore? = nil,
                 measure: Bool = true, date: Date = Date(), detector: LanguageDetector? = LLMEval.defaultLanguageDetector,
-                promptVersion: ImprovementPromptVersion = ImprovementPrompt.defaultVersion, llmRules: Bool = true,
+                promptVersion: ImprovementPromptVersion = ImprovementPrompt.defaultVersion, llmRules: Bool = false,
                 styleDetectors: [StyleDetector] = StyleDetector.all) {
         self.state = state
         self.exams = exams
@@ -169,6 +175,17 @@ public enum ImprovementRunner {
         return perLine * Double(materialLines + measuring + ruleCheck + termCheck)
     }
 
+    /// 走る前の見積もりの幅 (純粋な関数): 少ない時 = 案が 0 (訳し直しと、今の状態の測りだけ)、
+    /// 多い時 = 案が上限まで (決まり maxRules 個・訳語 maxTerms 個)
+    public static func estimatedRange(materialLines: Int, maxRules: Int, maxTerms: Int, target: String, exams: [ExamSet],
+                                      modelBytes: Int64?, measured: Double?) -> ClosedRange<Double> {
+        let low = estimatedSeconds(materialLines: materialLines, rules: 0, terms: 0, target: target, exams: exams,
+                                   modelBytes: modelBytes, measured: measured)
+        let high = estimatedSeconds(materialLines: materialLines, rules: maxRules, terms: maxTerms, target: target,
+                                    exams: exams, modelBytes: modelBytes, measured: measured)
+        return low...max(low, high)
+    }
+
     /// 走らせる。中止した時は、測り終えた案だけを残して返す (`cancelled`)。LLM のほかの失敗は投げる
     public static func run(_ request: ImprovementRequest, shouldCancel: () -> Bool = { false },
                            onProgress: (ImprovementProgress) -> Void = { _ in }) throws -> ImprovementRun {
@@ -202,7 +219,8 @@ public enum ImprovementRunner {
         let generator = request.generator
         func progress(_ stage: ImprovementStage, _ p: ExamRunner.Progress? = nil, index: Int? = nil, count: Int? = nil) {
             onProgress(ImprovementProgress(stage: stage, proposalIndex: index, proposalCount: count,
-                                           linesDone: p?.linesDone ?? 0, linesTotal: p?.linesTotal ?? 0))
+                                           linesDone: p?.linesDone ?? 0, linesTotal: p?.linesTotal ?? 0,
+                                           plannedProposals: nil, remainingSeconds: nil))
         }
 
         // 材料
@@ -265,11 +283,9 @@ public enum ImprovementRunner {
         // 見つける仕組み (コードが数える。LLM は使わない)
         progress(.detect)
         clock.timed(.detect) {
-            // 機械の訳は、訳し直した今の訳 (在る行だけ)。5 件に満たない時は、直す前の機械の訳
-            let now = retranslated.lines.compactMap { $0.output?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            let machine = now.count >= StyleDetector.endingsMinimum ? now : corrections.compactMap(\.machine)
-            let input = StyleInput(person: corrections.map(\.translation), machine: machine)
+            // 数えるのは、訳し直して今の訳が空でない行だけ。その行の利用者の訳と今の機械の訳を、組で渡す
+            // (直す前の機械の訳は、今の LLM の訳ではないので使わない)
+            let input = StyleInput(pairs: styleLines(retranslated))
             for d in detectors {
                 guard let finding = d.detect(input, target: target) else { continue }
                 out.styleFindings.append(finding)
@@ -345,6 +361,14 @@ public enum ImprovementRunner {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .duplicate))
                     continue
                 }
+                // 今の LLM がもう使っている訳語は、案にしない (訳し直した行のうち、原語を含む行の全部で使っている時)
+                let use = modelUse(source: finding.source, translation: finding.translation, target: target, in: retranslated)
+                if let use, use.used == use.lines {
+                    out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .alreadyUsedByModel, modelUse: use))
+                    stale.insert(p.contentHash)
+                    continue
+                }
+                p.modelUse = use
                 // 元になった直し = C の新しい 3 件。支えた数 = C の件数
                 p.evidence = finding.corrections.prefix(ImprovementProposal.evidenceLimit).map {
                     ImprovementEvidence(source: $0.source, machine: $0.machine ?? "", person: $0.translation)
@@ -430,13 +454,11 @@ public enum ImprovementRunner {
                     var p = ImprovementProposal.rule(rule, target: target, created: request.date)
                     switch version {
                     case .v1:
-                        // 1 版: 例は付けない。support は LLM に見せた組の数 (支えた直しの数ではない)
+                        // 1 版: 例は付けない (2 版と同じ)。support は LLM に見せた組の数 (支えた直しの数ではない)
                         p.evidence = Array(shown.prefix(ImprovementProposal.evidenceLimit).map(\.evidence))
                         p.support = shown.count
                     case .v2:
-                        // 2 版: 例は、LLM に見せた組から選ぶ (条件なし)。取れなければ例なし
-                        let chosen = ImprovementExamples.choose(shown.map(\.evidence), target: target)
-                        p.examples = chosen.isEmpty ? nil : chosen.map(ImprovementExamples.example)
+                        // 2 版: 例は付けない (挙げた組が無く、決まりと関係する例を選べない)
                         p.evidence = Array(shown.prefix(ImprovementProposal.evidenceLimit).map(\.evidence))
                         p.support = shown.count
                     case .v3:
@@ -458,6 +480,21 @@ public enum ImprovementRunner {
         guard request.measure else {
             out.proposals = made
             return
+        }
+
+        // 測る案の数と、残りの秒の見積もりを知らせる (1 行の秒は、この回の訳し直しの実測。測れなければ LLM の大きさから)
+        do {
+            let rules = made.filter { $0.kind == .translationRule }.count
+            let measured = retranslated.lineCount > 0 && retranslated.seconds > 0
+                ? retranslated.seconds / Double(retranslated.lineCount) : nil
+            let lines = materialExam.lines(for: .translation)
+            let modelBytes = state.base.llm?.size
+            let total = estimatedSeconds(materialLines: lines, rules: rules, terms: made.count - rules, target: target,
+                                         exams: request.exams, modelBytes: modelBytes, measured: measured)
+            let perLine = ExamEstimate.secondsPerLine(.translation, modelBytes: modelBytes, measured: measured)
+            onProgress(ImprovementProgress(stage: .planned, proposalIndex: nil, proposalCount: made.count, linesDone: 0,
+                                           linesTotal: 0, plannedProposals: made.count,
+                                           remainingSeconds: max(0, total - perLine * Double(lines))))
         }
 
         // 案ごとに測る (測り終えた案だけを、置き場に書き、out.proposals に足す)。
@@ -518,6 +555,29 @@ public enum ImprovementRunner {
         if removed > 0 {
             out.removedStale = removed
             out.notices.append(.removedStale(count: removed))
+        }
+    }
+
+    /// 訳し直した行 (今の訳が空でない物) のうち、原語を含む行の数と、その今の訳が訳語を含む行の数
+    /// (含むかの見方は、訳語を数える所・材料の確かめと同じ `TermPair.occurs`・`TermPair.kept`)。原語を含む行が 0 なら nil
+    static func modelUse(source: String, translation: String, target: String,
+                         in part: ExamTranslationPart) -> ImprovementModelUse? {
+        let lines = part.lines.filter { line in
+            guard let output = line.output, !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            return TermPair.occurs(source, in: line.source)
+        }
+        guard !lines.isEmpty else { return nil }
+        let used = lines.filter { TermPair.kept(translation, in: $0.output ?? "", target: target) }.count
+        return ImprovementModelUse(used: used, lines: lines.count)
+    }
+
+    /// 見つける仕組みに渡す組: 訳し直して今の訳が空でない行の、利用者の訳 (見本の訳) と今の機械の訳
+    static func styleLines(_ part: ExamTranslationPart) -> [StyleInput.Pair] {
+        part.lines.compactMap { line in
+            let machine = (line.output ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let person = (line.reference ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !machine.isEmpty, !person.isEmpty else { return nil }
+            return StyleInput.Pair(person: person, machine: machine)
         }
     }
 

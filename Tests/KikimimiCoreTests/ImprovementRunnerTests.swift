@@ -178,7 +178,8 @@ final class ImprovementRunnerTests: XCTestCase {
                          previous: ExamResultStore? = nil) -> ImprovementRequest {
         ImprovementRequest(state: state, exams: exams, language: .ja, generator: generator, modelName: "fake.gguf",
                            proposals: proposalStore, results: resultStore, previousResults: previous, measure: measure,
-                           date: ImprovementFixtures.date, detector: nil, styleDetectors: [])
+                           date: ImprovementFixtures.date, detector: nil, promptVersion: .v2, llmRules: true,
+                           styleDetectors: [])
     }
 
     /// 1 回の翻訳で、目印の行を何回 LLM に送るか (偽の LLM は訳し直しをしないので、ふつう 1)
@@ -271,7 +272,7 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertEqual(run.rejected.count, 2)
     }
 
-    /// 訳語の案を落とす物: もう辞書に在る・前から全部で使っている (測る時だけ)。入れ替えの案・設定が切の時
+    /// 訳語の案を落とす物: もう辞書に在る・今の LLM がもう全部で使っている。入れ替えの案・設定が切の時
     func testTermRejections() throws {
         func rejected(_ g: FakeGenerator, _ s: ModelState, measure: Bool = false) throws -> [ImprovementRejection] {
             try? FileManager.default.removeItem(at: dir)
@@ -280,10 +281,11 @@ final class ImprovementRunnerTests: XCTestCase {
         }
         let inDictionary = state(terms: [TermPair(source: "Audit fee", translation: "監査手数料", target: "ja")])
         XCTAssertEqual(try rejected(ImprovementFixtures.generator(), inDictionary), [.alreadyInDictionary])
-        // 元になった文での確かめで、audit fee の行が、前から全部「監査手数料」で訳されている
+        // 訳し直しで、audit fee の行が、前から全部「監査手数料」で訳されている。区切り I から、測る前に
+        // alreadyUsedByModel で落ちる (測らない時も)
         let fixed = ImprovementFixtures.generator(fixedWhen: "audit fee", fixedAs: "監査手数料を払う。")
-        XCTAssertEqual(try rejected(fixed, state(), measure: true), [.alreadyUsed])
-        XCTAssertEqual(try rejected(fixed, state()), [], "not checked without measuring")
+        XCTAssertEqual(try rejected(fixed, state(), measure: true), [.alreadyUsedByModel])
+        XCTAssertEqual(try rejected(fixed, state()), [.alreadyUsedByModel], "checked before measuring")
         // 今の辞書に、同じ原語で別の訳語が在る時は、入れ替えの案
         let other = state(terms: [TermPair(source: "audit fee", translation: "監査報酬", target: "ja")])
         try? FileManager.default.removeItem(at: dir)
@@ -401,7 +403,7 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertTrue(g.prompts.filter(ImprovementFixtures.isTranslation).contains { $0.user.contains("QZXMARKER") })
         // 依頼の文は、固定の英語 (画面の言語の名前と、訳す先の名前だけが入る)
         XCTAssertEqual(rulePrompts.first { $0.system.hasPrefix("You study") }?.system,
-                       ImprovementPrompt.system(language: .ja, target: "ja", version: ImprovementPrompt.defaultVersion))
+                       ImprovementPrompt.system(language: .ja, target: "ja", version: .v2))
         XCTAssertTrue(ImprovementPrompt.system(language: .en, target: "ko").contains("written in English"))
         XCTAssertTrue(ImprovementPrompt.system(language: .en, target: "ko").contains("translating into Korean"))
     }

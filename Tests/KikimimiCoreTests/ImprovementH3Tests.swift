@@ -150,7 +150,14 @@ final class ImprovementH3Tests: XCTestCase {
         let p = try XCTUnwrap(run.proposals.first { $0.detector == "ja.endings.plain" })
         let check = try XCTUnwrap(p.materialCheck)
         let excluded = try XCTUnwrap(check.excludedExamples)
-        XCTAssertLessThanOrEqual(excluded, p.examples?.count ?? 0)
+        // 外した数 == 材料の中に在る例の組の数 (この見本では 0 より大きい。区切り I で、0 でも通る穴を塞いだ)
+        guard case .success(let material) = ImprovementMaterial.select(from: try state().memory) else {
+            return XCTFail("no material")
+        }
+        let inMaterial = Set(material.entries.map { TranslationRule.cleanedExample($0.translation) })
+        let expected = (p.examples ?? []).filter { inMaterial.contains($0) }.count
+        XCTAssertGreaterThan(expected, 0)
+        XCTAssertEqual(excluded, expected)
         XCTAssertEqual(check.lines + excluded, run.materialUsed)
         let styles = try XCTUnwrap(p.styleCheck)
         XCTAssertEqual(styles.map(\.place), ["material", "standard-probe"])

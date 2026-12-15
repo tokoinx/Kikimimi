@@ -59,7 +59,7 @@ final class ImprovementRoundSTests: XCTestCase {
             state: state, exams: [], language: .ja, generator: generator, modelName: "fake.gguf",
             proposals: ImprovementProposalStore(directory: dir.appendingPathComponent("p")),
             results: ExamResultStore(directory: dir.appendingPathComponent("r")), measure: false,
-            date: ImprovementFixtures.date, detector: nil, styleDetectors: []))
+            date: ImprovementFixtures.date, detector: nil, promptVersion: .v2, llmRules: true, styleDetectors: []))
     }
 
     static func en(_ source: String, _ machine: String, _ person: String, minute: Int) -> RememberedTranslation {

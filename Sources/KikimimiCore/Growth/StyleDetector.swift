@@ -12,14 +12,18 @@ public struct StyleFinding: Codable, Hashable, Sendable {
     /// 機械の訳で当たった数 / 数えた数
     public var machineHits: Int
     public var machineCounted: Int
+    /// 見た行の数 (利用者の訳と機械の訳を組で見た行。古い結果では nil)
+    public var lines: Int?
 
-    public init(origin: String, text: String, personHits: Int, personCounted: Int, machineHits: Int, machineCounted: Int) {
+    public init(origin: String, text: String, personHits: Int, personCounted: Int, machineHits: Int, machineCounted: Int,
+                lines: Int? = nil) {
         self.origin = origin
         self.text = text
         self.personHits = personHits
         self.personCounted = personCounted
         self.machineHits = machineHits
         self.machineCounted = machineCounted
+        self.lines = lines
     }
 
     /// 訳が、見つけた書き方に当たるか (出どころの id で、仕組みの見分け方を引く)
@@ -28,14 +32,27 @@ public struct StyleFinding: Codable, Hashable, Sendable {
     }
 }
 
-/// 見つける時に数える訳 (利用者の訳と、機械の訳)
+/// 見つける時に数える訳: 同じ行の、利用者の訳と今の機械の訳の組 (区切り I。両方を同じ行で数える)
 public struct StyleInput: Sendable {
-    public var person: [String]
-    public var machine: [String]
+    public struct Pair: Sendable, Equatable {
+        public var person: String
+        public var machine: String
 
+        public init(person: String, machine: String) {
+            self.person = person
+            self.machine = machine
+        }
+    }
+
+    public var pairs: [Pair]
+
+    public init(pairs: [Pair]) {
+        self.pairs = pairs
+    }
+
+    /// 並べた 2 つを、同じ位置どうしで組にする (長い方の余りは使わない)
     public init(person: [String], machine: [String]) {
-        self.person = person
-        self.machine = machine
+        pairs = zip(person, machine).map { Pair(person: $0, machine: $1) }
     }
 }
 
@@ -108,19 +125,24 @@ public struct StyleDetector: Sendable {
     public static let plainRuleText = "文の終わりは、だ・である調 (常体) にする。です・ます調にしない。"
     public static let politeRuleText = "文の終わりは、です・ます調 (敬体) にする。だ・である調にしない。"
 
-    static let politeEndings = ["ます", "です", "ません", "ました", "でした", "ましょう", "でしょう", "ください"]
-    static let finalParticles = ["よね", "か", "ね", "よ"]
+    static let politeEndings = ["ます", "です", "ません", "ました", "でした", "ましょう", "でしょう", "ください", "下さい"]
+    /// 敬体の語の後ろに付く語 (長い物から当てる)。終わりから 2 回まで外して見る
+    static let trailingWords = ["けれども", "けれど", "けど", "ので", "から", "よね", "が", "か", "ね", "よ", "し"]
 
-    /// 文の終わり方: 終わりの句読点・かっこ・空白を取り、「か・ね・よ・よね」が付いていれば取った後で見る。
-    /// 敬体の語で終われば敬体、そうでなく終わりの字がひらがなら常体、どちらでもない (体言止めなど) は nil
+    /// 文の終わり方。
+    /// 1. NFC にそろえ、終わりの句読点・かっこ・記号・空白・異体字の印・ゼロ幅の接ぎを取る。
+    /// 2. 終わりから「けれども・けど・ので・から・が・か・ね・よ・し」などを 2 回まで外しながら見て、外す前・1 回・2 回の
+    ///    どれかが敬体の語 (ます・です・ました・ください など) で終われば敬体。
+    /// 3. そうでなく、外す前の文の終わりの字がひらがななら常体。どちらでもない (体言止めなど) は nil
     public static func japaneseEnding(_ text: String) -> JapaneseEnding? {
-        var s = ImprovementExamples.trimmedEnd(text)
-        if let p = finalParticles.first(where: { s.hasSuffix($0) && s.count > $0.count }) {
-            s = String(s.dropLast(p.count))
-            s = ImprovementExamples.trimmedEnd(s)
+        let base = ImprovementExamples.trimmedEnd(text.precomposedStringWithCanonicalMapping)
+        var s = base
+        for round in 0...2 {
+            if politeEndings.contains(where: { s.hasSuffix($0) }) { return .polite }
+            guard round < 2, let w = trailingWords.first(where: { s.hasSuffix($0) && s.count > $0.count }) else { break }
+            s = ImprovementExamples.trimmedEnd(String(s.dropLast(w.count)))
         }
-        if politeEndings.contains(where: { s.hasSuffix($0) }) { return .polite }
-        if let last = s.unicodeScalars.last, ImprovementTerms.isHiragana(last) { return .plain }
+        if let last = base.unicodeScalars.last, ImprovementTerms.isHiragana(last) { return .plain }
         return nil
     }
 
@@ -129,11 +151,14 @@ public struct StyleDetector: Sendable {
         targets: ["ja"],
         exclusionPhrase: "sentence endings or the level of politeness (desu/masu or da/dearu style)",
         coveredWords: ["です・ます", "ですます", "だ・である", "である調", "常体", "敬体", "丁寧", "敬語",
-                       "polite", "plain form", "desu", "masu", "formal"],
+                       "polite", "plain form", "desu", "masu", "formal",
+                       "文末", "語尾", "断定調", "だ調", "です調", "ます調",
+                       "casual", "keigo", "honorific", "sentence ending"],
         detectBody: { input in
-            let person = input.person.compactMap(StyleDetector.japaneseEnding)
-            let machine = input.machine.compactMap(StyleDetector.japaneseEnding)
-            guard person.count >= StyleDetector.endingsMinimum, !machine.isEmpty else { return nil }
+            // 両方を、同じ行で数える。分けられた数が、利用者の側・機械の側のどちらも 5 以上の時だけ見つける
+            let person = input.pairs.compactMap { StyleDetector.japaneseEnding($0.person) }
+            let machine = input.pairs.compactMap { StyleDetector.japaneseEnding($0.machine) }
+            guard person.count >= StyleDetector.endingsMinimum, machine.count >= StyleDetector.endingsMinimum else { return nil }
             for (style, origin, text) in [(StyleDetector.JapaneseEnding.plain, "ja.endings.plain", StyleDetector.plainRuleText),
                                           (StyleDetector.JapaneseEnding.polite, "ja.endings.polite", StyleDetector.politeRuleText)] {
                 let p = person.filter { $0 == style }.count
@@ -142,7 +167,7 @@ public struct StyleDetector: Sendable {
                 // 小数の誤差で、ちょうど 30 ポイントの差を落とさないように、少し緩める
                 if pr >= StyleDetector.endingsPersonRatio - 1e-9, pr - mr >= StyleDetector.endingsGap - 1e-9 {
                     return StyleFinding(origin: origin, text: text, personHits: p, personCounted: person.count,
-                                        machineHits: m, machineCounted: machine.count)
+                                        machineHits: m, machineCounted: machine.count, lines: input.pairs.count)
                 }
             }
             return nil
