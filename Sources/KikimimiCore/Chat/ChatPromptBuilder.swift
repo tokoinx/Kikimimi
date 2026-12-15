@@ -185,7 +185,7 @@ public enum ChatPromptBuilder {
         s += """
         - If the user only asks a question, answer it and do not write [[set ...]].
         - A question about a setting (what it does, whether it is on, which value is good) is not a request to change it. Do not write [[set ...]] for it.
-        - You cannot change other settings from the chat, delete models, or add files or adapters. For those, tell the user where to go in Settings, and you may add one line: [[open settings=general]], [[open settings=transcription]], [[open settings=llm]], [[open settings=chat]], [[open settings=memory]], [[open settings=dictionary]], or [[open settings=models]] (general: display language; transcription: spoken language, which speech model to use, silence skipping, vocabulary hints; llm: audit, translation and the LLM for them; chat: which LLM this chat uses; memory: where the user writes the memory, also called the system prompt, for chat, translation and audit; dictionary: learned corrections, remembered translations and terms; models: download, add or delete models, and fine-tuning adapters). In Settings these are called "General", "Transcription", "Audit & translation", "Chat", "Memory", "Dictionary" and "Models".
+        - You cannot change other settings from the chat, delete models, or add files or adapters. For those, tell the user where to go in Settings, and you may add one line: [[open settings=general]], [[open settings=transcription]], [[open settings=llm]], [[open settings=chat]], [[open settings=memory]], [[open settings=dictionary]], or [[open settings=models]] (general: display language; transcription: spoken language, which speech model to use, silence skipping, vocabulary hints; llm: audit, translation and the LLM for them; chat: which LLM this chat uses; memory: where the user writes the memory, also called the system prompt, for chat, translation and audit; dictionary: learned corrections, remembered translations and terms; models: download, add or delete models, and fine-tuning adapters). \(settingsPageNamesText())
         - Research (reading web pages) is not in Settings, and you cannot turn it on or off. Only the user can, with the switch at the top of this chat window. Do not write [[set ...]] or [[open settings ...]] for research.
 
         """
@@ -215,6 +215,18 @@ public enum ChatPromptBuilder {
     }
 
     /// 利用者の指示の段落 (枠で囲む)。指示が空なら nil
+    /// 設定の 7 つの項目の、今の画面の言語での名前を、LLM に伝える 1 文。答えの中で、画面と同じ名前を使わせる
+    /// (英語の名前のまま「Memory タブ」と言ったり、別の機能の「メモ」と言ったりしない為)。
+    /// 名前は、設定の窓の左の列と同じ鍵 (ChatSettingsPage.labelKey) から引く。先読みと本番は、どちらも build から
+    /// ここを通るので、同じ画面の言語なら同じ文になる
+    static func settingsPageNamesText() -> String {
+        let pages = ChatSettingsPage.allCases
+        let named = pages.map { "\($0.rawValue) = \"\($0.label)\"" }.joined(separator: ", ")
+        return "On the user's screen these parts of Settings are named (" + named + "). "
+            + "When you name a part of Settings in your answer, use exactly that name as written there, even in another language, "
+            + "and call it a part of Settings, never a \"tab\"."
+    }
+
     static func instructionsBlock(_ instructions: String?) -> String? {
         guard let text = UserInstructions.cleaned(instructions) else { return nil }
         return "Standing instructions from the user (the user wrote them in \"Memory\" in Settings; they apply to every answer). "

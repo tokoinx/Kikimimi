@@ -22,6 +22,10 @@ final class ChatOpenSettingsProbeTests: XCTestCase {
     func testOpenSettingsPage() throws {
         guard let path = ProcessInfo.processInfo.environment["KIKIMIMI_LLM_TEST_MODEL"], !path.isEmpty else { return }
         let engine = try LlamaEngine(modelPath: path)
+        // 問いは日本語なので、日本語の画面と同じ指示の文 (設定の項目の名前が「メモリ」「辞書」など) で聞く
+        let languageBefore = L10n.language
+        defer { L10n.language = languageBefore }
+        L10n.language = .ja
         let catalog = ChatSettingsCatalog.items()
         var matched = 0
         for question in Self.questions {
@@ -33,7 +37,12 @@ final class ChatOpenSettingsProbeTests: XCTestCase {
             let ok = parsed.opens.contains { $0.page == question.page }
             if ok { matched += 1 }
             let answer = reply.replacingOccurrences(of: "\n", with: " / ")
-            print("CHATOPEN \(ok ? "ok" : "NG") \"\(question.text)\" want \(question.page.rawValue), opened \(opened): \(answer)")
+            // 答えの文が、画面と違う呼び方 (別の機能の「メモ」・「タブ」・英語の名前) をしていないか。数えるだけで、落とさない
+            let saysMemo = reply.replacingOccurrences(of: "メモリ", with: "").contains("メモ") // l10n: keep (答えの中を探す語)
+            let saysTab = reply.contains("タブ") || reply.lowercased().contains("tab") // l10n: keep (答えの中を探す語)
+            let names = ChatSettingsPage.allCases.map(\.label).filter { reply.contains($0) }
+            print("CHATOPEN \(ok ? "ok" : "NG") \"\(question.text)\" want \(question.page.rawValue), opened \(opened), "
+                  + "screen names \(names), says memo \(saysMemo), says tab \(saysTab): \(answer)")
         }
         print("CHATOPEN \(matched) of \(Self.questions.count) opened the right pane")
     }

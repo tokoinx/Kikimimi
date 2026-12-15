@@ -41,19 +41,22 @@ struct SettingsView: View {
 }
 
 extension SettingsTab {
-    /// 左の列に出す名前 (今の画面の言語)。「General」「Transcription」「Audit & translation」は、
-    /// チャットの「設定を開く」の札と同じ鍵 (ChatSettingsPage.labelKey)
-    var title: String {
+    /// 左の列に出す名前 (今の画面の言語)。チャットの「設定を開く」の札と、チャットの指示の文に渡す名前と
+    /// 同じ所 (ChatSettingsPage.labelKey) から引く。名前の鍵は 1 か所だけに置く
+    /// (一般・文字起こし・監査・翻訳・チャット・メモリ = 役目ごとにモデルが毎回読む文を書く所・
+    /// 辞書 = アプリが覚えた語と直し・モデル)
+    var title: String { page.label }
+
+    /// この項目に当たる、コアの項目 (チャットの開く先と、名前の鍵の元)
+    var page: ChatSettingsPage {
         switch self {
-        case .general: return L("General")
-        case .transcription: return L("Transcription")
-        case .llm: return L("Audit & translation")
-        case .chat: return L("Chat")
-        // 役目ごとに、モデルが毎回読む文 (システム・プロンプトに足す文) を書く所。AI のアプリで広く使われる呼び方
-        case .memory: return L("Memory")
-        // アプリが覚えた語と直し (学習した直し・覚えた訳・訳語)
-        case .dictionary: return L("Dictionary")
-        case .models: return L("Models")
+        case .general: return .general
+        case .transcription: return .transcription
+        case .llm: return .llm
+        case .chat: return .chat
+        case .memory: return .memory
+        case .dictionary: return .dictionary
+        case .models: return .models
         }
     }
 

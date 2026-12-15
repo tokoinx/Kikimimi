@@ -138,6 +138,9 @@ final class ChatController {
     @ObservationIgnored var primeTokensRead = 0
     /// チャットのメモリの欄が変わった後の、待ってから先読みする仕事 (次の変化で取り消す)
     @ObservationIgnored var memoryPrewarmTask: Task<Void, Never>?
+    /// prewarm() が呼ばれた回数 (確認用。走らせない時も数える。画面の言語を変えた時に、指示の文の項目の名前が変わるので、
+    /// 先読みが頼み直される事を ACTIONS の確認が数える)
+    @ObservationIgnored var prewarmRequests = 0
     /// メモリの欄の変化で、待った後に先読みを頼んだ回数 (確認用。SETTINGS CHECK が数える)
     @ObservationIgnored var memoryPrewarmCalls = 0
     /// 探す札の、裏の探し物 (新しい find・新しい会話・窓を閉じる、で止める)

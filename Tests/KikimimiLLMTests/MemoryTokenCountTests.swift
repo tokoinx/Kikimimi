@@ -50,19 +50,32 @@ final class MemoryTokenCountTests: XCTestCase {
             + "en600 \(Self.english.count) chars \(engine.tokenCount(Self.english)) tokens")
 
         // チャット: system の文 (今の一覧・リサーチ切・すぐ変える切)
+        // 画面の言語で、設定の項目の名前が変わる (英語と日本語の画面の両方を量る)
         let catalog = ChatSettingsCatalog.items()
+        let languageBefore = L10n.language
+        defer { L10n.language = languageBefore }
+        var chatBaseEnglish = 0
+        for screen in [UILanguage.en, .ja] {
+        L10n.language = screen
+        log("chat, screen language \(screen.rawValue): page names line \(ChatPromptBuilder.settingsPageNamesText().count) chars, "
+            + "\(engine.tokenCount(ChatPromptBuilder.settingsPageNamesText())) tokens")
         var chatBase = 0
         for memory in Self.memories {
             let system = BuiltInInstructions.chat(catalog: catalog, researchOn: false, autoApply: false, instructions: memory.text)
             let tokens = engine.tokenCount(system)
-            if memory.text == nil { chatBase = tokens }
+            if memory.text == nil {
+                chatBase = tokens
+                if screen == .en { chatBaseEnglish = tokens }
+            }
             // 必ず要る分 (ChatPromptBuilder.build の fixed): system + 発言 (状況の欄と見出しを含む) + 答え 768 + 余り 64 + 枠 6×3。
             // 状況の欄の長さは、ここでは 1,500 トークン (結果が多い時の大きめの見積もり) と置く
             let fixed = tokens + 1500 + 768 + ChatPromptBuilder.margin + 6 * 3
-            log("chat system, memory \(memory.name): \(system.count) chars, \(tokens) tokens (+\(tokens - chatBase)); "
+            log("chat system (\(screen.rawValue) screen), memory \(memory.name): \(system.count) chars, \(tokens) tokens (+\(tokens - chatBase)); "
                 + "fixed part with a 1500-token state and 768 for the answer: \(fixed) of \(context) (room \(context - fixed))")
-            XCTAssertLessThan(fixed, context, "the chat must fit with memory \(memory.name)")
+            XCTAssertLessThan(fixed, context, "the chat must fit with memory \(memory.name) on the \(screen.rawValue) screen")
         }
+        }
+        L10n.language = languageBefore
 
         // 翻訳: system の文と、1 回の依頼 (送る行は上限の 500 トークンほど・語彙のヒント 400 字・直前の 3 行)
         let translationSystem = BuiltInInstructions.translation(language: "ja", target: "en")
@@ -99,7 +112,7 @@ final class MemoryTokenCountTests: XCTestCase {
                 + "answer budget \(budget) of the wanted \(wanted) (room left \(context - promptTokens - 8 - wanted))")
             XCTAssertEqual(budget, wanted, "audit must keep its full answer budget with memory \(memory.name)")
         }
-        log("system prompts: chat \(chatBase) tokens, translation \(engine.tokenCount(translationSystem)) tokens, "
+        log("system prompts: chat (en screen) \(chatBaseEnglish) tokens, translation \(engine.tokenCount(translationSystem)) tokens, "
             + "audit \(engine.tokenCount(auditSystem)) tokens")
     }
 }

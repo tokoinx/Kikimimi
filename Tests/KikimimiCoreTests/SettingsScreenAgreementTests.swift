@@ -62,10 +62,39 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
             guard let presentation = key.chatPresentation, presentation.labelKey != SettingLabels.autoTranslateKey else { continue }
             if !screen.contains("\"" + presentation.labelKey + "\"") { missing.append("\(key.rawValue): \(presentation.labelKey)") }
         }
-        for page in ChatSettingsPage.allCases where !screen.contains("\"" + page.labelKey + "\"") {
-            missing.append("tab \(page.rawValue): \(page.labelKey)")
-        }
         XCTAssertEqual(missing, [], "a chat label must be the same text as the label in Settings (or on the result screen). Change the chat label (SettingKey.chatPresentation) to the key the screen uses")
+    }
+
+    /// 設定の窓の左の列の名前は、チャットの札・チャットの指示の文と同じ所 (ChatSettingsPage.labelKey) から引く。
+    /// 見逃す形: 左の列に名前を出す所が、title のほかに増えた時 (この試験は title の書き方と、項目の対応だけを見る)
+    func testSidebarNamesComeFromTheChatPages() throws {
+        let view = try Self.read("Sources/Kikimimi/Views/Settings/SettingsView.swift")
+        XCTAssertTrue(view.contains("var title: String { page.label }"),
+                      "the sidebar name (SettingsTab.title) must be ChatSettingsPage.label, so the chat names the panes as the screen does")
+        XCTAssertTrue(view.contains("SettingsSidebarName(text: tab.title)"), "the sidebar must show SettingsTab.title")
+        for page in ChatSettingsPage.allCases {
+            XCTAssertTrue(view.contains("case .\(page.rawValue): return .\(page.rawValue)"),
+                          "SettingsTab.page must map .\(page.rawValue) to the page of the same name")
+        }
+    }
+
+    /// チャットの指示の文は、設定の 7 つの項目を、今の画面の言語の名前で渡す (日本語の画面なら「メモリ」「辞書」)
+    func testChatSystemTextNamesThePanesInTheScreenLanguage() {
+        let before = L10n.language
+        defer { L10n.language = before }
+        for language in [UILanguage.ja, .en, .de] {
+            L10n.language = language
+            let text = ChatPromptBuilder.systemText(catalog: ChatSettingsCatalog.items(), researchOn: false, hasPages: false)
+            for page in ChatSettingsPage.allCases {
+                let name = L10n.text(page.labelKey, in: language)
+                XCTAssertTrue(text.contains("\(page.rawValue) = \"\(name)\""), "\(language): the chat must be told the name \(name)")
+            }
+            XCTAssertEqual(text, ChatPromptBuilder.systemText(catalog: ChatSettingsCatalog.items(), researchOn: false, hasPages: false),
+                           "the same screen language must give the same text (prewarm and the real turn)")
+        }
+        L10n.language = .ja
+        let ja = ChatPromptBuilder.systemText(catalog: ChatSettingsCatalog.items(), researchOn: false, hasPages: false)
+        XCTAssertTrue(ja.contains("memory = \"メモリ\"") && ja.contains("dictionary = \"辞書\"") && ja.contains("models = \"モデル\""))
     }
 
     /// 訳す先の名前が入る文は、設定の画面のスイッチも、チャットの札も、同じ関数 (SettingLabels.autoTranslate) で作る

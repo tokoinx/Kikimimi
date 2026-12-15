@@ -799,26 +799,32 @@ extension LoadRun {
         // 18b. チャットの窓が開いたまま画面の言語を変えると、窓の中身だけが作り直される (`ChatView().id(model.uiLanguage)`)。
         //     この時、閉じた時の片付けは走らず、窓は見えたままでいる。言語を元に戻した後も同じ。
         //     言語は、ここを出る時に必ず元に戻す (後の確認と絵に響かせない)
-        let languageName = "changing the screen language while the chat window is open does not run the close handling"
+        let languageName = "changing the screen language while the chat window is open does not run the close handling and asks for a prewarm again"
         do {
             let languageBefore = model.uiLanguage
             defer { model.uiLanguage = languageBefore }
             let closedBefore = chat.windowClosedRuns
-            func look() async -> (closed: Int, visible: Bool, shown: Bool) {
+            var requestsBefore = chat.prewarmRequests
+            func look() async -> (closed: Int, visible: Bool, shown: Bool, prewarm: Int) {
                 // 作り直しが落ち着くまで待つ
                 await ChatCheck.pause(1.0)
                 await ChatCheck.settle()
-                return (chat.windowClosedRuns - closedBefore, chat.windowVisible, ChatWindow.all().contains { $0.isVisible })
+                let asked = chat.prewarmRequests - requestsBefore
+                requestsBefore = chat.prewarmRequests
+                return (chat.windowClosedRuns - closedBefore, chat.windowVisible, ChatWindow.all().contains { $0.isVisible }, asked)
             }
             model.uiLanguage = languageBefore == .en ? .ja : .en
             let changed = await look()
             model.uiLanguage = languageBefore
             let restored = await look()
+            // 指示の文の、設定の項目の名前が画面の言語で変わるので、言語を変えるたびに先読みが頼み直される
+            // (確認用の起動では、頼まれても走らない。走るかの決まりは、上の 18 と同じ)
             let ok = changed.closed == 0 && changed.visible && changed.shown
                 && restored.closed == 0 && restored.visible && restored.shown
+                && changed.prewarm >= 1 && restored.prewarm >= 1
             step(languageName, ok,
                  "close handled \(changed.closed) then \(restored.closed), window visible \(changed.visible) then \(restored.visible), "
-                 + "shown \(changed.shown) then \(restored.shown)")
+                 + "shown \(changed.shown) then \(restored.shown), prewarm asked \(changed.prewarm) then \(restored.prewarm)")
         }
 
         // 19. 窓そのものを閉じる (閉じるボタン・⌘W と同じ道) と、閉じた時の片付けが走り、LLM を外す。

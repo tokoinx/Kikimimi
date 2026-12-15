@@ -78,8 +78,10 @@ extension ChatController {
     }
 
     /// 指示の文が変わる設定 (チャットの LLM・リサーチ・すぐ変える) が変わった時と、LLM のほかの仕事・録音・
-    /// 文字起こしが終わった時に呼ぶ。走らせてよい時だけ、先読みを始める
+    /// 文字起こしが終わった時に呼ぶ。画面の言語を変えた時は、窓の中身が作り直されて onAppear から来る
+    /// (指示の文の、設定の項目の名前が、画面の言語で変わる為)。走らせてよい時だけ、先読みを始める
     func prewarm() {
+        prewarmRequests += 1
         guard let model, let conditions = prewarmConditions() else { return }
         if conditions.isPriming {
             // 走っている先読みは、古い指示の文かもしれない。終わった後に、もう 1 度
