@@ -1055,7 +1055,7 @@ public enum LLMEval {
         let terms = ownTerms + base.terms.filter { !ownSources.contains($0.source.lowercased()) }
         let sentences = memory.sentences.filter { TranslationMemory.normalizedTarget($0.target) == base.target }
         return TranslationMemoryLookup(target: target, sentences: sentences, terms: terms,
-                                       suppressedChecks: base.suppressedChecks)
+                                       suppressedChecks: base.suppressedChecks, rules: memory.ruleList(target: target))
     }
 
     /// 記憶から抜く区間: 問題の行のうち、記憶に同じ文 (そろえた原文が同じ) が在る行。

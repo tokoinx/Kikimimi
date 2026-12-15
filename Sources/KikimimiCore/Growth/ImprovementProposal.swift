@@ -207,14 +207,9 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
     // MARK: そろえる・ハッシュ
 
     /// 決まりの文をそろえる: NFKC・小文字・続く空白を 1 つ・前後の空白を取る・文末の句読点を取る
+    /// (覚えた決まりの重なりの見方 `TranslationRule.normalized` と同じ)
     public static func normalizedRule(_ text: String) -> String {
-        var s = text.precomposedStringWithCompatibilityMapping.lowercased()
-            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        while let last = s.unicodeScalars.last,
-              CharacterSet.punctuationCharacters.contains(last) || CharacterSet.whitespacesAndNewlines.contains(last) {
-            s.unicodeScalars.removeLast()
-        }
-        return s
+        TranslationRule.normalized(text)
     }
 
     /// 訳語の語をそろえる: NFKC・小文字・続く空白を 1 つ・前後の空白を取る

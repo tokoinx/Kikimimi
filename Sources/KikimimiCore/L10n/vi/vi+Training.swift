@@ -71,6 +71,8 @@ extension L10nTables {
         "Learned corrections: %1$d to add, %2$d to remove, %3$d to change": "Chỉnh sửa đã học: thêm %1$d, xóa %2$d, thay đổi %3$d",
         "Remembered translations: %1$d to add, %2$d to remove, %3$d to change": "Bản dịch đã ghi nhớ: thêm %1$d, xóa %2$d, thay đổi %3$d",
         "Terms: %1$d to add, %2$d to remove, %3$d to change": "Thuật ngữ: thêm %1$d, xóa %2$d, thay đổi %3$d",
+        "Learned rules": "Quy tắc đã học",
+        "Learned rules: %1$d to add, %2$d to remove": "Quy tắc đã học: thêm %1$d, xóa %2$d",
         "to add": "thêm",
         "to remove": "xóa",
         "to change": "thay đổi",

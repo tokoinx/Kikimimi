@@ -71,6 +71,8 @@ extension L10nTables {
         "Learned corrections: %1$d to add, %2$d to remove, %3$d to change": "Koreksi yang dipelajari: %1$d ditambah, %2$d dihapus, %3$d diubah",
         "Remembered translations: %1$d to add, %2$d to remove, %3$d to change": "Terjemahan yang diingat: %1$d ditambah, %2$d dihapus, %3$d diubah",
         "Terms: %1$d to add, %2$d to remove, %3$d to change": "Istilah: %1$d ditambah, %2$d dihapus, %3$d diubah",
+        "Learned rules": "Aturan yang dipelajari",
+        "Learned rules: %1$d to add, %2$d to remove": "Aturan yang dipelajari: %1$d ditambah, %2$d dihapus",
         "to add": "ditambah",
         "to remove": "dihapus",
         "to change": "diubah",

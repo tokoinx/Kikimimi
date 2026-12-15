@@ -73,6 +73,8 @@ extension JA {
         "Learned corrections: %1$d to add, %2$d to remove, %3$d to change": "学習した直し: 足す %1$d・消す %2$d・変える %3$d",
         "Remembered translations: %1$d to add, %2$d to remove, %3$d to change": "覚えた訳: 足す %1$d・消す %2$d・変える %3$d",
         "Terms: %1$d to add, %2$d to remove, %3$d to change": "訳語: 足す %1$d・消す %2$d・変える %3$d",
+        "Learned rules": "覚えた決まり",
+        "Learned rules: %1$d to add, %2$d to remove": "覚えた決まり: 足す %1$d・消す %2$d",
         "to add": "足す",
         "to remove": "消す",
         "to change": "変える",

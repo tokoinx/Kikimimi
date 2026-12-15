@@ -100,7 +100,7 @@ public struct ExamConditions: Sendable {
         return AppTaskOptions.translation(glossary: glossary, instructions: translationInstructions)
     }
 
-    /// 問題 c の翻訳に渡す記憶の写し: アプリと同じく、reuse が切なら覚えた文も訳語の対も渡さない
+    /// 問題 c の翻訳に渡す記憶の写し: アプリと同じく、reuse が切なら覚えた文も訳語の対も覚えた決まりも渡さない
     /// (止める検査は渡す。`TranslationMemory.lookup(target:reuse:)`)。それに、問題の訳語の対を足す
     /// (`--eval-llm` と同じ。同じ原語は問題の対を使う)。問題の行と同じ文は、走らせる側が記憶から抜く
     public func translationLookup(for c: TranslationEvalCase) -> TranslationMemoryLookup? {
@@ -112,9 +112,12 @@ public struct ExamConditions: Sendable {
         let memoryTerms = reuseMemory ? base.terms.filter { !ownSources.contains($0.source.lowercased()) } : []
         let sentences = reuseMemory
             ? memory.sentences.filter { TranslationMemory.normalizedTarget($0.target) == base.target } : []
+        // 覚えた決まりも、reuse が入の時だけ (アプリの `TranslationMemory.lookup(target:reuse:)` と同じ)
         let lookup = TranslationMemoryLookup(target: target, sentences: sentences, terms: ownTerms + memoryTerms,
-                                             suppressedChecks: base.suppressedChecks)
-        return lookup.isEmpty && lookup.terms.isEmpty && lookup.suppressedChecks.isEmpty ? nil : lookup
+                                             suppressedChecks: base.suppressedChecks,
+                                             rules: reuseMemory ? memory.ruleList(target: target) : [])
+        return lookup.isEmpty && lookup.terms.isEmpty && lookup.suppressedChecks.isEmpty && lookup.rules.isEmpty
+            ? nil : lookup
     }
 
     /// 結果に残す、条件の要約

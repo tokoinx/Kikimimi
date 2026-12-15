@@ -59,8 +59,9 @@ public struct RememberedTranslation: Codable, Hashable, Identifiable, Sendable {
 ///
 /// 監査の台帳 (`CorrectionLedger`、`learned-corrections.json`) とは別のファイル。読み書きの作りは台帳と同じ:
 /// 壊れた 1 件は飛ばし、読めないファイルは別の名前でよけ、書く時は原子的に書く。
-/// 形は `{ "version": 1, "sentences": [...], "terms": [...], "gate": [...] }`。`terms`・`gate` の無い古いファイルも読める。
-/// 知らない項目は読み飛ばす
+/// 形は `{ "version": 1, "sentences": [...], "terms": [...], "gate": [...], "rules": [...] }`。
+/// `terms`・`gate`・`rules` の無い古いファイルも読める (空として読む)。知らない項目は読み飛ばす
+/// (古いアプリは `rules` を読み飛ばすので、`version` は上げない。`version` で読むのを断る所は無い)
 public struct TranslationMemory: Codable, Hashable, Sendable {
     public var version: Int
     public var sentences: [RememberedTranslation]
@@ -68,19 +69,23 @@ public struct TranslationMemory: Codable, Hashable, Sendable {
     public var terms: [TermPair]
     /// 訳の関門の検査ごとの、利用者の判定の数 (検査 × 訳す先ごとに 1 件)。`suppressedChecks(target:)` が使う
     public var gate: [GateCount]
+    /// 直しから覚えた、訳し方の決まり (訳す先ごと。入れた順)。その言語へ訳す時だけ、翻訳の依頼に入る
+    public var rules: [TranslationRule]
 
     /// 保存するファイルの名前 (学習した直しの台帳と同じフォルダに置く)
     public static let fileName = "translation-memory.json"
 
-    public init(sentences: [RememberedTranslation] = [], terms: [TermPair] = [], gate: [GateCount] = []) {
+    public init(sentences: [RememberedTranslation] = [], terms: [TermPair] = [], gate: [GateCount] = [],
+                rules: [TranslationRule] = []) {
         self.version = 1
         self.sentences = sentences
         self.terms = terms
         self.gate = gate
+        self.rules = rules
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, sentences, terms, gate
+        case version, sentences, terms, gate, rules
     }
 
     /// 読めない 1 件があっても、ほかは読む (その 1 件だけを飛ばす)。原文・訳が空の物も飛ばす
@@ -113,6 +118,15 @@ public struct TranslationMemory: Codable, Hashable, Sendable {
         }
         gate = ((try? c.decodeIfPresent([GateEntry].self, forKey: .gate)) ?? []).compactMap { $0.value }
             .filter { !$0.check.isEmpty && !$0.target.isEmpty }
+        // 覚えた決まりも、壊れた 1 件だけを飛ばす (文・訳す先が空の物も飛ばす)。無い古いファイルは空
+        struct RuleEntry: Decodable {
+            var value: TranslationRule?
+            init(from decoder: any Decoder) throws {
+                value = try? TranslationRule(from: decoder)
+            }
+        }
+        rules = ((try? c.decodeIfPresent([RuleEntry].self, forKey: .rules)) ?? []).compactMap { $0.value }
+            .filter { !$0.text.isEmpty && !$0.target.isEmpty }
     }
 
     /// 覚えた文が無いか (訳語の対は数えない。対も無いかは `hasNothing`)
@@ -233,6 +247,42 @@ public struct TranslationMemory: Codable, Hashable, Sendable {
         let g = target.map(Self.normalizedTarget)
         return terms.filter { g == nil || Self.normalizedTarget($0.target) == g }
             .sorted { ($0.target, $0.source.lowercased()) < ($1.target, $1.source.lowercased()) }
+    }
+
+    // MARK: 覚えた決まり
+
+    /// 決まりを足す。足せた 1 件を返す。足せない時は、訳を返す (何も変えない)。
+    /// 上限: 1 つの訳す先に `TranslationRule.maxPerTarget` 個・1 つ `maxLength` 字・1 つの訳す先の合計 `maxTotalLength` 字。
+    /// そろえた文 (`TranslationRule.normalized`) が同じ物が、同じ訳す先に在る時は、足さない
+    @discardableResult
+    public mutating func setRule(text: String, target: String, date: Date = Date())
+        -> Result<TranslationRule, TranslationRule.Rejection> {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let g = Self.normalizedTarget(target)
+        guard !t.isEmpty, !g.isEmpty else { return .failure(.empty) }
+        guard !t.contains(where: { $0.isNewline }) else { return .failure(.multiline) }
+        guard t.count <= TranslationRule.maxLength else { return .failure(.tooLong) }
+        let same = ruleList(target: g)
+        let key = TranslationRule.normalized(t)
+        guard !same.contains(where: { TranslationRule.normalized($0.text) == key }) else { return .failure(.duplicate) }
+        guard same.count < TranslationRule.maxPerTarget else { return .failure(.tooMany) }
+        guard same.reduce(0, { $0 + $1.text.count }) + t.count <= TranslationRule.maxTotalLength else {
+            return .failure(.tooMuchText)
+        }
+        let rule = TranslationRule(text: t, target: g, updated: date)
+        rules.append(rule)
+        return .success(rule)
+    }
+
+    /// 決まりを 1 件消す
+    public mutating func removeRule(_ id: UUID) {
+        rules.removeAll { $0.id == id }
+    }
+
+    /// 訳す先 target の決まり (入れた順)。target が nil なら全部
+    public func ruleList(target: String? = nil) -> [TranslationRule] {
+        let g = target.map(Self.normalizedTarget)
+        return rules.filter { g == nil || Self.normalizedTarget($0.target) == g }
     }
 
     // MARK: 関門が、利用者の判定から学ぶ (U6)
@@ -386,11 +436,15 @@ public struct TranslationMemoryLookup: Hashable, Sendable {
     /// 似た文の手本の候補 (取り分けでない文だけ。そろえた原文の順)。
     /// 使うのは `TranslationOptions.memoryExamples` が 1 以上の時だけ (`MemoryExampleIndex`)
     public let examples: [MemoryExample]
+    /// この訳す先の、覚えた決まりの文 (入れた順)。翻訳の依頼に入る (`Translator.userPrompt` の rules)
+    public let rules: [String]
 
     public init(target: String, sentences: [RememberedTranslation], terms: [TermPair] = [],
-                suppressedChecks: Set<String> = []) {
+                suppressedChecks: Set<String> = [], rules: [TranslationRule] = []) {
         let t = TranslationMemory.normalizedTarget(target)
         self.target = t
+        self.rules = rules.filter { TranslationMemory.normalizedTarget($0.target) == t }.map(\.text)
+            .filter { !$0.isEmpty }
         self.suppressedChecks = suppressedChecks.intersection(TranslationGate.learnable)
         var map: [String: String] = [:]
         // 手本に使えるか (取り分けでないか)。同じ文の新しい方で決める
@@ -442,20 +496,21 @@ extension TranslationMemory {
     /// 訳す先 target の記憶の写し (次の翻訳に渡す。覚えた文・訳語の対・止める検査)
     public func lookup(target: String) -> TranslationMemoryLookup {
         TranslationMemoryLookup(target: target, sentences: sentences, terms: terms,
-                                suppressedChecks: suppressedChecks(target: target))
+                                suppressedChecks: suppressedChecks(target: target), rules: rules)
     }
 
-    /// 次の翻訳に渡す写し。reuse (設定「覚えた訳を、次の翻訳に使う」) が切なら、覚えた文も訳語の対も渡さない。
+    /// 次の翻訳に渡す写し。reuse (設定「覚えた訳を、次の翻訳に使う」) が切なら、覚えた文も訳語の対も決まりも渡さない。
     /// 止める検査は、reuse に関わらず渡す (記憶の入・切とは別の働き)。
-    /// 訳す先 target の文も対も止める検査も無ければ nil
+    /// 訳す先 target の文も対も決まりも止める検査も無ければ nil
     public func lookup(target: String, reuse: Bool) -> TranslationMemoryLookup? {
         let suppressed = suppressedChecks(target: target)
-        guard reuse, !hasNothing else {
+        guard reuse, !hasNothing || !rules.isEmpty else {
             return suppressed.isEmpty ? nil
                 : TranslationMemoryLookup(target: target, sentences: [], terms: [], suppressedChecks: suppressed)
         }
         let lookup = lookup(target: target)
-        return lookup.isEmpty && lookup.terms.isEmpty && lookup.suppressedChecks.isEmpty ? nil : lookup
+        return lookup.isEmpty && lookup.terms.isEmpty && lookup.suppressedChecks.isEmpty && lookup.rules.isEmpty
+            ? nil : lookup
     }
 }
 
@@ -756,5 +811,73 @@ public struct MemoryExampleIndex: Sendable {
         }
         scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
         return scored.prefix(limit).map { candidates[$0.index].example }
+    }
+}
+
+// MARK: 覚えた決まり
+
+/// 直しから覚えた、訳し方の決まり (訳す先ごと)。その言語へ訳す時だけ、翻訳の依頼に入る。
+/// 訳語の対と同じく、「覚えた訳を使う」(`reuseTranslationMemory`) が入の時だけ効く
+public struct TranslationRule: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    /// 1 行 (改行なし)。前後の空白は取る
+    public var text: String
+    /// 訳す先 (コード。そろえた物)
+    public var target: String
+    public var updated: Date
+
+    /// 1 つの訳す先に入れられる数
+    public static let maxPerTarget = 8
+    /// 1 つの長さの上限 (字。案の検査 `ImprovementFilter.maxLength` と同じ)
+    public static let maxLength = 200
+    /// 1 つの訳す先の合計の上限 (字。メモリの上限 `UserInstructions.maxLength` と同じ)
+    public static let maxTotalLength = 600
+
+    /// 足せなかった訳
+    @frozen public enum Rejection: Error, Equatable, Sendable {
+        /// 文か訳す先が空
+        case empty
+        /// 改行を含む
+        case multiline
+        /// 1 つが長すぎる
+        case tooLong
+        /// 同じ訳す先の数が上限
+        case tooMany
+        /// 同じ訳す先の合計の字数が上限を超える
+        case tooMuchText
+        /// そろえた文が同じ決まりが、もう在る
+        case duplicate
+    }
+
+    public init(id: UUID = UUID(), text: String, target: String, updated: Date = Date()) {
+        self.id = id
+        self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.target = TranslationMemory.normalizedTarget(target)
+        self.updated = updated
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, text, target, updated
+    }
+
+    /// 欠けている項目は補って読む (文・訳す先は無いと読めない)
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text).trimmingCharacters(in: .whitespacesAndNewlines)
+        target = TranslationMemory.normalizedTarget(try c.decode(String.self, forKey: .target))
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        updated = (try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? Date()
+    }
+
+    /// 比べるためにそろえた文: NFKC・小文字・続く空白を 1 つ・前後の空白を取る・文末の句読点を取る
+    /// (自己改善の案のハッシュも、同じそろえ方)
+    public static func normalized(_ text: String) -> String {
+        var s = text.precomposedStringWithCompatibilityMapping.lowercased()
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        while let last = s.unicodeScalars.last,
+              CharacterSet.punctuationCharacters.contains(last) || CharacterSet.whitespacesAndNewlines.contains(last) {
+            s.unicodeScalars.removeLast()
+        }
+        return s
     }
 }

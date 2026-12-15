@@ -71,6 +71,8 @@ extension L10nTables {
         "Learned corrections: %1$d to add, %2$d to remove, %3$d to change": "Усвоенные исправления: добавить %1$d, удалить %2$d, изменить %3$d",
         "Remembered translations: %1$d to add, %2$d to remove, %3$d to change": "Запомненные переводы: добавить %1$d, удалить %2$d, изменить %3$d",
         "Terms: %1$d to add, %2$d to remove, %3$d to change": "Термины: добавить %1$d, удалить %2$d, изменить %3$d",
+        "Learned rules": "Усвоенные правила",
+        "Learned rules: %1$d to add, %2$d to remove": "Усвоенные правила: добавить %1$d, удалить %2$d",
         "to add": "добавить",
         "to remove": "удалить",
         "to change": "изменить",

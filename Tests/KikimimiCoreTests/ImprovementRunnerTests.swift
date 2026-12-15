@@ -220,9 +220,9 @@ final class ImprovementRunnerTests: XCTestCase {
     private var resultStore: ExamResultStore { ExamResultStore(directory: dir.appendingPathComponent("r")) }
 
     private func state(_ entries: [RememberedTranslation] = ImprovementFixtures.termEntries(), terms: [TermPair] = [],
-                       instructions: String = "", reuse: Bool = true) -> ModelState {
+                       instructions: String = "", reuse: Bool = true, rules: [TranslationRule] = []) -> ModelState {
         ModelState(settings: [.reuseTranslationMemory: .bool(reuse), .translationInstructions: .string(instructions)],
-                   memory: TranslationMemory(sentences: entries, terms: terms))
+                   memory: TranslationMemory(sentences: entries, terms: terms, rules: rules))
     }
 
     /// 測る問題集: 1 問・1 行 (目印の語と、訳語の原語を含む)
@@ -379,15 +379,15 @@ final class ImprovementRunnerTests: XCTestCase {
         let run = try ImprovementRunner.run(request(state(), exams: [], generator: same, measure: false))
         XCTAssertTrue(run.notices.contains(.nearlySame(pairs: 0)), "\(run.notices)")
         XCTAssertFalse(same.prompts.contains { $0.system.hasPrefix("You study how") })
-        // メモリが一杯なら、決まりの案は当てずに知らせる (案は残す)
-        let full = String(repeating: "あ", count: 595)
+        // 覚えた決まりが一杯なら、決まりの案は当てずに知らせる (案は残す)
+        let full = (0..<TranslationRule.maxPerTarget).map { TranslationRule(text: "Rule \($0).", target: "ja") }
         let g3 = ImprovementFixtures.generator(rules: "- Use the plain form in every sentence.\n")
         try? FileManager.default.removeItem(at: dir)
-        let run3 = try ImprovementRunner.run(request(state(instructions: full), exams: [exam()], generator: g3))
+        let run3 = try ImprovementRunner.run(request(state(rules: full), exams: [exam()], generator: g3))
         let rule = try XCTUnwrap(run3.proposals.first { $0.kind == .translationRule })
-        XCTAssertEqual(rule.notApplied, .memoryFull(current: 595, limit: 600))
+        XCTAssertEqual(rule.notApplied, .rulesFull(count: 8, characters: 56))
         XCTAssertTrue(rule.measurements.isEmpty)
-        XCTAssertTrue(run3.notices.contains(.memoryFull(current: 595, limit: 600)))
+        XCTAssertTrue(run3.notices.contains(.rulesFull(count: 8, characters: 56)))
     }
 
     /// 本物の結果の置き場には、1 つも書かない (読めない一覧も、よけずにそのまま)。同じ条件の結果が在れば、前の結果に使う

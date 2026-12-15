@@ -276,8 +276,8 @@ public struct ModelState: Codable, Sendable, Equatable {
         }
     }
 
-    /// 記憶の、出力を変える所 (文・訳・訳す先・取り分けの印・訳語・止めた検査)。
-    /// 文と訳語は、次の翻訳に使う設定 (reuse) が入の時だけ。止めた検査は、reuse に関わらず効く (`TranslationMemory.lookup(target:reuse:)`)
+    /// 記憶の、出力を変える所 (文・訳・訳す先・取り分けの印・訳語・覚えた決まり・止めた検査)。
+    /// 文と訳語と決まりは、次の翻訳に使う設定 (reuse) が入の時だけ。止めた検査は、reuse に関わらず効く (`TranslationMemory.lookup(target:reuse:)`)
     static func memoryLines(_ memory: TranslationMemory, reuse: Bool) -> [String] {
         var lines: [String] = []
         if reuse {
@@ -301,6 +301,11 @@ public struct ModelState: Codable, Sendable, Equatable {
             }
             for (key, pair) in terms {
                 lines.append("memory|term|" + key + "|" + pair.source + "|" + pair.translation)
+            }
+            // 覚えた決まり (訳す先・そろえた文)。並びは指紋の行を並べ替えるので、入れた順には依らない
+            for rule in memory.rules {
+                lines.append("memory|rule|" + TranslationMemory.normalizedTarget(rule.target) + "|"
+                             + TranslationRule.normalized(rule.text))
             }
         }
         for count in memory.suppressedGate {
@@ -359,6 +364,9 @@ public struct ModelStateDiff: Equatable, Sendable {
     public var memoryTermsAdded = 0
     public var memoryTermsRemoved = 0
     public var memoryTermsChanged = 0
+    /// 覚えた決まり (同じ決まり = 訳す先とそろえた文。文が変われば、消えて足された物と数える)
+    public var memoryRulesAdded = 0
+    public var memoryRulesRemoved = 0
     /// 止めた検査の組が変わった
     public var gateChanged = false
     public var adapters: [AdapterChange] = []
@@ -375,7 +383,8 @@ public struct ModelStateDiff: Equatable, Sendable {
     public var isEmpty: Bool {
         settings.isEmpty && ledgerAdded == 0 && ledgerRemoved == 0 && ledgerChanged == 0
             && memorySentencesAdded == 0 && memorySentencesRemoved == 0 && memorySentencesChanged == 0
-            && memoryTermsAdded == 0 && memoryTermsRemoved == 0 && memoryTermsChanged == 0 && !gateChanged
+            && memoryTermsAdded == 0 && memoryTermsRemoved == 0 && memoryTermsChanged == 0
+            && memoryRulesAdded == 0 && memoryRulesRemoved == 0 && !gateChanged
             && adapters.isEmpty && !baseChanged
     }
 }
@@ -446,6 +455,12 @@ extension ModelState {
         d.memoryTermsAdded = Set(tb.keys).subtracting(ta.keys).count
         d.memoryTermsRemoved = Set(ta.keys).subtracting(tb.keys).count
         d.memoryTermsChanged = Set(ta.keys).intersection(tb.keys).filter { ta[$0]?.translation != tb[$0]?.translation }.count
+        func ruleKeys(_ memory: TranslationMemory) -> Set<String> {
+            Set(memory.rules.map { TranslationMemory.normalizedTarget($0.target) + "\u{1}" + TranslationRule.normalized($0.text) })
+        }
+        let ra = ruleKeys(before.memory), rb = ruleKeys(after.memory)
+        d.memoryRulesAdded = rb.subtracting(ra).count
+        d.memoryRulesRemoved = ra.subtracting(rb).count
         func suppressed(_ memory: TranslationMemory) -> Set<String> {
             Set(memory.suppressedGate.map { TranslationMemory.normalizedTarget($0.target) + "|" + $0.check })
         }

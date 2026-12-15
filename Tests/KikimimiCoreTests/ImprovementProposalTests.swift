@@ -165,35 +165,43 @@ final class ImprovementApplyTests: XCTestCase {
         return (s, roles)
     }
 
-    func testRuleOnEmptyMemory() throws {
-        let s = state()
+    /// 決まりは、覚えた決まり (訳す先ごと) に足し、メモリ (翻訳) の文は触らない
+    func testRuleGoesToLearnedRules() throws {
+        let s = state(instructions: "Keep names in English.")
         let p = ImprovementProposal.rule("Use the plain form.", target: "ja")
         guard let (after, roles) = applied(s.applying(p)) else { return }
-        XCTAssertEqual(after.string(.translationInstructions), "Use the plain form.")
+        XCTAssertEqual(after.string(.translationInstructions), "Keep names in English.")
+        XCTAssertEqual(after.memory.ruleList(target: "ja").map(\.text), ["Use the plain form."])
+        XCTAssertEqual(after.memory.ruleList(target: "fr"), [])
         XCTAssertEqual(roles, [.translation], "only the translation role changes")
         // 元の状態は変えない
-        XCTAssertEqual(s.string(.translationInstructions), "")
-    }
-
-    func testRuleAppendsToExistingMemory() throws {
-        let s = state(instructions: "Keep names in English.\n")
-        guard let (after, roles) = applied(s.applying(ImprovementProposal.rule("Use the plain form.", target: "ja")))
+        XCTAssertEqual(s.memory.rules, [])
+        // 2 つ目は、後ろに足す
+        guard let (after2, _) = applied(after.applying(ImprovementProposal.rule("Write numbers in digits.", target: "ja")))
         else { return }
-        XCTAssertEqual(after.string(.translationInstructions), "Keep names in English.\nUse the plain form.")
-        XCTAssertEqual(roles, [.translation])
+        XCTAssertEqual(after2.memory.ruleList(target: "ja").map(\.text), ["Use the plain form.", "Write numbers in digits."])
     }
 
-    /// 足すと 600 字を超えて切られる時は、当てない
-    func testRuleOnFullMemoryIsNotApplied() {
-        let current = String(repeating: "あ", count: 590)
-        let s = state(instructions: current)
-        let result = s.applying(ImprovementProposal.rule("Use the plain form in every sentence.", target: "ja"))
-        guard case .notApplied(let reason) = result else { return XCTFail("applied a rule past the limit") }
-        XCTAssertEqual(reason, .memoryFull(current: 590, limit: 600))
-        // ちょうど入る時は当てる (590 + 改行 + 9 字 = 600)
-        guard case .applied = s.applying(ImprovementProposal.rule("123456789", target: "ja")) else {
-            return XCTFail("a rule that fits was not applied")
+    /// 当てられない訳: 覚えた訳を使う設定が切・同じ決まりがもう在る・一杯・長すぎる
+    func testRuleNotApplied() {
+        let rule = ImprovementProposal.rule("Use the plain form.", target: "ja")
+        guard case .notApplied(let off) = state(reuse: false).applying(rule) else { return XCTFail("applied with reuse off") }
+        XCTAssertEqual(off, .reuseOff)
+        var s = state()
+        s.memory.setRule(text: "use the plain form", target: "ja")
+        guard case .notApplied(let same) = s.applying(rule) else { return XCTFail("applied a duplicate rule") }
+        XCTAssertEqual(same, .noEffect, "the same rule after normalizing has no effect")
+        var full = state()
+        for i in 0..<TranslationRule.maxPerTarget { full.memory.setRule(text: "Rule \(i).", target: "ja") }
+        guard case .notApplied(let reason) = full.applying(rule) else { return XCTFail("applied past the limit") }
+        XCTAssertEqual(reason, .rulesFull(count: 8, characters: 56))
+        // ほかの訳す先には、まだ入る
+        guard case .applied = full.applying(ImprovementProposal.rule("Use the plain form.", target: "fr")) else {
+            return XCTFail("a rule for another target was not applied")
         }
+        let long = ImprovementProposal.rule(String(repeating: "a", count: TranslationRule.maxLength + 1), target: "ja")
+        guard case .notApplied(let tooLong) = state().applying(long) else { return XCTFail("applied a long rule") }
+        XCTAssertEqual(tooLong, .ruleTooLong)
     }
 
     func testTermAddAndReplace() {

@@ -71,6 +71,8 @@ extension L10nTables {
         "Learned corrections: %1$d to add, %2$d to remove, %3$d to change": "已学习的修正：新增 %1$d，删除 %2$d，更改 %3$d",
         "Remembered translations: %1$d to add, %2$d to remove, %3$d to change": "记住的译文：新增 %1$d，删除 %2$d，更改 %3$d",
         "Terms: %1$d to add, %2$d to remove, %3$d to change": "译名：新增 %1$d，删除 %2$d，更改 %3$d",
+        "Learned rules": "学到的规则",
+        "Learned rules: %1$d to add, %2$d to remove": "学到的规则：新增 %1$d，删除 %2$d",
         "to add": "新增",
         "to remove": "删除",
         "to change": "更改",

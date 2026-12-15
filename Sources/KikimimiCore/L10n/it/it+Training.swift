@@ -71,6 +71,8 @@ extension L10nTables {
         "Learned corrections: %1$d to add, %2$d to remove, %3$d to change": "Correzioni apprese: %1$d da aggiungere, %2$d da rimuovere, %3$d da cambiare",
         "Remembered translations: %1$d to add, %2$d to remove, %3$d to change": "Traduzioni ricordate: %1$d da aggiungere, %2$d da rimuovere, %3$d da cambiare",
         "Terms: %1$d to add, %2$d to remove, %3$d to change": "Termini: %1$d da aggiungere, %2$d da rimuovere, %3$d da cambiare",
+        "Learned rules": "Regole apprese",
+        "Learned rules: %1$d to add, %2$d to remove": "Regole apprese: %1$d da aggiungere, %2$d da rimuovere",
         "to add": "da aggiungere",
         "to remove": "da rimuovere",
         "to change": "da cambiare",

@@ -35,8 +35,8 @@ public struct ImprovementProgress: Equatable, Sendable {
     case nearlySame(pairs: Int)
     /// 例を減らしても、依頼が文脈の長さに入らない
     case promptTooLong
-    /// メモリ (翻訳) が一杯で、決まりの案を当てられなかった (今の字数・上限)
-    case memoryFull(current: Int, limit: Int)
+    /// 覚えた決まりが、その訳す先の上限に届いていて、決まりの案を当てられなかった (今の数・今の合計の字数)
+    case rulesFull(count: Int, characters: Int)
     /// 覚えた訳を使う設定が切なので、訳語の案は作らなかった
     case termsNeedReuse
     /// 中止した (測り終えた案だけを残した)
@@ -315,9 +315,9 @@ public enum ImprovementRunner {
             switch state.applying(p) {
             case .notApplied(let reason):
                 p.notApplied = reason
-                if case .memoryFull(let current, let limit) = reason,
-                   !out.notices.contains(.memoryFull(current: current, limit: limit)) {
-                    out.notices.append(.memoryFull(current: current, limit: limit))
+                if case .rulesFull(let count, let characters) = reason,
+                   !out.notices.contains(.rulesFull(count: count, characters: characters)) {
+                    out.notices.append(.rulesFull(count: count, characters: characters))
                 }
             case .applied(let after, let roles):
                 for exam in request.exams {

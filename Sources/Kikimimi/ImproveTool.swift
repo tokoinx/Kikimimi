@@ -200,8 +200,11 @@ enum ImproveTool {
 
     static func text(_ reason: ImprovementNotApplied) -> String {
         switch reason {
-        case .memoryFull(let current, let limit): return "the memory is full (\(current) of \(limit) characters)"
-        case .reuseOff: return "reusing remembered translations is off, so terms have no effect"
+        case .rulesFull(let count, let characters):
+            return "the learned rules for this language are full (\(count) of \(TranslationRule.maxPerTarget) rules, "
+                + "\(characters) of \(TranslationRule.maxTotalLength) characters)"
+        case .ruleTooLong: return "the rule is longer than \(TranslationRule.maxLength) characters"
+        case .reuseOff: return "reusing remembered translations is off, so learned rules and terms have no effect"
         case .noEffect: return "no effect (the same content is already there)"
         case .empty: return "empty"
         }
@@ -212,7 +215,8 @@ enum ImproveTool {
         case .notEnoughMaterial(let have, let need): return "not enough corrections (\(have), need \(need))"
         case .nearlySame(let pairs): return "the current translations are nearly the same as the corrections (\(pairs) differ)"
         case .promptTooLong: return "the request does not fit the context even with fewer examples"
-        case .memoryFull(let current, let limit): return "the memory is full (\(current) of \(limit) characters)"
+        case .rulesFull(let count, let characters):
+            return "the learned rules for this language are full (\(count) rules, \(characters) characters)"
         case .termsNeedReuse: return "reusing remembered translations is off, so no term proposals"
         case .cancelled: return "cancelled"
         }

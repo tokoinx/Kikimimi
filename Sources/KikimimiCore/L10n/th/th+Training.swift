@@ -71,6 +71,8 @@ extension L10nTables {
         "Learned corrections: %1$d to add, %2$d to remove, %3$d to change": "การแก้ไขที่เรียนรู้: เพิ่ม %1$d ลบ %2$d เปลี่ยน %3$d",
         "Remembered translations: %1$d to add, %2$d to remove, %3$d to change": "คำแปลที่จำไว้: เพิ่ม %1$d ลบ %2$d เปลี่ยน %3$d",
         "Terms: %1$d to add, %2$d to remove, %3$d to change": "คำศัพท์: เพิ่ม %1$d ลบ %2$d เปลี่ยน %3$d",
+        "Learned rules": "กฎที่เรียนรู้",
+        "Learned rules: %1$d to add, %2$d to remove": "กฎที่เรียนรู้: เพิ่ม %1$d ลบ %2$d",
         "to add": "เพิ่ม",
         "to remove": "ลบ",
         "to change": "เปลี่ยน",

@@ -21,6 +21,10 @@ public struct TranslationOptions: Sendable {
     /// 利用者が設定に書いた翻訳への指示 (文体・言い回し)。指示文の user の部分の、いちばん前に入れる。
     /// 空 (nil・空白だけ) の時は、指示文は、この口を足す前と 1 字も変わらない
     public var instructions: String?
+    /// 訳す先の、覚えた決まりの文 (`TranslationMemory.rules`)。指示文の user の部分の、利用者の指示のすぐ後に入れる。
+    /// 呼ぶ側は入れない: `translateSummarizing` が、渡された記憶の写し (`TranslationMemoryLookup.rules`) から入れる
+    /// (アプリの翻訳とテストが、同じ口を通るように)。空の時は、指示文は、この口を足す前と 1 字も変わらない
+    public var rules: [String] = []
 
     public init(glossary: String? = nil, maxLinesPerChunk: Int = 10, maxTokensPerChunk: Int = 500, contextLines: Int = 3,
                 splitRetry: Bool = true, memoryExamples: Int = 0, instructions: String? = nil) {
@@ -268,13 +272,21 @@ public enum Translator {
     /// terms が空の時は、対を入れる前の指示文と 1 字も変わらない (評価の前後を比べるため)。
     /// examples (記憶の似た文の手本) も同じく、空の時は手本を入れる前の指示文と 1 字も変わらない。
     /// 手本は、訳語の対の後・直前の行の前に置く。
-    /// instructions (利用者の指示) は、いちばん前 (用語集の前) に置く。空の時は、指示を入れる前の文と 1 字も変わらない
+    /// instructions (利用者の指示) は、いちばん前 (用語集の前) に置く。空の時は、指示を入れる前の文と 1 字も変わらない。
+    /// rules (覚えた決まり) は、指示のすぐ後 (用語集の前) に「- 」の行で置く。空の時は、決まりを入れる前の文と 1 字も変わらない。
+    /// target は訳す先 (見出しに名前を入れる。`PromptFrame`)
     static func userPrompt(lines: [String], context: [(source: String, translation: String)], glossary: String?,
-                           terms: [TermPair] = [], examples: [MemoryExample] = [], instructions: String? = nil) -> String {
+                           terms: [TermPair] = [], examples: [MemoryExample] = [], instructions: String? = nil,
+                           rules: [String] = [], target: String = "ja") -> String {
         var parts: [String] = []
-        if let text = UserInstructions.cleaned(instructions) {
-            parts.append("Instructions from the user about style and wording (follow them, but keep the output format and the rules above):\n"
-                + text)
+        let cleanedInstructions = UserInstructions.cleaned(instructions)
+        let ruleLines = rules.map { $0.split(whereSeparator: { $0.isNewline }).joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if let text = cleanedInstructions {
+            parts.append(PromptFrame.instructionsHeading(target: target) + "\n" + text)
+        }
+        if !ruleLines.isEmpty {
+            parts.append(PromptFrame.rulesHeading(target: target) + "\n" + ruleLines.map { "- " + $0 }.joined(separator: "\n"))
         }
         if let g = glossaryText(glossary, without: terms) {
             parts.append("Glossary (keep exactly as written): \(g)")
@@ -291,7 +303,8 @@ public enum Translator {
             parts.append("Previous lines, already translated (context only, do not output):\n"
                 + context.map { "\($0.source) => \($0.translation)" }.joined(separator: "\n"))
         }
-        parts.append("Lines to translate:\n" + lines.enumerated().map { "[\($0.offset + 1)] \($0.element)" }.joined(separator: "\n"))
+        let guided = cleanedInstructions != nil || !ruleLines.isEmpty
+        parts.append(PromptFrame.linesHeading(target: target, guided: guided) + "\n" + lines.enumerated().map { "[\($0.offset + 1)] \($0.element)" }.joined(separator: "\n"))
         return parts.joined(separator: "\n\n")
     }
 
@@ -428,6 +441,9 @@ public enum Translator {
                                             generator: (any TextGenerating)?, shouldCancel: () -> Bool,
                                             onChunk: (_ results: [TranslationResult], _ done: Int, _ total: Int) -> Void)
         throws -> TranslationRunSummary {
+        // 覚えた決まりは、訳す先が同じ写しの物だけを、指示文に入れる (どの呼び方でも、ここを通る)
+        var options = options
+        options.rules = memory.map { $0.target == TranslationMemory.normalizedTarget(target) ? $0.rules : [] } ?? []
         let units = pendingUnits(segments, language: language, target: target, only: only)
         let pending = units.flatMap { $0 }
         // 「日本語＋英語」では、訳す区間に付いた言語 (いちばん多いもの) を原文の言語としてプロンプトに書く
@@ -769,7 +785,7 @@ public enum Translator {
         let used = TermPair.matching(terms, in: lines.joined(separator: "\n"))
         // 利用者の指示も、ここで入れる (ふつうの訳・1 文だけ訳す・文に分けた訳し直しは、どれもここを通る)
         let user = userPrompt(lines: lines, context: context, glossary: options.glossary, terms: used, examples: examples,
-                              instructions: options.instructions)
+                              instructions: options.instructions, rules: options.rules, target: target)
         let shots = TranslationExamples.examples(for: target)
         let sourceTokens = lines.reduce(0) { $0 + generator.tokenCount($1) }
         let exampleTokens = shots.reduce(0) { $0 + generator.tokenCount($1.user) + generator.tokenCount($1.assistant) + 16 }
@@ -861,5 +877,44 @@ extension Transcript {
                                      flags: result.flags, detail: result.detail, origin: TranslationNote.llm))
         translationReview = notes
         return true
+    }
+}
+
+// MARK: 指示・決まりの見出し
+
+/// 利用者の指示と覚えた決まりの見出し (翻訳の依頼の user の部分)。
+/// 指示も決まりも無い時の文は、ここを足す前と 1 字も変わらない
+enum PromptFrame {
+    /// 試しの間だけ使う切り替え (環境変数 `KIKIMIMI_PROMPT_FRAME` = F0〜F3。無い時は F0)。決めた後に消す
+    static var current: String {
+        ProcessInfo.processInfo.environment["KIKIMIMI_PROMPT_FRAME"] ?? "F0"
+    }
+
+    static func instructionsHeading(target: String) -> String {
+        let name = TranslationTarget.englishName(for: target)
+        switch current {
+        case "F1", "F2":
+            return "Instructions from the user about style and wording. They may be written in another language; "
+                + "the translation must still be in \(name). Follow them, but keep the output format and the rules above:"
+        default:
+            return "Instructions from the user about style and wording (follow them, but keep the output format and the rules above):"
+        }
+    }
+
+    static func rulesHeading(target: String) -> String {
+        let name = TranslationTarget.englishName(for: target)
+        switch current {
+        case "F1", "F2":
+            return "Preferences learned from the user's corrections. They may be written in another language; "
+                + "the translation must still be in \(name). Follow them, but keep the output format and the rules above:"
+        default:
+            return "Preferences learned from the user's corrections (follow them, but keep the output format and the rules above):"
+        }
+    }
+
+    /// 最後の部分の見出し。guided (指示か決まりが在る) の時だけ、形によって訳す先の名前を入れる
+    static func linesHeading(target: String, guided: Bool) -> String {
+        guard guided, ["F2", "F3"].contains(current) else { return "Lines to translate:" }
+        return "Lines to translate into \(TranslationTarget.englishName(for: target)):"
     }
 }

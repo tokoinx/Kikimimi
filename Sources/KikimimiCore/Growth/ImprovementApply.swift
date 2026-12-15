@@ -2,9 +2,11 @@ import Foundation
 
 /// 案を当てられない訳 (文は書かない。画面の文は、画面の側が決める)
 @frozen public enum ImprovementNotApplied: Codable, Hashable, Sendable {
-    /// メモリ (翻訳) に足すと、上限を超えて切られる (今の字数・上限)
-    case memoryFull(current: Int, limit: Int)
-    /// 覚えた訳を使う設定が切なので、訳語は効かない
+    /// 覚えた決まりが、その訳す先の上限に届いている (今の数・今の合計の字数。上限は `TranslationRule` の定数)
+    case rulesFull(count: Int, characters: Int)
+    /// 決まりが、1 つの長さの上限 (`TranslationRule.maxLength`) を超える
+    case ruleTooLong
+    /// 覚えた訳を使う設定が切なので、訳語も覚えた決まりも効かない
     case reuseOff
     /// 当てても、どの役目の指紋も変わらない (同じ中身が、もう入っている)
     case noEffect
@@ -25,19 +27,26 @@ extension ModelState {
         var copy = self
         switch proposal.kind {
         case .translationRule:
-            // 決まりは、改行の無い 1 文 (検査を通った物) を前提にする。前後の空白だけ取る
-            let rule = (proposal.rule ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !rule.isEmpty else { return .notApplied(.empty) }
-            let current = string(.translationInstructions)
-            let base = current.trimmingCharacters(in: .whitespacesAndNewlines)
-            let combined = UserInstructions.cleaned(base) == nil ? rule : base + "\n" + rule
-            // 切られずに全部残る時だけ当てる (切られると、足した決まりの後ろが LLM に届かない)。
-            // 整えた文は、600 字を超えると頭の 600 字になるので、終わりが足した決まりのままかで見る
-            guard let cleaned = UserInstructions.cleaned(combined), cleaned.hasSuffix(rule) else {
-                return .notApplied(.memoryFull(current: UserInstructions.cleaned(current)?.count ?? 0,
-                                               limit: UserInstructions.maxLength))
+            // 決まりは、覚えた決まり (訳す先ごと) に足す。メモリ (翻訳) の文は触らない
+            // (メモリの文は、どの訳す先への翻訳にも入るので、日本語で書いた決まりで、ほかの言語への訳が崩れた)。
+            // 改行は空白に畳む (検査を通った物は 1 行のはず)
+            let rule = (proposal.rule ?? "").split(whereSeparator: { $0.isNewline }).joined(separator: " ")
+                .trimmingCharacters(in: .whitespaces)
+            guard !rule.isEmpty, !TermPair.cleaned(proposal.target).isEmpty else { return .notApplied(.empty) }
+            // 覚えた決まりは、覚えた訳を使う設定が入の時だけ翻訳に渡る (`ExamConditions.translationLookup`)
+            guard bool(.reuseTranslationMemory) else { return .notApplied(.reuseOff) }
+            switch copy.memory.setRule(text: rule, target: proposal.target, date: proposal.created) {
+            case .success: break
+            case .failure(let reason):
+                switch reason {
+                case .empty: return .notApplied(.empty)
+                case .duplicate: return .notApplied(.noEffect)
+                case .tooLong, .multiline: return .notApplied(.ruleTooLong)
+                case .tooMany, .tooMuchText:
+                    let same = memory.ruleList(target: proposal.target)
+                    return .notApplied(.rulesFull(count: same.count, characters: same.reduce(0) { $0 + $1.text.count }))
+                }
             }
-            copy.settings[SettingKey.translationInstructions.rawValue] = .string(combined)
         case .term:
             guard let term = proposal.term, !TermPair.cleaned(term.source).isEmpty,
                   !TermPair.cleaned(term.translation).isEmpty, !TermPair.cleaned(term.target).isEmpty else {

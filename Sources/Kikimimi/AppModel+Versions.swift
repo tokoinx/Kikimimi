@@ -666,6 +666,9 @@ extension AppModel {
             lines.append(L("Terms: %1$d to add, %2$d to remove, %3$d to change",
                            diff.memoryTermsAdded, diff.memoryTermsRemoved, diff.memoryTermsChanged))
         }
+        if diff.memoryRulesAdded + diff.memoryRulesRemoved > 0 {
+            lines.append(L("Learned rules: %1$d to add, %2$d to remove", diff.memoryRulesAdded, diff.memoryRulesRemoved))
+        }
         if diff.gateChanged {
             lines.append(L("Checks that no longer mark lines: different"))
         }
@@ -702,6 +705,7 @@ extension AppModel {
             parts.append(L("Remembered translations"))
         }
         if diff.memoryTermsAdded + diff.memoryTermsRemoved + diff.memoryTermsChanged > 0 { parts.append(L("Terms")) }
+        if diff.memoryRulesAdded + diff.memoryRulesRemoved > 0 { parts.append(L("Learned rules")) }
         if !diff.adapters.isEmpty { parts.append(L("Adapters (LoRA)")) }
         if diff.baseBefore.llm != diff.baseAfter.llm || diff.baseBefore.chatLLM != diff.baseAfter.chatLLM {
             parts.append(L("Base models"))

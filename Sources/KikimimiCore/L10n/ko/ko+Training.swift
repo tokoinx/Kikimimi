@@ -71,6 +71,8 @@ extension L10nTables {
         "Learned corrections: %1$d to add, %2$d to remove, %3$d to change": "학습한 수정: 추가 %1$d·삭제 %2$d·변경 %3$d",
         "Remembered translations: %1$d to add, %2$d to remove, %3$d to change": "기억한 번역: 추가 %1$d·삭제 %2$d·변경 %3$d",
         "Terms: %1$d to add, %2$d to remove, %3$d to change": "용어: 추가 %1$d·삭제 %2$d·변경 %3$d",
+        "Learned rules": "익힌 규칙",
+        "Learned rules: %1$d to add, %2$d to remove": "익힌 규칙: 추가 %1$d·삭제 %2$d",
         "to add": "추가",
         "to remove": "삭제",
         "to change": "변경",
