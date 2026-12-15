@@ -238,6 +238,8 @@ final class AppModel {
     var importingLLM = false
     /// LLM とのチャット (会話は保存しない。アプリを閉じると消える)
     let chat = ChatController()
+    /// 窓「育成」の持ち物 (モデルの状態の履歴・テストの結果。AppModel+Versions)
+    let training = TrainingStore()
     /// 文字起こしへの質問の、答えている途中の様子 (見るのは質問の欄 AskPane だけ。結果の画面と一覧は見ない)
     let askState = AskState()
     /// 結果の右の欄の上の「要約 | 質問」の選び (保存しない。アプリを開くたびに「要約」)
@@ -347,6 +349,8 @@ final class AppModel {
             if let aside = memory.setAside {
                 errorMessage = L("Could not read the translation memory file, so starting empty. The original file is kept in the same folder as “%@”.", aside.lastPathComponent)
             }
+            // 育成の窓の置き場 (ModelVersions・ExamResults) も、台帳と同じ親に置く。確認用の起動では使わない
+            training.use(root: ledgerURL.deletingLastPathComponent())
         }
         // 保存してあった話す言語が一覧に無かった時は、直した値を保存し直す (前と同じ動き)。
         // 初めの代入では didSet が動かないので、ここでもう一度代入する (didSet が保存する)
@@ -382,10 +386,10 @@ final class AppModel {
         AppTaskOptions.effectiveHint(initialPrompt, ledger: useLedger ? ledger : nil)
     }
 
-    /// 作業中か (文字起こし・録音・監査・翻訳・モデルの取得や取り込み・チャットの答え)。作業中は、ウインドウを閉じてもアプリを終了しない
+    /// 作業中か (文字起こし・録音・監査・翻訳・モデルの取得や取り込み・チャットの答え・育成の窓の保存と戻す)。作業中は、ウインドウを閉じてもアプリを終了しない
     var isBusy: Bool {
         isRecording || importingLLM || importingAdapter || !downloads.isEmpty || !llmDownloads.isEmpty
-            || chat.isAnswering
+            || chat.isAnswering || training.isWorking
             || jobs.contains { $0.isActive || $0.isPostActive }
     }
 

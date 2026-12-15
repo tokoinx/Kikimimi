@@ -168,6 +168,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var openChatWindow: (@MainActor () -> Void)?
     /// 設定の窓を開く (SwiftUI の openSettings。確認用の起動が使う)
     var openSettingsWindow: (@MainActor () -> Void)?
+    /// 窓「育成」を開く (SwiftUI の openWindow。確認用の起動が使う)
+    var openTrainingWindow: (@MainActor () -> Void)?
     /// 起動の確認 (`--selftest-launch --reopen`) のあいだは、ウインドウを閉じても終了しない
     var keepRunningWithoutWindows = false
     /// ウインドウの中のモデル (画面の重さの確認 `--selftest-ui-load` が、結果を入れるのに使う)
@@ -355,6 +357,7 @@ private struct AppLifecycleHook: View {
                 delegate.endLaunchGuard = { model.launchGuardOnQuit() }
                 delegate.openMainWindow = { openWindow(id: MainWindow.id) }
                 delegate.openChatWindow = { openWindow(id: ChatWindow.id) }
+                delegate.openTrainingWindow = { openWindow(id: TrainingWindow.id) }
                 let openSettings = openSettings
                 delegate.openSettingsWindow = { openSettings() }
                 delegate.model = model
@@ -546,6 +549,7 @@ struct KikimimiApp: App {
                 Divider()
                 ShowMainWindowButton()
                 ChatWindowButton()
+                TrainingWindowButton()
             }
             CommandGroup(after: .saveItem) {
                 Menu(L("Export")) {
@@ -634,6 +638,14 @@ struct KikimimiApp: App {
                 .frame(minWidth: 380)
         }
         .defaultSize(width: 480, height: 640)
+        // 窓「育成」(1 つだけ。設定の窓と同じ大きさで、大きさは変えられない)
+        Window(L("Training"), id: TrainingWindow.id) {
+            TrainingView()
+                // 画面の言語を変えたら、中身を作り直す (版と結果は AppModel.training が持つので消えない)
+                .id(model.uiLanguage)
+                .environment(model)
+        }
+        .windowResizability(.contentSize)
         Settings {
             SettingsView()
                 // 画面の言語を変えたら、設定の画面も作り直す

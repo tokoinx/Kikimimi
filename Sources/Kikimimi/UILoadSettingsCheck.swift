@@ -411,7 +411,7 @@ extension LoadRun {
     }
 
     /// 項目を開いて、その窓を返す
-    private func open(_ tab: SettingsTab) async -> NSWindow? {
+    func open(_ tab: SettingsTab) async -> NSWindow? {
         guard let window = settingsWindows().first else { return nil }
         _ = await select(tab, index: SettingsTab.allCases.firstIndex(of: tab) ?? 0, in: window)
         return settingsWindows().first
@@ -427,7 +427,7 @@ extension LoadRun {
     }
 
     /// 右の中身を、いちばん上か、いちばん下へ動かす
-    private func scrollForm(in window: NSWindow, toBottom: Bool) async {
+    func scrollForm(in window: NSWindow, toBottom: Bool) async {
         guard let scroll = formScroll(in: window), let document = scroll.documentView else { return }
         let visible = scroll.contentView.bounds.height
         let y: CGFloat
@@ -454,7 +454,7 @@ extension LoadRun {
     }
 
     /// 欄を探す (見えていなければ、右の中身を下へ動かす)
-    private func findEditor(for role: MemoryRole, in window: NSWindow) async -> NSTextView? {
+    func findEditor(for role: MemoryRole, in window: NSWindow) async -> NSTextView? {
         if let found = editor(for: role, in: window) { return found }
         await scrollForm(in: window, toBottom: true)
         return editor(for: role, in: window)
@@ -486,7 +486,7 @@ extension LoadRun {
     }
 
     /// 目印のボタンを押す。押せなければ、画面の口を使う。どちらで行ったかの文を返す
-    private func pressOrHook(mark: String, in window: NSWindow, hook: () -> Void) async -> String {
+    func pressOrHook(mark: String, in window: NSWindow, hook: () -> Void) async -> String {
         if let button = SelfTestMark.button(mark, in: window), SelfTestUI.press(button) {
             await settle()
             return "the button"
@@ -498,7 +498,7 @@ extension LoadRun {
 
     /// 1 つの場面で、窓の中身を見る: 横の見張り (W1・W3。UILoadLayoutWidth.swift)、上下の外 (LayoutWatch.inspect)、
     /// スクロールの中の葉の左右 (横の見張りは、スクロールの中を見ないので、ここで見る)
-    private func look(_ window: NSWindow, scene: String, problems: inout LayoutProblems, tally: inout WidthTally, leaves: inout Int) {
+    func look(_ window: NSWindow, scene: String, problems: inout LayoutProblems, tally: inout WidthTally, leaves: inout Int) {
         LayoutWidthWatch.look(window: window, scene: scene, key: "settings|" + scene, problems: &problems, tally: &tally)
         for seen in LayoutWatch.inspect(fitting: false) where seen.window === window {
             for host in seen.hosts where host.isOutside {

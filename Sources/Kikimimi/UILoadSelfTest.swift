@@ -155,6 +155,8 @@ enum UILoadSelfTest {
         let layout = 120.0
         // 設定の窓の確認の段 (SETTINGS CHECK。7 つの項目を 13 の画面の言語で選び、「メモリ」の欄に文を入れる。絵 69〜78。百数十秒) のぶんも足す (settings)
         let settings = 240.0
+        // 窓「育成」の確認の段 (TRAINING CHECK。3 つの項目を 13 の画面の言語で選び、保存・戻す・名前・消す。絵 79〜83。百秒ほど) のぶんも足す (training)
+        let training = 150.0
         let base = (screenshots == nil ? 200.0 : 310.0) + (audio == nil ? 0 : 45.0) + 40.0 + 20.0 + 15.0 + 45.0 + typing
         // 終わりの実験の段 (UILoadExperiment.swift。結果を作って選び、300 行を足すのを 12〜18 回。手元で 30 秒ほど) のぶんも足す (experiment)
         let experiment = LoadRun.experimentEnabled ? 100.0 : 0.0
@@ -163,7 +165,7 @@ enum UILoadSelfTest {
         // 本物の LLM の確認の段 (REAL CHAT CHECK。先読み 300 秒 + 問 10 回ほど、それぞれ 240〜360 秒まで) のぶんも足す (realChat)
         let realChat = chatModel != nil && !loadOnly ? 3600.0 : 0.0
         let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers + meeting + voice + target + models + agent
-            + actions + realChat + language + untranscribed + layout + settings
+            + actions + realChat + language + untranscribed + layout + settings + training
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
@@ -268,6 +270,15 @@ enum UILoadSelfTest {
             let settingsCheck = await load.settingsCheck(screenshots: screenshots)
             lines += settingsCheck.lines
             if settingsCheck.failed { failed.insert(.library) }
+        }
+        // 窓「育成」の確認 (TRAINING CHECK。UILoadTrainingCheck.swift。絵 79〜83): 3 つの項目・保存と戻す・13 の画面の言語。
+        // `--load-only` の時は飛ばす。失敗した時の終了コードは、設定の確認と同じ (UILoadExit.library)
+        if loadOnly {
+            lines.append("TRAINING CHECK SKIPPED (load only)")
+        } else {
+            let trainingCheck = await load.trainingCheck(screenshots: screenshots)
+            lines += trainingCheck.lines
+            if trainingCheck.failed { failed.insert(.library) }
         }
         // 失敗した確認を集め、返す 1 つを UILoadExit の表 (順) で決める
         if slow { failed.insert(.slow) }

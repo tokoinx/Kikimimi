@@ -158,6 +158,25 @@ enum UILoadHooks {
     /// 設定の左の列で、測った名前 (測られていない時に「切れていない」と取り違えないため)
     static var settingsSidebarMeasured: Set<String> = []
 
+    // MARK: 窓「育成」(TRAINING CHECK が見る。どれも確認の最中だけ入れる)
+
+    /// 「概要」の解説の箱を開け閉めする口 (TrainingOverviewPane から)
+    static var setTrainingGuideShown: (@MainActor (Bool) -> Void)?
+    /// 「概要」の解説の箱が出ているか
+    static var trainingGuideShown = false
+    /// 「概要」の部品の行に出した値 (行の名前 → 値の行)
+    static var trainingPartsSeen: [String: [String]] = [:]
+    /// 「履歴」の一覧で選ぶ口 (版の id)
+    static var setTrainingSelection: (@MainActor (String?) -> Void)?
+    /// 「履歴」の「今との違い」に出した行
+    static var trainingDiffSeen: [String]?
+    /// 「履歴」の、戻せない理由の 1 行 (出していなければ nil)
+    static var trainingBlockedSeen: String?
+    /// 戻す確かめの紙に出した行 (変わる所と、当てられない物。紙が無ければ nil)
+    static var trainingConfirmSeen: [String]?
+    /// 窓の中の知らせに出した文
+    static var trainingNoticeSeen: String?
+
     /// 左の列の項目の名前を測った (SettingsSidebarName から)
     static func settingsSidebarName(_ name: String, clipped: Bool) {
         guard isActive else { return }
