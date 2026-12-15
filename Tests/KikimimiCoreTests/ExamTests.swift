@@ -53,13 +53,13 @@ final class BuiltInExamsTests: XCTestCase {
         let short = BuiltInExams.standardShort
         XCTAssertEqual([short.cases(for: .audit), short.lines(for: .audit)], [12, 50])
         XCTAssertEqual([short.cases(for: .translation), short.lines(for: .translation)], [6, 19])
-        XCTAssertEqual(short.estimatedSeconds(), 290)
+        XCTAssertEqual(short.estimatedSeconds(), 157)
         XCTAssertFalse(short.isReferenceOnly(.audit))
         XCTAssertTrue(short.isReferenceOnly(.translation), "19 lines are fewer than 30")
         let full = BuiltInExams.standardFull
         XCTAssertEqual([full.cases(for: .audit), full.lines(for: .audit)], [30, 259])
         XCTAssertEqual([full.cases(for: .translation), full.lines(for: .translation)], [16, 34])
-        XCTAssertEqual(full.estimatedSeconds(), 858)
+        XCTAssertEqual(full.estimatedSeconds(), 620)
         XCTAssertFalse(full.isReferenceOnly(.translation))
         XCTAssertEqual(full.roles, [.audit, .translation])
         // 指紋は中身で決まる (id は入らない)

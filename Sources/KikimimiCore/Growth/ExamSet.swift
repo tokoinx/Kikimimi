@@ -2,11 +2,13 @@ import Foundation
 
 /// テストの見積もりの元 (1 行あたりの秒。Qwen3.5 4B・M1 で記録に在る速さ)。見積もりは、ここの値だけから作る
 public enum ExamTiming {
-    /// 役目ごとの、1 行あたりの秒 (監査: 約 2 秒/行。翻訳: 8〜20 秒/行の間の 10 秒)
+    /// 役目ごとの、1 行あたりの秒。qwen3.5-4b で測った値から決めた (2026-12-15):
+    /// 監査は standard-short で 2.3 秒/行、README の記録で 2.0〜2.3 秒/行。
+    /// 翻訳は standard-short で 1.4 秒/行、README の記録 (translation-terms) で 3.7 秒/行。その間の 3 秒にする
     public static func secondsPerLine(_ role: ModelRole) -> Double {
         switch role {
         case .audit: return 2.0
-        case .translation: return 10.0
+        case .translation: return 3.0
         case .transcription, .chat: return 0
         }
     }
