@@ -25,16 +25,12 @@ import Foundation
     /// 前に見送った案と同じ
     case dismissedBefore
     // 訳語の案
-    /// 今の辞書に、同じ組が在る
+    /// 今の辞書に、同じ原語の訳語が在る (同じ訳語)、または用語集 (語彙のヒント) に、その訳語がもう在る
     case alreadyInDictionary
     /// 元になった文での確かめで、案を当てる前から、全部の行で訳語を使っている (区切り F3。測る時だけ見る)
     case alreadyUsed
-    /// 原語の候補が無い
-    case noSourceTerm
-    /// LLM が、どの候補も選ばなかった (NONE)
-    case noSourceChosen
-    /// LLM の答えが、候補の中に無い
-    case choiceNotACandidate
+    /// 同じ長さの訳語の候補が 2 つ残り、どちらか決められない (区切り G)
+    case ambiguous
 }
 
 /// 落とした案 1 つと訳

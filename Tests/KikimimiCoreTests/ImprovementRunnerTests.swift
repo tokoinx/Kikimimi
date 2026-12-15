@@ -39,13 +39,11 @@ enum ImprovementFixtures {
         ]
     }
 
-    /// 偽の LLM: 決まりを書かせる依頼には rules を、原語を選ばせる依頼には choice を、翻訳の依頼には、番号の行ごとに訳を返す
+    /// 偽の LLM: 決まりを書かせる依頼には rules を、翻訳の依頼には、番号の行ごとに訳を返す
     /// (行に fixedWhen の語が在れば fixedAs を返す)
-    static func generator(rules: String = "NONE", choice: String = "NONE", fixedWhen: String? = nil,
-                          fixedAs: String = "") -> FakeGenerator {
+    static func generator(rules: String = "NONE", fixedWhen: String? = nil, fixedAs: String = "") -> FakeGenerator {
         FakeGenerator { prompt in
             if prompt.system.hasPrefix("You study how one person corrects") { return rules }
-            if prompt.system.hasPrefix("You match a word") { return choice }
             guard prompt.system.lowercased().contains("translat") else { return "END\n" }
             var out = ""
             for line in prompt.user.components(separatedBy: "\n") {
@@ -62,8 +60,7 @@ enum ImprovementFixtures {
     }
 
     static func isTranslation(_ p: LLMPrompt) -> Bool {
-        !p.system.hasPrefix("You study how one person corrects") && !p.system.hasPrefix("You match a word")
-            && p.system.lowercased().contains("translat")
+        !p.system.hasPrefix("You study how one person corrects") && p.system.lowercased().contains("translat")
     }
 }
 
@@ -150,60 +147,6 @@ final class ImprovementMaterialTests: XCTestCase {
     }
 }
 
-/// 訳語の案を数える
-final class ImprovementTermsTests: XCTestCase {
-    /// 見本から「重大性 → 重要性」が出る (取り分けで外れた後に残った数を見る)
-    func testSyntheticSampleGivesMateriality() throws {
-        let memory = try ImprovementFixtures.syntheticMemory()
-        let all = ImprovementTerms.materials(memory.sentences, target: "ja")
-        let counted = ImprovementTerms.count(all, target: "ja")
-        let materiality = try XCTUnwrap(counted.first { $0.before == "重大性" && $0.after == "重要性" }, "\(counted)")
-        XCTAssertGreaterThanOrEqual(materiality.support.count, 3)
-        XCTAssertFalse(materiality.support.contains(where: \.heldOut))
-        let ids = Set(materiality.support.map(\.id))
-        XCTAssertEqual(ImprovementTerms.sourceCandidates(support: materiality.support,
-                                                         others: all.filter { !ids.contains($0.id) }), ["materiality"])
-        // 数えた物を残す (報告に書く): 支えた数・ほかの入れ替え
-        print("IMPROVE-TEST: materiality support \(materiality.support.count) of \(all.count) usable;"
-              + " counted: " + counted.map { "\($0.before) -> \($0.after) (\($0.support.count))" }.joined(separator: ", "))
-    }
-
-    /// 2 件では出ない
-    func testTwoSupportsAreNotEnough() {
-        let entries = Array(ImprovementFixtures.termEntries().prefix(2)) + ImprovementFixtures.termEntries().suffix(4)
-        XCTAssertFalse(ImprovementTerms.count(entries, target: "ja").contains { $0.before == "監査報酬" })
-        XCTAssertTrue(ImprovementTerms.count(ImprovementFixtures.termEntries(), target: "ja")
-            .contains { $0.before == "監査報酬" && $0.after == "監査手数料" && $0.support.count == 3 })
-    }
-
-    /// 足しただけ・消しただけは拾わない。入れ替えは拾う
-    func testInsertionsAreNotReplacements() {
-        XCTAssertTrue(ImprovementTerms.replacements(machine: "the cat sat", person: "the big cat sat", target: "en").isEmpty)
-        XCTAssertTrue(ImprovementTerms.replacements(machine: "the big cat sat", person: "the cat sat", target: "en").isEmpty)
-        let r = ImprovementTerms.replacements(machine: "the cat sat", person: "the dog sat", target: "en")
-        XCTAssertEqual(r.map(\.before), ["cat"])
-        XCTAssertEqual(r.map(\.after), ["dog"])
-        // 5 語を超える入れ替えは拾わない
-        XCTAssertTrue(ImprovementTerms.replacements(machine: "x a b c d e y", person: "x f g h i j y", target: "en").isEmpty)
-        // 日本語: 漢字の続く所は 1 つの語
-        XCTAssertEqual(ImprovementTerms.words("子会社の重大性はグループよりも低いです。", language: "ja").prefix(3),
-                       ["子会社", "の", "重大性"])
-    }
-
-    /// 原語の候補: 0・1・複数
-    func testSourceCandidates() {
-        typealias F = ImprovementFixtures
-        let none = [F.entry("Alpha one.", "a", "b"), F.entry("Beta two.", "a", "b"), F.entry("Gamma three.", "a", "b")]
-        XCTAssertEqual(ImprovementTerms.sourceCandidates(support: none, others: []), [])
-        let entries = F.termEntries()
-        let support = Array(entries.prefix(3)), others = Array(entries.suffix(4))
-        XCTAssertEqual(ImprovementTerms.sourceCandidates(support: support, others: others), ["audit fee", "audit", "fee"])
-        // ほかの材料の 3 割より多くに出る語は外す
-        let common = others.map { F.entry($0.source + " Audit work.", $0.machine, $0.translation) }
-        XCTAssertEqual(ImprovementTerms.sourceCandidates(support: support, others: common), ["audit fee", "fee"])
-    }
-}
-
 /// 走らせる口 (偽の LLM)
 final class ImprovementRunnerTests: XCTestCase {
     private var dir: URL!
@@ -247,7 +190,7 @@ final class ImprovementRunnerTests: XCTestCase {
 
     /// 案が出て、測った結果が付く。同じ回で、前の結果は 1 回しか走らせない
     func testProposalsAreMeasuredAndTheBaselineRunsOnce() throws {
-        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n", choice: "audit fee")
+        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n")
         let run = try ImprovementRunner.run(request(state(), exams: [exam()], generator: g))
         XCTAssertFalse(run.cancelled)
         XCTAssertEqual(run.target, "ja")
@@ -256,7 +199,6 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertEqual(run.proposals.last?.term?.source, "audit fee")
         XCTAssertEqual(run.proposals.last?.term?.translation, "監査手数料")
         XCTAssertEqual(run.proposals.last?.support, 3)
-        XCTAssertEqual(run.choiceAnswers, ["audit fee"])
         for p in run.proposals {
             XCTAssertEqual(p.measurements.count, 1)
             XCTAssertTrue(p.measurements[0].verdict.wasRun, "\(p.measurements)")
@@ -278,7 +220,7 @@ final class ImprovementRunnerTests: XCTestCase {
 
     /// 測らない時は、案を作るだけで、置き場に何も書かない
     func testNoMeasureWritesNothing() throws {
-        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n", choice: "audit fee")
+        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n")
         let run = try ImprovementRunner.run(request(state(), exams: [exam()], generator: g, measure: false))
         XCTAssertEqual(run.proposals.count, 2)
         XCTAssertTrue(run.proposals.allSatisfy { $0.measurements.isEmpty })
@@ -287,7 +229,7 @@ final class ImprovementRunnerTests: XCTestCase {
 
     /// 訳語が出ない問題集は走らせない (「この語が出る問題が無い」と残す)
     func testTermWithoutMatchingLinesIsNotRun() throws {
-        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n", choice: "audit fee")
+        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n")
         let probe = exam("Our ZEBRA invoice was paid.")
         let run = try ImprovementRunner.run(request(state(), exams: [probe], generator: g))
         let term = try XCTUnwrap(run.proposals.first { $0.kind == .term })
@@ -305,7 +247,7 @@ final class ImprovementRunnerTests: XCTestCase {
 
     /// 中止すると、測り終えた案だけが残る
     func testCancelKeepsOnlyMeasuredProposals() throws {
-        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n", choice: "audit fee")
+        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n")
         let store = proposalStore
         let run = try ImprovementRunner.run(request(state(), exams: [exam()], generator: g),
                                             shouldCancel: { !store.list().proposals.isEmpty })
@@ -321,38 +263,36 @@ final class ImprovementRunnerTests: XCTestCase {
         try proposalStore.recordDismissed(ImprovementProposal.contentHash(kind: .translationRule, rule: rule, term: nil))
         try proposalStore.recordDismissed(ImprovementProposal.term(ImprovementTerm(source: "audit fee", translation: "監査手数料",
                                                                                    target: "ja")).contentHash)
-        let g = ImprovementFixtures.generator(rules: "- \(rule)\n", choice: "audit fee")
+        let g = ImprovementFixtures.generator(rules: "- \(rule)\n")
         let run = try ImprovementRunner.run(request(state(), exams: [exam()], generator: g))
         XCTAssertTrue(run.proposals.isEmpty)
         XCTAssertEqual(Set(run.rejected.map(\.reason)), [.dismissedBefore])
         XCTAssertEqual(run.rejected.count, 2)
     }
 
-    /// 原語の選ばせ方: NONE・候補に無い答えは捨てる。もう辞書に在る・前から全部で使っている物 (測る時だけ) も落とす
+    /// 訳語の案を落とす物: もう辞書に在る・前から全部で使っている (測る時だけ)。入れ替えの案・設定が切の時
     func testTermRejections() throws {
         func rejected(_ g: FakeGenerator, _ s: ModelState, measure: Bool = false) throws -> [ImprovementRejection] {
             try? FileManager.default.removeItem(at: dir)
             return try ImprovementRunner.run(request(s, exams: [exam()], generator: g, measure: measure)).rejected
                 .filter { $0.kind == .term }.map(\.reason)
         }
-        XCTAssertEqual(try rejected(ImprovementFixtures.generator(choice: "NONE"), state()), [.noSourceChosen])
-        XCTAssertEqual(try rejected(ImprovementFixtures.generator(choice: "banana"), state()), [.choiceNotACandidate])
         let inDictionary = state(terms: [TermPair(source: "Audit fee", translation: "監査手数料", target: "ja")])
-        XCTAssertEqual(try rejected(ImprovementFixtures.generator(choice: "audit fee"), inDictionary), [.alreadyInDictionary])
+        XCTAssertEqual(try rejected(ImprovementFixtures.generator(), inDictionary), [.alreadyInDictionary])
         // 元になった文での確かめで、audit fee の行が、前から全部「監査手数料」で訳されている
-        let fixed = ImprovementFixtures.generator(choice: "audit fee", fixedWhen: "audit fee", fixedAs: "監査手数料を払う。")
+        let fixed = ImprovementFixtures.generator(fixedWhen: "audit fee", fixedAs: "監査手数料を払う。")
         XCTAssertEqual(try rejected(fixed, state(), measure: true), [.alreadyUsed])
         XCTAssertEqual(try rejected(fixed, state()), [], "not checked without measuring")
         // 今の辞書に、同じ原語で別の訳語が在る時は、入れ替えの案
         let other = state(terms: [TermPair(source: "audit fee", translation: "監査報酬", target: "ja")])
         try? FileManager.default.removeItem(at: dir)
         let run = try ImprovementRunner.run(request(other, exams: [exam()],
-                                                    generator: ImprovementFixtures.generator(choice: "audit fee"),
+                                                    generator: ImprovementFixtures.generator(),
                                                     measure: false))
         XCTAssertEqual(run.proposals.first?.term?.replacing, "監査報酬")
         // 覚えた訳を使う設定が切なら、訳語の案は作らず、知らせる
         let off = try ImprovementRunner.run(request(state(reuse: false), exams: [exam()],
-                                                    generator: ImprovementFixtures.generator(choice: "audit fee"),
+                                                    generator: ImprovementFixtures.generator(),
                                                     measure: false))
         XCTAssertFalse(off.proposals.contains { $0.kind == .term })
         XCTAssertTrue(off.notices.contains(.termsNeedReuse))
@@ -368,7 +308,6 @@ final class ImprovementRunnerTests: XCTestCase {
         // 偽の翻訳が、利用者の訳とそろえて同じ文を返す (違いが 3 組に満たない)
         let same = FakeGenerator { prompt in
             if prompt.system.hasPrefix("You study how") { return "- Rule.\n" }
-            if prompt.system.hasPrefix("You match a word") { return "NONE" }
             let entries = ImprovementFixtures.termEntries()
             var out = ""
             for line in prompt.user.components(separatedBy: "\n") where line.hasPrefix("[1] ") {
@@ -412,7 +351,7 @@ final class ImprovementRunnerTests: XCTestCase {
             return out
         }
         let before = try snapshot()
-        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n", choice: "audit fee")
+        let g = ImprovementFixtures.generator(rules: "- Use the plain form (da/dearu).\n")
         let run = try ImprovementRunner.run(request(s, exams: [probe], generator: g, previous: previous))
         XCTAssertEqual(try snapshot(), before)
         XCTAssertEqual(run.proposals.count, 2)
@@ -422,7 +361,7 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertNil(run.seconds[ImprovementStage.baseline.rawValue])
     }
 
-    /// 取り分けた答えが、どの依頼にも入らない。取り分けた原文は、案を書かせる依頼・原語を選ばせる依頼に入らない
+    /// 取り分けた答えが、どの依頼にも入らない。取り分けた原文は、案を書かせる依頼に入らない
     func testHeldOutAnswersAreNotInThePrompts() throws {
         var memory = try ImprovementFixtures.syntheticMemory()
         // 乱数の直しも足す (取り分けは、いつもの決まりで付く)
@@ -436,7 +375,7 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertFalse(held.isEmpty)
         let s = ModelState(settings: [.reuseTranslationMemory: .bool(true)], memory: memory)
         let own = OwnExamBuilder.build(ledger: CorrectionLedger(), memory: memory, cleanLines: [], detector: nil)
-        let g = ImprovementFixtures.generator(rules: "- Use the plain form.\n", choice: "engagement")
+        let g = ImprovementFixtures.generator(rules: "- Use the plain form.\n")
         let run = try ImprovementRunner.run(request(s, exams: [own], generator: g))
         XCTAssertNotNil(run.rawAnswer, "the rule prompt was sent")
         let all = g.prompts.map { $0.system + "\n" + $0.user }.joined(separator: "\n")
@@ -453,7 +392,7 @@ final class ImprovementRunnerTests: XCTestCase {
     /// 案を書かせる依頼に、利用者のメモリが入らない (翻訳の依頼には入る)
     func testUserInstructionsAreNotInTheRulePrompt() throws {
         let marker = "QZXMARKER keep this word"
-        let g = ImprovementFixtures.generator(rules: "- Use the plain form.\n", choice: "audit fee")
+        let g = ImprovementFixtures.generator(rules: "- Use the plain form.\n")
         _ = try ImprovementRunner.run(request(state(instructions: marker), exams: [exam()], generator: g))
         let rulePrompts = g.prompts.filter { !ImprovementFixtures.isTranslation($0) }
         XCTAssertFalse(rulePrompts.isEmpty)
@@ -471,7 +410,6 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertEqual(ImprovementPrompt.parse("NONE"), [])
         XCTAssertEqual(ImprovementPrompt.parse("- A.\n- B.\n- C"), ["A.", "B."], "an unfinished last line is dropped")
         XCTAssertTrue(ImprovementPrompt.grammar.contains("root ::= \"NONE\" | rule rule? rule?"))
-        XCTAssertEqual(ImprovementPrompt.choiceGrammar(["a b", "c"]), "root ::= \"a b\" | \"c\" | \"NONE\"")
         // 訳し直し 20 行 + (前 1 + 案 2) × 34 行 = 122 行 × 3 秒
         let exam = BuiltInExams.standardShort
         XCTAssertEqual(ImprovementRunner.estimatedSeconds(materialLines: 20, proposals: 2, exams: [exam], modelBytes: nil,

@@ -8,7 +8,7 @@ import Foundation
     case retranslate
     /// 決まりの案を書かせる
     case rules
-    /// 訳語の案を数える (原語を選ばせる)
+    /// 訳語の案を数える (原語を軸に。LLM は使わない)
     case terms
     /// 元になった文での確かめ (案を当てて、材料の文を訳し直す)
     case materialCheck
@@ -105,10 +105,10 @@ public struct ImprovementRun: Codable, Sendable {
     public var ruleUser: String?
     /// LLM の生の答え (決まりの案)
     public var rawAnswer: String?
-    /// 数えた入れ替え (候補と、選んだ原語つき)
-    public var replacements: [ImprovementTerms.Replacement] = []
-    /// 原語を選ばせた時の、LLM の生の答え (選ばせた順)
-    public var choiceAnswers: [String] = []
+    /// 原語を軸に数えて見つけた訳語 (落とした物も含む。C の多い順)
+    public var termFindings: [ImprovementTerms.Finding] = []
+    /// 同じ長さの訳語の候補が残り、見送った原語
+    public var termSkipped: [ImprovementTerms.Skipped] = []
     /// 案 (測った物。測らない時は、作った物)
     public var proposals: [ImprovementProposal] = []
     /// 落とした案と訳
@@ -233,55 +233,38 @@ public enum ImprovementRunner {
         }
         if shouldCancel() { throw LLMError.cancelled }
 
-        // 訳語の案
+        // 訳語の案 (原語を軸に数える。LLM は使わない)
         progress(.terms)
-        try clock.timed(.terms) {
+        clock.timed(.terms) {
             guard state.bool(.reuseTranslationMemory) else {
                 out.notices.append(.termsNeedReuse)
                 return
             }
-            let all = ImprovementTerms.materials(state.memory.sentences, target: target)
+            let counted = ImprovementTerms.find(state.memory.sentences, target: target)
+            out.termFindings = counted.found
+            out.termSkipped = counted.skipped
+            for s in counted.skipped {
+                out.rejected.append(ImprovementRejected(kind: .term, text: s.source + " => " + s.candidates.joined(separator: " | "),
+                                                        reason: .ambiguous))
+            }
+            let glossary = state.string(.initialPrompt)
             var accepted = 0
-            for var r in ImprovementTerms.count(all, target: target) {
+            for finding in counted.found {
                 guard accepted < ImprovementTerms.maxProposals else { break }
-                defer { out.replacements.append(r) }
-                let ids = Set(r.support.map(\.id))
-                r.candidates = ImprovementTerms.sourceCandidates(support: r.support, others: all.filter { !ids.contains($0.id) })
-                let pairText = r.before + " -> " + r.after
-                guard !r.candidates.isEmpty else {
-                    out.rejected.append(ImprovementRejected(kind: .term, text: pairText, reason: .noSourceTerm))
-                    continue
-                }
-                if r.candidates.count == 1 {
-                    r.chosen = r.candidates[0]
-                } else {
-                    let prompt = ImprovementPrompt.choicePrompt(before: r.before, after: r.after, target: target,
-                                                                sources: r.support.prefix(3).map(\.source),
-                                                                candidates: r.candidates)
-                    let answer = try generator.generate(prompt, shouldCancel: shouldCancel)
-                    out.choiceAnswers.append(answer)
-                    let picked = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if picked == "NONE" {
-                        out.rejected.append(ImprovementRejected(kind: .term, text: pairText, reason: .noSourceChosen))
-                        continue
-                    }
-                    // 選んだ物が、候補の中に在る事を機械で確かめる
-                    guard r.candidates.contains(picked) else {
-                        out.rejected.append(ImprovementRejected(kind: .term, text: pairText, reason: .choiceNotACandidate))
-                        continue
-                    }
-                    r.chosen = picked
-                }
-                guard let source = r.chosen else { continue }
-                let existing = state.memory.terms.first { $0.matches(source: source, target: target) }
-                let term = ImprovementTerm(source: source, translation: r.after, target: target,
-                                           replacing: existing.map(\.translation))
-                let text = source + " => " + r.after
+                let text = finding.source + " => " + finding.translation
+                let existing = state.memory.terms.first { $0.matches(source: finding.source, target: target) }
                 if let existing, ImprovementProposal.normalizedTerm(existing.translation)
-                    == ImprovementProposal.normalizedTerm(r.after) {
+                    == ImprovementProposal.normalizedTerm(finding.translation) {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .alreadyInDictionary))
                     continue
                 }
+                // 用語集 (語彙のヒント) に、その訳語がもう在る
+                if glossary.range(of: finding.translation, options: .caseInsensitive) != nil {
+                    out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .alreadyInDictionary))
+                    continue
+                }
+                let term = ImprovementTerm(source: finding.source, translation: finding.translation, target: target,
+                                           replacing: existing.map(\.translation))
                 var p = ImprovementProposal.term(term, created: request.date)
                 if dismissed.contains(p.contentHash) {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .dismissedBefore))
@@ -291,10 +274,11 @@ public enum ImprovementRunner {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .duplicate))
                     continue
                 }
-                p.evidence = r.support.prefix(ImprovementProposal.evidenceLimit).map {
+                // 元になった直し = C の新しい 3 件。支えた数 = C の件数
+                p.evidence = finding.corrections.prefix(ImprovementProposal.evidenceLimit).map {
                     ImprovementEvidence(source: $0.source, machine: $0.machine ?? "", person: $0.translation)
                 }
-                p.support = r.support.count
+                p.support = finding.support
                 p.stateFingerprint = fingerprint
                 made.append(p)
                 accepted += 1

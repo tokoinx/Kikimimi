@@ -160,13 +160,13 @@ enum ImproveTool {
         } else {
             log("IMPROVE: raw answer (rules): (not asked)")
         }
-        log("IMPROVE: counted replacements (3 or more corrections): \(run.replacements.count)")
-        for r in run.replacements {
-            log("IMPROVE:   \(r.before) -> \(r.after): \(r.support.count) corrections; candidates ["
-                + r.candidates.joined(separator: " | ") + "]; chosen " + (r.chosen ?? "-"))
+        log("IMPROVE: terms counted from the source side: \(run.termFindings.count)")
+        for f in run.termFindings {
+            log("IMPROVE:   \(f.source) => \(f.translation); machine wrote \(f.machine ?? "-");"
+                + " with the source \(f.group), person used it \(f.personHits), corrected to it \(f.support)")
         }
-        for (i, answer) in run.choiceAnswers.enumerated() {
-            log("IMPROVE:   choice answer \(i + 1): \(answer.trimmingCharacters(in: .whitespacesAndNewlines))")
+        for s in run.termSkipped {
+            log("IMPROVE:   \(s.source): skipped, candidates of the same length [" + s.candidates.joined(separator: " | ") + "]")
         }
         log("IMPROVE: proposals: \(run.proposals.count)")
         for p in run.proposals {
