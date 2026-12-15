@@ -40,8 +40,8 @@ if [ "$code" -ne "$slow_code" ]; then
   exit "$code"
 fi
 
-# 3. 重い時: 1 回目の SLOW の行を、警告に残す
-grep -a "UI LOAD: SLOW" "$run1log" | while IFS= read -r line; do
+# 3. 重い時: 1 回目の SLOW の行を、警告に残す (「SLOW ONLY」の合図の行は、警告にしない)
+grep -a "UI LOAD: SLOW" "$run1log" | grep -a -v "UI LOAD: SLOW ONLY" | while IFS= read -r line; do
   echo "::warning title=UI load was SLOW on the first run::$line"
 done
 

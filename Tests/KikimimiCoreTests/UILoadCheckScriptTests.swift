@@ -82,6 +82,9 @@ final class UILoadCheckScriptTests: XCTestCase {
         XCTAssertFalse(second.contains("--screenshots"), second)
         XCTAssertTrue(second.contains("remeasure.txt"), second)
         XCTAssertTrue(result.output.contains("::warning title=UI load was SLOW on the first run::" + Self.slowLine), result.output)
+        // 合図の行は、警告にしない
+        XCTAssertFalse(result.output.contains("::warning title=UI load was SLOW on the first run::" + UILoadExit.slowOnlyLine),
+                       result.output)
         XCTAssertTrue(result.output.contains("UI LOAD RETRY: the first run was SLOW (exit code 5)"), result.output)
         XCTAssertTrue(result.output.contains("UI LOAD RETRY: the second measurement passed"), result.output)
     }
