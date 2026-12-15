@@ -139,3 +139,33 @@ final class TranslationRuleTests: XCTestCase {
         XCTAssertTrue(plan.steps(current: after, target: before).contains(.memory))
     }
 }
+
+/// 翻訳の依頼の見出し (段 3a の 2 回目、区切り E で決めた形)
+final class PromptFrameTests: XCTestCase {
+    /// 指示も決まりも無い時は、訳す先に関わらず、前と 1 字も変わらない
+    func testNoInstructionsNoRulesIsUnchanged() {
+        let plain = Translator.userPrompt(lines: ["Hello."], context: [], glossary: nil)
+        XCTAssertEqual(plain, "Lines to translate:\n[1] Hello.")
+        for target in ["ja", "en", "fr", "th"] {
+            XCTAssertEqual(Translator.userPrompt(lines: ["Hello."], context: [], glossary: nil, target: target), plain, target)
+        }
+        // 空の指示・空の決まりも、無い時と同じ
+        XCTAssertEqual(Translator.userPrompt(lines: ["Hello."], context: [], glossary: nil, instructions: "  ", rules: [" "],
+                                             target: "fr"), plain)
+    }
+
+    /// 指示か決まりが在る時だけ、終わりの見出しが変わり、訳す先の名前が入る。指示・決まりの見出しは前のまま
+    func testGuidedPromptNamesTheTarget() {
+        let withInstructions = Translator.userPrompt(lines: ["Hello."], context: [], glossary: nil,
+                                                     instructions: "Use the plain form.", target: "fr")
+        XCTAssertTrue(withInstructions.hasSuffix("Lines to translate into French:\n[1] Hello."), withInstructions)
+        XCTAssertTrue(withInstructions.hasPrefix("Instructions from the user about style and wording (follow them, "
+            + "but keep the output format and the rules above):\nUse the plain form."), withInstructions)
+        let withRules = Translator.userPrompt(lines: ["Hello."], context: [], glossary: nil, rules: ["Use tu."], target: "th")
+        XCTAssertTrue(withRules.hasSuffix("Lines to translate into Thai:\n[1] Hello."), withRules)
+        XCTAssertTrue(withRules.hasPrefix("Preferences learned from the user's corrections (follow them, "
+            + "but keep the output format and the rules above):\n- Use tu."), withRules)
+        XCTAssertTrue(Translator.userPrompt(lines: ["Hello."], context: [], glossary: nil, rules: ["A."], target: "ja")
+            .hasSuffix("Lines to translate into Japanese:\n[1] Hello."))
+    }
+}

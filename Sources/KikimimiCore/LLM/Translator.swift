@@ -883,38 +883,21 @@ extension Transcript {
 // MARK: 指示・決まりの見出し
 
 /// 利用者の指示と覚えた決まりの見出し (翻訳の依頼の user の部分)。
-/// 指示も決まりも無い時の文は、ここを足す前と 1 字も変わらない
+/// 指示も決まりも無い時の文は、ここを足す前と 1 字も変わらない。
+/// 指示か決まりが在る時だけ、終わりの見出しに訳す先の名前を入れる (メモリ・決まりを訳す先と違う言語で書いても、
+/// 訳がその言語に引かれないように。12-16 に 4B で、言語が崩れない事を測って決めた形)
 enum PromptFrame {
-    /// 試しの間だけ使う切り替え (環境変数 `KIKIMIMI_PROMPT_FRAME` = F0〜F3。無い時は F0)。決めた後に消す
-    static var current: String {
-        ProcessInfo.processInfo.environment["KIKIMIMI_PROMPT_FRAME"] ?? "F0"
-    }
-
     static func instructionsHeading(target: String) -> String {
-        let name = TranslationTarget.englishName(for: target)
-        switch current {
-        case "F1", "F2":
-            return "Instructions from the user about style and wording. They may be written in another language; "
-                + "the translation must still be in \(name). Follow them, but keep the output format and the rules above:"
-        default:
-            return "Instructions from the user about style and wording (follow them, but keep the output format and the rules above):"
-        }
+        "Instructions from the user about style and wording (follow them, but keep the output format and the rules above):"
     }
 
     static func rulesHeading(target: String) -> String {
-        let name = TranslationTarget.englishName(for: target)
-        switch current {
-        case "F1", "F2":
-            return "Preferences learned from the user's corrections. They may be written in another language; "
-                + "the translation must still be in \(name). Follow them, but keep the output format and the rules above:"
-        default:
-            return "Preferences learned from the user's corrections (follow them, but keep the output format and the rules above):"
-        }
+        "Preferences learned from the user's corrections (follow them, but keep the output format and the rules above):"
     }
 
-    /// 最後の部分の見出し。guided (指示か決まりが在る) の時だけ、形によって訳す先の名前を入れる
+    /// 最後の部分の見出し。guided (指示か決まりが在る) の時だけ、訳す先の名前を入れる
     static func linesHeading(target: String, guided: Bool) -> String {
-        guard guided, ["F2", "F3"].contains(current) else { return "Lines to translate:" }
+        guard guided else { return "Lines to translate:" }
         return "Lines to translate into \(TranslationTarget.englishName(for: target)):"
     }
 }
