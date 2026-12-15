@@ -304,7 +304,7 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 ### 12b (3 章。置き換え 11a で足した段落の後に、段落を足す)
 
 ```
-2026-12-15 (続き 47) から、窓「育成」の確認 `TRAINING CHECK` が足された (`UILoadTrainingCheck.swift`・`UILoadTrainingTestCheck.swift`)。出る OK の行は `CHECK OK` 26 行と `UI LOAD OK` で、合わせて 27 個 (続き 46 までの 26 個に `TRAINING CHECK OK` が足された)。段ごとに `TRAINING: <段> ok (…)` の行が出る (22 段)。テストの段 (9〜12) は、偽の LLM で短いテストを走らせ、結果と版・「悪くなった」と前と違った行・テストの前の状態に戻す・「止める」を見る。`TRAINING:   the training check took N s` が、育成の確認の秒 (12-15 の手元で 106.9 秒)。落ちると `TRAINING CHECK FAILED: <段の名前>` で、終了コード 7。
+2026-12-15 (続き 47) から、窓「育成」の確認 `TRAINING CHECK` が足された (`UILoadTrainingCheck.swift`・`UILoadTrainingTestCheck.swift`)。出る OK の行は `CHECK OK` 26 行と `UI LOAD OK` で、合わせて 27 個 (続き 46 までの 26 個に `TRAINING CHECK OK` が足された)。段ごとに `TRAINING: <段> ok (…)` の行が出る (26 段。12-15 の 2 回目までは 22 段)。テストの段 (9〜12) は、偽の LLM で短いテストを走らせ、結果と版・「悪くなった」と前と違った行・テストの前の状態に戻す・「中止」を見る。`TRAINING:   the training check took N s` が、育成の確認の秒 (12-15 の手元で、全部の確認の中では 120.8〜138.4 秒・`--only training` だけなら 115〜117 秒。22 段だった時は 106.9 秒)。落ちると `TRAINING CHECK FAILED: <段の名前>` で、終了コード 7。
 ```
 
 ### 12c (5 章。絵の表。置き換え 11b で足した行の後に、行を足す)
@@ -328,7 +328,7 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 後:
 
 ```
-| 7 | 保存の確認に失敗 (窓の中身の見張りと、設定の窓・育成の窓の確認も) | `LIBRARY CHECK FAILED: …`・`LAYOUT CHECK FAILED: <段の名前>`・`SETTINGS CHECK FAILED: <段の名前>`・`TRAINING CHECK FAILED: <段の名前>` |
+| 7 | 保存の確認に失敗 (窓の中身の見張りと、設定の窓・育成の窓の確認も) | `LIBRARY CHECK FAILED: …`・`LAYOUT CHECK FAILED: <段の名前>`・`SETTINGS CHECK FAILED: <段の名前>`・`TRAINING CHECK FAILED: <段の名前>`・`REAL EXAM CHECK FAILED: <初めの物>` (`--exam-model` の時だけ) |
 ```
 
 ## 置き換え 13 (CI の 3000 行の段の測り直しを「重さを測る所だけ」にした分。2026-12-15。置き換え 1〜12 を当てた後の文に当てる)
@@ -368,8 +368,8 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 ### 14a (3 章。置き換え 12b で足した段落の後に、段落を足す)
 
 ```
-2026-12-15 (続き 47 の 3 回目) から、`TRAINING CHECK` の段は 26 個 (テストの段に、割り込み・読めない結果・履歴に無い状態の 3 つと、窓の題の段が足された)。数は、`4354eee` の `make check-ui` (12-15 20:31〜20:47、M1・16 GB) から: 育成の確認 138.4 秒 (テストの段 33.9 秒・13 の言語 79.7 秒)、OK の行は 27 個のまま、終了コード 0。`REAL EXAM CHECK SKIPPED (no --exam-model)` の 1 行が、`REAL CHAT CHECK SKIPPED` の後に出る (OK の行の数には入らない)。
-同じ日から、`--exam-model <gguf>` を付けると、本物の LLM で窓「育成」のテストの道を通す (REAL EXAM。`UILoadRealExamCheck.swift`)。**いつ使うか: テストの道 (`AppModel+Exam.swift`・`Views/Training/TrainingTestPane.swift`・`KikimimiCore/Growth/` の ExamRunner・比べ・保存) や、LLM の道 (`LLMService`・`LlamaEngine`) を変えた時。** CI では走らない (本物のモデルが要る)。モデルは読むだけ。命令: `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 3000 --audio Tests/Fixtures/mixed-en-ja.wav --screenshots <置き場> --only training --exam-model <gguf>` (全部の確認に付けた時は、REAL CHAT の後に走る)。4B で 355.4 秒 (`--only training` で、育成の確認と合わせて 10 分ほど)。付けない時・`--load-only` の時は SKIPPED の 1 行だけで、終了コードは変わらない。出力の読み方:
+2026-12-15 (続き 47 の 3 回目) から、`TRAINING CHECK` の段は 26 個 (テストの段に、割り込み・読めない結果・履歴に無い状態の 3 つと、窓の題の段が足された)。数は、`4354eee` の `make check-ui` (12-15 20:35〜20:47、M1・16 GB) から: 育成の確認 138.4 秒 (テストの段 33.9 秒・13 の言語 79.7 秒)、OK の行は 27 個のまま、終了コード 0 (取り込んだ後の木 `34b019a` の 12-15 21:58〜22:09 の走りでは、育成の確認は 120.8 秒)。`REAL EXAM CHECK SKIPPED (no --exam-model)` の 1 行が、`REAL CHAT CHECK SKIPPED` の後に出る (OK の行の数には入らない)。
+同じ日から、`--exam-model <gguf>` を付けると、本物の LLM で窓「育成」のテストの道を通す (REAL EXAM。`UILoadRealExamCheck.swift`)。**いつ使うか: テストの道 (`AppModel+Exam.swift`・`Views/Training/TrainingTestPane.swift`・`KikimimiCore/Growth/` の ExamRunner・比べ・保存) や、LLM の道 (`LLMService`・`LlamaEngine`) を変えた時。** CI では走らない (本物のモデルが要る)。モデルは読むだけ。命令: `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 3000 --audio Tests/Fixtures/mixed-en-ja.wav --screenshots <置き場> --only training --exam-model <gguf>` (全部の確認に付けた時は、REAL CHAT の後に走る)。4B で 349.3〜355.4 秒 (`--only training` で、育成の確認と合わせて 8 分ほど)。付けない時・`--load-only` の時は SKIPPED の 1 行だけで、終了コードは変わらない。出力の読み方:
   - 初めの行 `REAL EXAM: model file <名前> (<GB> GB), shown as “<名前>”`。ファイルの名前が一覧の LLM と合えば、確認の間だけその LLM として出す。合わない時は `REAL EXAM NOTE: the model name shown is the selected one (…), the file is …` の行が出る。
   - 固い行 `REAL EXAM: <見た事>: ok|FAILED (<値>)`: 始めて 1 問終わる (300 秒まで)・「中止」で止まり結果が増えない (60 秒まで)・終わりまで走り役目 2 つと行の数がそろい、テストの版が履歴に在る (900 秒まで)・見積もりが実測に変わる・同じテストがもう 1 度走る。1 つでも FAILED なら `REAL EXAM CHECK FAILED: <初めの物>` で、終了コードは育成の確認と同じ 7。
   - 知らせの行 `REAL EXAM INFO: …` (見出しの数と、役目ごとの秒/行) と `REAL EXAM NOTE: same state twice: audit <札>, translation <札>, <n> changed lines`: LLM の出来とゆれ。落とさない。報告には、そのまま写す。
