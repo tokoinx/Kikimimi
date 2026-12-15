@@ -121,6 +121,9 @@ public struct ImprovementMeasurement: Codable, Hashable, Sendable {
     public var afterResultID: String?
     /// 変わった数
     public var changes: [ImprovementCountChange]
+    /// 測った行の数と、行が少なくて「参考」か (`ExamTiming.referenceLineMinimum` より少ない)。1 回目の案には無い
+    public var lineCount: Int?
+    public var referenceOnly: Bool?
 
     public init(examID: String, examFingerprint: String, role: ModelRole, verdict: ImprovementVerdict,
                 matchingLines: Int? = nil, beforeResultID: String? = nil, afterResultID: String? = nil,
@@ -133,6 +136,31 @@ public struct ImprovementMeasurement: Codable, Hashable, Sendable {
         self.beforeResultID = beforeResultID
         self.afterResultID = afterResultID
         self.changes = changes
+    }
+}
+
+/// 元になった文での確かめ (区切り F3)。案を作るのに使った文での数なので、良く出やすい (判定は付けない)
+public struct ImprovementMaterialCheck: Codable, Hashable, Sendable {
+    /// 確かめた行の数
+    public var lines: Int
+    /// 決まり: 利用者の訳との近さ (行ごとの chrF) の平均の、前・後と、近づいた行・遠ざかった行の数 (1.0 を超えた差)
+    public var closenessBefore: Double?
+    public var closenessAfter: Double?
+    public var closer: Int?
+    public var farther: Int?
+    /// 訳語: 訳語が訳に入っている行の数の、前・後
+    public var usedBefore: Int?
+    public var usedAfter: Int?
+
+    public init(lines: Int, closenessBefore: Double? = nil, closenessAfter: Double? = nil, closer: Int? = nil,
+                farther: Int? = nil, usedBefore: Int? = nil, usedAfter: Int? = nil) {
+        self.lines = lines
+        self.closenessBefore = closenessBefore
+        self.closenessAfter = closenessAfter
+        self.closer = closer
+        self.farther = farther
+        self.usedBefore = usedBefore
+        self.usedAfter = usedAfter
     }
 }
 
@@ -163,6 +191,8 @@ public struct ImprovementProposal: Codable, Hashable, Sendable, Identifiable {
     public var notApplied: ImprovementNotApplied?
     /// 測った結果 (問題集 × 役目)
     public var measurements: [ImprovementMeasurement]
+    /// 元になった文での確かめ (1 回目の案には無い)
+    public var materialCheck: ImprovementMaterialCheck?
     public var status: ImprovementStatus
     /// 採用・見送りを決めた日
     public var decided: Date?

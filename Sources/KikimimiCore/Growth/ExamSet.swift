@@ -49,6 +49,15 @@ public struct ExamSet: Codable, Hashable, Sendable {
         self.init(id: id, audit: sets.flatMap(\.audit), translation: sets.flatMap(\.translation))
     }
 
+    /// 訳す先 target へ訳す問題だけの問題集 (監査の問題は入れない)。id は「<id>-translation-<訳す先>」。
+    /// 台帳から抜く物は、そのまま
+    public func translationOnly(target: String) -> ExamSet {
+        let t = TranslationTarget.normalized(target)
+        return ExamSet(id: id + "-translation-" + t,
+                       translation: translation.filter { TranslationTarget.normalized($0.targetLanguage) == t },
+                       ledgerExclusions: ledgerExclusions)
+    }
+
     private struct Body: Encodable {
         var audit: [AuditEvalCase]
         var translation: [TranslationEvalCase]

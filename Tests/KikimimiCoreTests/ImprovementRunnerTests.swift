@@ -328,20 +328,21 @@ final class ImprovementRunnerTests: XCTestCase {
         XCTAssertEqual(run.rejected.count, 2)
     }
 
-    /// 原語の選ばせ方: NONE・候補に無い答えは捨てる。もう辞書に在る・もう直っている物も落とす
+    /// 原語の選ばせ方: NONE・候補に無い答えは捨てる。もう辞書に在る・前から全部で使っている物 (測る時だけ) も落とす
     func testTermRejections() throws {
-        func rejected(_ g: FakeGenerator, _ s: ModelState) throws -> [ImprovementRejection] {
+        func rejected(_ g: FakeGenerator, _ s: ModelState, measure: Bool = false) throws -> [ImprovementRejection] {
             try? FileManager.default.removeItem(at: dir)
-            return try ImprovementRunner.run(request(s, exams: [exam()], generator: g, measure: false)).rejected
+            return try ImprovementRunner.run(request(s, exams: [exam()], generator: g, measure: measure)).rejected
                 .filter { $0.kind == .term }.map(\.reason)
         }
         XCTAssertEqual(try rejected(ImprovementFixtures.generator(choice: "NONE"), state()), [.noSourceChosen])
         XCTAssertEqual(try rejected(ImprovementFixtures.generator(choice: "banana"), state()), [.choiceNotACandidate])
         let inDictionary = state(terms: [TermPair(source: "Audit fee", translation: "監査手数料", target: "ja")])
         XCTAssertEqual(try rejected(ImprovementFixtures.generator(choice: "audit fee"), inDictionary), [.alreadyInDictionary])
-        // 訳し直した材料で、audit fee の行が、もう全部「監査手数料」で訳されている
+        // 元になった文での確かめで、audit fee の行が、前から全部「監査手数料」で訳されている
         let fixed = ImprovementFixtures.generator(choice: "audit fee", fixedWhen: "audit fee", fixedAs: "監査手数料を払う。")
-        XCTAssertEqual(try rejected(fixed, state()), [.alreadyFixed])
+        XCTAssertEqual(try rejected(fixed, state(), measure: true), [.alreadyUsed])
+        XCTAssertEqual(try rejected(fixed, state()), [], "not checked without measuring")
         // 今の辞書に、同じ原語で別の訳語が在る時は、入れ替えの案
         let other = state(terms: [TermPair(source: "audit fee", translation: "監査報酬", target: "ja")])
         try? FileManager.default.removeItem(at: dir)

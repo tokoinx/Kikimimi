@@ -180,8 +180,19 @@ enum ImproveTool {
             }
             log("IMPROVE:     support \(p.support); evidence \(p.evidence.count); hash \(p.contentHash.prefix(12))")
             if let reason = p.notApplied { log("IMPROVE:     not applied: \(text(reason))") }
+            // 元になった文での確かめ (案を作るのに使った文での数。良く出やすいので、判定は付けない)
+            if let c = p.materialCheck {
+                if let a = c.closenessBefore, let b = c.closenessAfter {
+                    log(String(format: "IMPROVE:     material (in-sample, %d lines): closeness %.2f -> %.2f; closer %d, farther %d",
+                               c.lines, a, b, c.closer ?? 0, c.farther ?? 0))
+                }
+                if let a = c.usedBefore, let b = c.usedAfter {
+                    log("IMPROVE:     material (in-sample): term used: \(a)/\(c.lines) -> \(b)/\(c.lines)")
+                }
+            }
             for m in p.measurements {
                 log("IMPROVE:     \(m.examID) \(m.role.rawValue): \(m.verdict.rawValue)"
+                    + (m.lineCount.map { " (\($0) lines" + (m.referenceOnly == true ? ", reference only" : "") + ")" } ?? "")
                     + (m.matchingLines.map { " (lines with the term: \($0))" } ?? ""))
                 for c in m.changes {
                     log("IMPROVE:       " + (c.target.map { "\($0): " } ?? "") + "\(c.name) "

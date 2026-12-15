@@ -10,6 +10,8 @@ import Foundation
     case rules
     /// 訳語の案を数える (原語を選ばせる)
     case terms
+    /// 元になった文での確かめ (案を当てて、材料の文を訳し直す)
+    case materialCheck
     /// 前 (今の状態) の結果を走らせる
     case baseline
     /// 案を当てた仮の状態で走らせる
@@ -48,7 +50,8 @@ public struct ImprovementProgress: Equatable, Sendable {
 public struct ImprovementRequest {
     /// 今の状態 (値。ここから仮の状態を作る)
     public var state: ModelState
-    /// 測る問題集 (呼ぶ側が渡す: 自分の問題集 (在れば) と、標準・短い)
+    /// 測る問題集 (呼ぶ側が渡す: 自分の問題集 (在れば) と、標準・短い)。
+    /// 測る時は、案の訳す先へ訳す問題だけに絞る (`ExamSet.translationOnly(target:)`)
     public var exams: [ExamSet]
     /// 画面の言語 (決まりを書く言語)
     public var language: UILanguage
@@ -186,8 +189,9 @@ public enum ImprovementRunner {
 
         // 訳し直し (今の状態。問題の行と同じ文は、走らせる側が記憶から抜くので、LLM が訳し直す)
         progress(.retranslate)
+        let materialExam = material.exam(detector: request.detector)
         let retranslated = try clock.timed(.retranslate) {
-            try ExamRunner.runTranslation(material.exam(detector: request.detector), conditions: ExamConditions(state: state),
+            try ExamRunner.runTranslation(materialExam, conditions: ExamConditions(state: state),
                                           generator: generator, detector: request.detector, shouldCancel: shouldCancel,
                                           onProgress: { progress(.retranslate, $0) })
         }
@@ -278,10 +282,6 @@ public enum ImprovementRunner {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .alreadyInDictionary))
                     continue
                 }
-                if isAlreadyFixed(source: source, after: r.after, target: target, in: retranslated) {
-                    out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .alreadyFixed))
-                    continue
-                }
                 var p = ImprovementProposal.term(term, created: request.date)
                 if dismissed.contains(p.contentHash) {
                     out.rejected.append(ImprovementRejected(kind: .term, text: text, reason: .dismissedBefore))
@@ -307,10 +307,16 @@ public enum ImprovementRunner {
         }
         if shouldCancel() { throw LLMError.cancelled }
 
-        // 案ごとに測る (測り終えた案だけを、置き場に書き、out.proposals に足す)
+        // 案ごとに測る (測り終えた案だけを、置き場に書き、out.proposals に足す)。
+        // 同じ中身の案が、決めていないまま置き場に在る時は、新しく作らず、その案の測りを新しくする (id と作った日はそのまま)
+        let waiting = request.proposals.list().proposals.filter { !$0.isDecided }
         var baselines: [String: ExamResult] = [:]
         for (index, original) in made.enumerated() {
             var p = original
+            if let same = waiting.first(where: { $0.contentHash == p.contentHash }) {
+                p.id = same.id
+                p.created = same.created
+            }
             progress(.proposal, index: index + 1, count: made.count)
             switch state.applying(p) {
             case .notApplied(let reason):
@@ -320,6 +326,18 @@ public enum ImprovementRunner {
                     out.notices.append(.rulesFull(count: count, characters: characters))
                 }
             case .applied(let after, let roles):
+                // 元になった文での確かめ (訳語は、前から全部で使っている時、案を落とす)
+                let check = try clock.timed(.materialCheck) {
+                    try materialCheck(p, before: state, after: after, retranslated: retranslated, materialExam: materialExam,
+                                      request: request, shouldCancel: shouldCancel,
+                                      progress: { progress(.materialCheck, $0, index: index + 1, count: made.count) })
+                }
+                p.materialCheck = check
+                if p.kind == .term, let check, let before = check.usedBefore, check.lines > 0, before == check.lines {
+                    out.rejected.append(ImprovementRejected(kind: .term, text: (p.term?.source ?? "") + " => "
+                                                            + (p.term?.translation ?? ""), reason: .alreadyUsed))
+                    continue
+                }
                 for exam in request.exams {
                     for role in roles where role == .audit || role == .translation {
                         let m = try measure(p, exam: exam, role: role, before: state, after: after, request: request,
@@ -335,13 +353,61 @@ public enum ImprovementRunner {
         }
     }
 
-    /// 訳し直した材料で、原語が出る行の全部が、もう「後」の語で訳されているか (出る行が無ければ false)
-    static func isAlreadyFixed(source: String, after: String, target: String, in part: ExamTranslationPart) -> Bool {
-        let lines = part.lines.filter { TermPair.occurs(source, in: $0.source) }
-        guard !lines.isEmpty else { return false }
-        return lines.allSatisfy { line in
-            guard let output = line.output else { return false }
-            return TermPair.kept(after, in: output, target: target)
+    /// 訳語の確かめに使う、材料の文の数の上限 (新しい順)
+    public static let termCheckLimit = 8
+
+    /// 元になった文での確かめ (案を作るのに使った文での数なので、良く出やすい。判定は付けない)。
+    /// 決まり: 材料の文 (訳し直した物) を、案を当てた状態でもう 1 度訳し、利用者の訳との近さの平均の前 → 後と、
+    /// 近づいた行・遠ざかった行の数 (1.0 を超えた差)。
+    /// 訳語: 原語を含む材料の文 (新しい順に 8 件まで) を、前の状態と案を当てた状態で訳し、訳語が訳に入っている行の数の前 → 後
+    static func materialCheck(_ p: ImprovementProposal, before: ModelState, after: ModelState,
+                              retranslated: ExamTranslationPart, materialExam: ExamSet, request: ImprovementRequest,
+                              shouldCancel: () -> Bool,
+                              progress: (ExamRunner.Progress) -> Void) throws -> ImprovementMaterialCheck? {
+        switch p.kind {
+        case .translationRule:
+            guard !materialExam.translation.isEmpty else { return nil }
+            let again = try ExamRunner.runTranslation(materialExam, conditions: ExamConditions(state: after),
+                                                      generator: request.generator, detector: request.detector,
+                                                      shouldCancel: shouldCancel, onProgress: progress)
+            func closeness(_ part: ExamTranslationPart) -> [String: Double] {
+                var out: [String: Double] = [:]
+                for line in part.lines {
+                    guard let reference = line.reference, !reference.isEmpty else { continue }
+                    out[line.caseID] = ChrF.sentence(hypothesis: line.output ?? "", reference: reference)
+                }
+                return out
+            }
+            let a = closeness(retranslated), b = closeness(again)
+            let keys = a.keys.filter { b[$0] != nil }.sorted()
+            guard !keys.isEmpty else { return nil }
+            let avgA = keys.reduce(0) { $0 + (a[$1] ?? 0) } / Double(keys.count)
+            let avgB = keys.reduce(0) { $0 + (b[$1] ?? 0) } / Double(keys.count)
+            return ImprovementMaterialCheck(lines: keys.count, closenessBefore: avgA, closenessAfter: avgB,
+                                            closer: keys.filter { (b[$0] ?? 0) - (a[$0] ?? 0) > 1.0 }.count,
+                                            farther: keys.filter { (a[$0] ?? 0) - (b[$0] ?? 0) > 1.0 }.count)
+        case .term:
+            guard let term = p.term else { return nil }
+            let entries = ImprovementTerms.materials(before.memory.sentences, target: term.target)
+                .filter { TermPair.occurs(term.source, in: $0.source) }
+                .sorted { ($0.updated, $0.id.uuidString) > ($1.updated, $1.id.uuidString) }.prefix(termCheckLimit)
+            guard !entries.isEmpty else { return nil }
+            let material = ImprovementMaterial(target: TranslationMemory.normalizedTarget(term.target), entries: Array(entries),
+                                               total: entries.count, heldOutExcluded: 0, available: entries.count)
+            let exam = material.exam(detector: request.detector)
+            func used(_ state: ModelState) throws -> Int {
+                let part = try ExamRunner.runTranslation(exam, conditions: ExamConditions(state: state),
+                                                         generator: request.generator, detector: request.detector,
+                                                         shouldCancel: shouldCancel, onProgress: progress)
+                return part.lines.filter { line in
+                    guard let output = line.output else { return false }
+                    return TermPair.kept(term.translation, in: output, target: term.target)
+                }.count
+            }
+            let usedBefore = try used(before)
+            // 前から全部で使っている時は、後を訳さない (案を落とすので)
+            let usedAfter = usedBefore == entries.count ? usedBefore : try used(after)
+            return ImprovementMaterialCheck(lines: entries.count, usedBefore: usedBefore, usedAfter: usedAfter)
         }
     }
 
@@ -352,12 +418,16 @@ public enum ImprovementRunner {
             .reduce(0) { $0 + $1.lines.filter { TermPair.occurs(term.source, in: $0) }.count }
     }
 
-    /// 案 1 つを、問題集 1 つ・役目 1 つで測る
-    private static func measure(_ p: ImprovementProposal, exam: ExamSet, role: ModelRole, before: ModelState,
+    /// 案 1 つを、問題集 1 つ・役目 1 つで測る。翻訳は、案の訳す先へ訳す問題だけに絞る
+    /// (ほかの訳す先の依頼の文は変わらないので、走らせない)。問題が 0 なら `noCases`
+    private static func measure(_ p: ImprovementProposal, exam full: ExamSet, role: ModelRole, before: ModelState,
                                 after: ModelState, request: ImprovementRequest, baselines: inout [String: ExamResult],
                                 clock: Clock, shouldCancel: () -> Bool,
                                 progress: (ImprovementStage, ExamRunner.Progress?) -> Void) throws -> ImprovementMeasurement {
+        let exam = role == .translation ? full.translationOnly(target: p.target) : full
         var m = ImprovementMeasurement(examID: exam.id, examFingerprint: exam.fingerprint, role: role, verdict: .noCases)
+        m.lineCount = exam.lines(for: role)
+        m.referenceOnly = exam.isReferenceOnly(role)
         guard exam.cases(for: role) > 0 else { return m }
         if p.kind == .term, role == .translation, let term = p.term {
             let lines = matchingLines(term, in: exam)

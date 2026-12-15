@@ -27,8 +27,8 @@ import Foundation
     // 訳語の案
     /// 今の辞書に、同じ組が在る
     case alreadyInDictionary
-    /// 訳し直した材料で、その原語が出る行の全部が、もう「後」の語で訳されている
-    case alreadyFixed
+    /// 元になった文での確かめで、案を当てる前から、全部の行で訳語を使っている (区切り F3。測る時だけ見る)
+    case alreadyUsed
     /// 原語の候補が無い
     case noSourceTerm
     /// LLM が、どの候補も選ばなかった (NONE)
