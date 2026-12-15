@@ -62,6 +62,23 @@ extension ChatController {
 
     /// 指示の文が変わる設定 (チャットの LLM・リサーチ・すぐ変える) が変わった時と、LLM のほかの仕事・録音・
     /// 文字起こしが終わった時に呼ぶ。走らせてよい時だけ、先読みを始める
+    /// チャットのメモリの欄が変わってから、先読みを頼むまで待つ秒数。打っている間 (この秒数より短い間をおいて変わり続ける間) は走らせない
+    static let memoryPrewarmDelay: Double = 2
+
+    /// チャットのメモリの欄が変わった (AppModel.chatInstructions の didSet から。値が変わった時だけ来るので、窓を開いた時には来ない)。
+    /// 1 字ごとに先読みを走らせると、打ちかけの文で読んだ分がむだになるので、最後の変化から memoryPrewarmDelay 秒、
+    /// 次の変化が無かった時に 1 回だけ prewarm() を呼ぶ。本番の回は、送る時の値を読むので、待ちの間に送っても指示は入る
+    func memoryChanged() {
+        memoryPrewarmTask?.cancel()
+        memoryPrewarmTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.memoryPrewarmDelay * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.memoryPrewarmTask = nil
+            self.memoryPrewarmCalls += 1
+            self.prewarm()
+        }
+    }
+
     func prewarm() {
         guard let model, let conditions = prewarmConditions() else { return }
         if conditions.isPriming {

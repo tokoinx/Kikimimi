@@ -161,7 +161,8 @@ extension LoadRun {
             step("the chat window shows the chat LLM picker", false, "the chat window did not open")
         }
 
-        // 6. 設定の画面の 3 つのピッカー: どれも同じ所 (AppModel の名前の関数) の名前を出す
+        // 6. 設定の画面の 3 つのピッカー: どれも同じ所 (AppModel の名前の関数) の名前を出す。
+        // 監査・翻訳の LLM は「監査・翻訳」、チャットの LLM は「チャット」、Whisper は「文字起こし」の項目に在る
         model.chatLLMModelID = "file:" + file
         model.settingsTab = .llm
         AppDelegate.shared?.openSettingsWindow?()
@@ -177,16 +178,20 @@ extension LoadRun {
             let chatTitle = model.llmListName(id: "file:" + file)
             let titles = SelfTestUI.buttons(in: settings).map { SelfTestUI.title(of: $0) }
             // AppKit は、ピッカーの題の改行しない空白を、ふつうの空白に変えて返すので、そろえて比べる
-            func shown(_ title: String) -> Bool { titles.contains { UITextMatch.same($0, title) } }
-            let toolbarChatName = model.chatLLMName
-            step("Settings: the LLM tab shows the same names",
-                 shown(auditTitle) && shown(chatTitle) && UITextMatch.same(toolbarChatName, chatTitle),
-                 "audit & translation \"\(auditTitle)\" \(shown(auditTitle) ? "shown" : "not shown"), "
-                    + "chat \"\(chatTitle)\" \(shown(chatTitle) ? "shown" : "not shown"), "
-                    + "pickers \(titles.filter { !$0.isEmpty })")
+            let auditShown = titles.contains { UITextMatch.same($0, auditTitle) }
             if let screenshots {
                 lines.append(shot("52-settings-llm-tab", in: settings, to: screenshots))
             }
+            model.settingsTab = .chat
+            await settle()
+            let chatTitles = SelfTestUI.buttons(in: settings).map { SelfTestUI.title(of: $0) }
+            let chatShown = chatTitles.contains { UITextMatch.same($0, chatTitle) }
+            let toolbarChatName = model.chatLLMName
+            step("Settings: the LLM tab shows the same names",
+                 auditShown && chatShown && UITextMatch.same(toolbarChatName, chatTitle),
+                 "audit & translation \"\(auditTitle)\" \(auditShown ? "shown" : "not shown") in “Audit & translation”, "
+                    + "chat \"\(chatTitle)\" \(chatShown ? "shown" : "not shown") in “Chat”, "
+                    + "pickers \(titles.filter { !$0.isEmpty }) and \(chatTitles.filter { !$0.isEmpty })")
             model.settingsTab = .transcription
             await settle()
             let whisperTitle = model.transcriptionChoices.first { $0.id == model.modelID }?.listName ?? ""
@@ -204,8 +209,8 @@ extension LoadRun {
         return finishModels(lines, failure: failure)
     }
 
-    /// 設定の窓 (メインの窓・チャットの窓でない、見えている、閉じられる窓)
-    private func settingsWindows() -> [NSWindow] {
+    /// 設定の窓 (メインの窓・チャットの窓でない、見えている、閉じられる窓。SETTINGS CHECK も使う)
+    func settingsWindows() -> [NSWindow] {
         let main = Set(MainWindow.all().map(ObjectIdentifier.init))
         let chat = Set(ChatWindow.all().map(ObjectIdentifier.init))
         return NSApplication.shared.windows.filter { window in

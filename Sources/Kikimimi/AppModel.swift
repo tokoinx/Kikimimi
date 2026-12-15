@@ -138,7 +138,7 @@ final class AppModel {
     var chatAutoApply: Bool { didSet { save(chatAutoApply, .chatAutoApply) } }
     // 役目ごとの利用者の指示 (設定の「指示」。システム・プロンプトに足す文)。チャットからは変えない。
     // 決まり (600 字・改行可) は欄が `.onChange` で使い、LLM に渡す前に `UserInstructions.cleaned` で整える
-    var chatInstructions: String { didSet { save(chatInstructions, .chatInstructions) } }
+    var chatInstructions: String { didSet { save(chatInstructions, .chatInstructions); if chatInstructions != oldValue { chat.memoryChanged() } } }
     var auditInstructions: String { didSet { save(auditInstructions, .auditInstructions) } }
     var translationInstructions: String { didSet { save(translationInstructions, .translationInstructions) } }
     var autoAudit: Bool { didSet { save(autoAudit, .autoAudit) } }

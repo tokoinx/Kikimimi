@@ -1,214 +1,299 @@
 import KikimimiCore
 import SwiftUI
 
-/// 設定の「覚えた事」(アプリが覚えた事: 学習した直し・覚えた訳・訳語・止めた検査)。メモリ (RAM) の事ではない
+/// メモリを書く役目 (設定の「メモリ」の 3 つの欄。並びは画面の上から)
+enum MemoryRole: String, CaseIterable {
+    case chat
+    case translation
+    case audit
+
+    /// 役目の名前 (今の画面の言語)
+    var title: String {
+        switch self {
+        case .chat: return L("Chat")
+        case .translation: return L("Translation")
+        case .audit: return L("Audit")
+        }
+    }
+
+    /// 「?」の中の文: その役目で、メモリがどこへ入り、何に向くか (実際の入れ方と合わせてある:
+    /// チャットは system の文の手本の後、翻訳は依頼の用語集の前、監査は見直しの依頼の頭)
+    var explanation: String {
+        switch self {
+        case .chat:
+            return L("Added near the end of the chat's system prompt, for every answer. Good for tone, length and the language of the answers. It cannot give the chat new abilities.")
+        case .translation:
+            return L("Sent with every translation request, before the glossary. Good for tone and wording, such as a polite or a plain style. It is used from the next translation on. Lines already translated stay as they are until you translate them again, and translations the app has remembered are reused as they are.")
+        case .audit:
+            return L("Sent with every audit request. Good for telling the model what kind of recordings these are, and what to leave alone, such as dialect. The audit still reports only clear recognition errors, and fixes the app has learned are applied as before.")
+        }
+    }
+
+    /// 欄の下の例
+    var example: String {
+        switch self {
+        case .chat: return L("Example: Answer briefly, and explain technical words in plain language.")
+        case .translation: return L("Example: Use a polite style that learners can read easily.")
+        case .audit: return L("Example: These are lectures on programming. Leave dialect as it is.")
+        }
+    }
+
+    /// 設定の鍵
+    var key: SettingKey {
+        switch self {
+        case .chat: return .chatInstructions
+        case .translation: return .translationInstructions
+        case .audit: return .auditInstructions
+        }
+    }
+}
+
+extension AppModel {
+    /// 設定の「メモリ」で見せる、アプリが今の設定でこの役目に渡しているシステム・プロンプト (利用者のメモリを足す前。英語で、訳さない)。
+    /// チャットは、今のリサーチの入切・すぐ変えるの入切・設定の一覧で作った、ページを読んでいない回の system の文。
+    /// 翻訳は、今の話す言語と訳す先。監査は、今の話す言語 (「日本語＋英語」は混ざる形の文)
+    func builtInSystemPrompt(for role: MemoryRole) -> String {
+        switch role {
+        case .chat:
+            return BuiltInInstructions.chat(catalog: chatCatalog, researchOn: chat.researchOn,
+                                            autoApply: chatAutoApply && !chat.pagesReadInConversation)
+        case .translation:
+            return BuiltInInstructions.translation(language: languageCode, target: translationLanguage)
+        case .audit:
+            return BuiltInInstructions.audit(language: languageCode)
+        }
+    }
+
+    /// その役目の、利用者が書いたメモリ (設定の値。設定の鍵の名前は …Instructions のまま)
+    func memoryText(for role: MemoryRole) -> String {
+        switch role {
+        case .chat: return chatInstructions
+        case .translation: return translationInstructions
+        case .audit: return auditInstructions
+        }
+    }
+}
+
+/// 設定の「メモリ」: 役目ごとに、モデルが毎回読む文 (アプリのシステム・プロンプトに足す文) を書く所と、その解説
 struct MemorySettingsForm: View {
+    @Environment(AppModel.self) private var model
+    /// 解説の箱を開いているか (その場に開き、書いている間も開いたまま)
+    @State private var showsGuide = false
+
     var body: some View {
+        @Bindable var model = model
         Form {
-            LearnedCorrectionsSection()
-            RememberedTranslationsSection()
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(L("Memory (system prompt)"))
+                            .font(.title3.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(3)
+                        Spacer(minLength: 8)
+                        Button {
+                            showsGuide.toggle()
+                        } label: {
+                            Label(showsGuide ? L("Hide the explanation") : L("Show the explanation"), systemImage: "book")
+                        }
+                        .fixedSize()
+                        .selfTestMark("settings.memory.guide")
+                    }
+                    Text(L("What you write here is what the model keeps in mind for every request. The app adds it to its own system prompt for each role. Leave a field empty to keep the app's own behavior."))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(5)
+                    if showsGuide {
+                        MemoryGuide()
+                    }
+                }
+            }
+            MemoryRoleSection(role: .chat, text: $model.chatInstructions)
+            MemoryRoleSection(role: .translation, text: $model.translationInstructions)
+            MemoryRoleSection(role: .audit, text: $model.auditInstructions)
+            Section {
+                HStack(spacing: 10) {
+                    Text(L("Names and terms have their own fields:"))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(3)
+                    SettingsJumpButton(title: L("Vocabulary hints"), tab: .transcription)
+                        .fixedSize()
+                    SettingsJumpButton(title: L("Terms"), tab: .dictionary)
+                        .fixedSize()
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .formStyle(.grouped)
-    }
-}
-
-/// 設定の「覚えた訳」: 対訳の行で利用者が直した訳の記憶。次の翻訳に使うかの入・切、一覧・削除。
-/// 消すのは記憶だけ (結果に残っている直した訳は、そのまま)。
-/// 下に「訳語」(訳語の対) の小さな一覧を置く: 訳す先の言語・原文の語・訳語。足す行と、1 件ずつ消すボタン。
-/// その下に、利用者の判定から学んで「印を出さなくなった検査」の一覧を置く (1 つも無い時は出さない)
-struct RememberedTranslationsSection: View {
-    @Environment(AppModel.self) private var model
-    @State private var newTermSource = ""
-    @State private var newTermTranslation = ""
-    /// 足す訳語の訳す先 (nil の間は、設定の「訳す先の言語」を使う)
-    @State private var newTermTarget: String?
-
-    var body: some View {
-        @Bindable var model = model
-        Section {
-            Toggle(L("Use remembered translations in the next translation"), isOn: $model.reuseTranslationMemory)
-            let sentences = model.translationMemory.sentences.sorted { $0.updated > $1.updated }
-            if sentences.isEmpty {
-                Text(L("None yet. When you edit a translation in the bilingual view, it is remembered here."))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(LPlural(sentences.count, one: "%d remembered translation", other: "%d remembered translations"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(sentences) { entry in
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(TranslationTarget.displayName(for: entry.target))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(entry.source)
-                            .textSelection(.enabled)
-                        Text(entry.translation)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-                    Spacer()
-                    Button(L("Delete")) { model.removeRememberedTranslation(entry.id) }
-                }
-            }
-            terms
-            suppressedChecks
-        } header: {
-            SettingsSectionHeader(title: L("Remembered translations"),
-                                  explanation: L("When the same sentence comes up again in a translation into the same language, your translation is used without asking the LLM. Short sentences are always translated again, because their meaning depends on the scene. “Translate this sentence again” always asks the LLM. Deleting here removes only the remembered translation; translations in your results stay as they are. They are saved only on this Mac."))
+        // 欄の決まり (600 字・改行可・ほかの制御文字は空白) は設定の定義の物。返る文が違う時だけ入れ直す
+        // (上限に届かない間の入力は、日本語の変換の途中も、そのまま返るので入れ直さない。入れ直すと変換が切れる)。
+        // 読み込みの時や didSet では切らない (保存してある値を、読んだだけで変えない)
+        .onChange(of: model.chatInstructions) { old, new in
+            guard let rule = SettingKey.chatInstructions.textRule else { return }
+            let kept = rule.fieldValue(new: new, old: old)
+            if kept != new { model.chatInstructions = kept }
         }
-    }
-
-    /// 印を出さなくなった検査の一覧 (訳す先の言語・検査の名前・判定の数)。1 件ずつ [元に戻す]。1 つも無ければ何も出さない
-    @ViewBuilder private var suppressedChecks: some View {
-        let counts = model.translationMemory.suppressedGate
-        if !counts.isEmpty {
-            Text(L("Checks that no longer mark lines"))
-                .font(.callout.weight(.semibold))
-            ForEach(counts, id: \.self) { count in
-                HStack {
-                    Text(TranslationTarget.displayName(for: count.target))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(Self.checkName(count.check))
-                    Text(L("Marked fine %1$d times / edited %2$d times", count.confirmed, count.edited))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L("Undo")) { model.resetGateCheck(count.check, target: count.target) }
-                }
-            }
-            Text(L("When you mark most lines flagged by a check as fine, that check stops marking lines in that language. “Undo” turns it back on."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .lineLimit(4)
+        .onChange(of: model.translationInstructions) { old, new in
+            guard let rule = SettingKey.translationInstructions.textRule else { return }
+            let kept = rule.fieldValue(new: new, old: old)
+            if kept != new { model.translationInstructions = kept }
         }
-    }
-
-    /// 検査の符号の、短い名前 (知らない符号は、符号のまま)
-    static func checkName(_ check: String) -> String {
-        switch check {
-        case TranslationGate.number: return L("Missing number")
-        case TranslationGate.language: return L("Wrong language")
-        case TranslationGate.copied: return L("Same as the original")
-        case TranslationGate.repeated: return L("Repeated words")
-        case TranslationGate.short: return L("Too short")
-        case TranslationGate.term: return L("Missing term")
-        default: return check
+        .onChange(of: model.auditInstructions) { old, new in
+            guard let rule = SettingKey.auditInstructions.textRule else { return }
+            let kept = rule.fieldValue(new: new, old: old)
+            if kept != new { model.auditInstructions = kept }
         }
-    }
-
-    /// 訳語の対の一覧と、足す行
-    @ViewBuilder private var terms: some View {
-        HStack(spacing: 6) {
-            Text(L("Terms"))
-                .font(.callout.weight(.semibold))
-            ExplainButton(title: L("Terms"),
-                          text: L("In the next translations into that language, the LLM is told to translate the word as you decided. If a translation does not use it, the line is marked “Needs review”. Terms are used only while the switch above is on."))
-        }
-        let pairs = model.translationMemory.termList()
-        if pairs.isEmpty {
-            Text(L("No terms yet."))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        ForEach(pairs) { pair in
-            HStack {
-                Text(TranslationTarget.displayName(for: pair.target))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("\(pair.source) → \(pair.translation)")
-                    .textSelection(.enabled)
-                Spacer()
-                Button(L("Delete")) { model.removeTerm(pair.id) }
+        .onAppear {
+            if UILoadHooks.isActive {
+                let binding = $showsGuide
+                UILoadHooks.setMemoryGuideShown = { binding.wrappedValue = $0 }
             }
         }
-        let target = newTermTarget ?? model.translationLanguage
-        HStack {
-            Picker(L("Translate into"), selection: Binding(get: { target }, set: { newTermTarget = $0 })) {
-                ForEach(TranslationTarget.all, id: \.self) { code in
-                    Text(TranslationTarget.displayName(for: code)).tag(code)
-                }
-            }
-            .labelsHidden()
-            .fixedSize()
-            TextField(L("Word in the original"), text: $newTermSource, prompt: Text(L("Word in the original")))
-                .labelsHidden()
-            Image(systemName: "arrow.right")
-                .foregroundStyle(.secondary)
-            TextField(L("Translation to use"), text: $newTermTranslation, prompt: Text(L("Translation to use")))
-                .labelsHidden()
-            Button(L("Add")) {
-                if model.addTerm(source: newTermSource, translation: newTermTranslation, target: target) {
-                    newTermSource = ""
-                    newTermTranslation = ""
-                }
-            }
-            .disabled(newTermSource.trimmingCharacters(in: .whitespaces).isEmpty
-                      || newTermTranslation.trimmingCharacters(in: .whitespaces).isEmpty)
+        .onDisappear {
+            if UILoadHooks.isActive { UILoadHooks.setMemoryGuideShown = nil }
         }
     }
 }
 
-/// 設定の「学習した直し」: 監査の一覧で利用者が決めた直しの台帳。一覧・削除・自分で追加
-struct LearnedCorrectionsSection: View {
-    @Environment(AppModel.self) private var model
-    @State private var newWrong = ""
-    @State private var newRight = ""
-
+/// 「メモリ」の解説の箱 (メモリとは・使い方・書き方のこつ)
+struct MemoryGuide: View {
     var body: some View {
-        @Bindable var model = model
-        Section {
-            Toggle(L("Remember the fixes decided in the audit list and use them from next time"), isOn: $model.useLedger)
-            let corrections = model.ledger.corrections.sorted { $0.updated > $1.updated }
-            if corrections.isEmpty {
-                Text(L("None yet. When you check or uncheck fixes in the audit list, they are remembered here."))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(corrections) { correction in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(correction.wrong) → \(correction.right)")
-                            .textSelection(.enabled)
-                        Text(Self.status(of: correction))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button(L("Delete")) { model.removeCorrection(correction.id) }
-                }
-            }
-            HStack {
-                TextField(L("Misheard term"), text: $newWrong, prompt: Text(L("Misheard term (e.g. Roblocks)")))
-                    .labelsHidden()
-                Image(systemName: "arrow.right")
-                    .foregroundStyle(.secondary)
-                TextField(L("Right term"), text: $newRight, prompt: Text(L("Right term (e.g. Roblox)")))
-                    .labelsHidden()
-                Button(L("Add")) {
-                    if model.teachCorrection(wrong: newWrong, right: newRight) {
-                        newWrong = ""
-                        newRight = ""
-                    }
-                }
-                .disabled(newWrong.trimmingCharacters(in: .whitespaces).isEmpty
-                          || newRight.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        } header: {
-            SettingsSectionHeader(title: L("Learned corrections"),
-                                  explanation: L("Applied fixes are used from the next audit, before the LLM is asked. A fix applied once is shown as a suggestion; after it is applied twice, it is fixed automatically (fixes that change a number or a negation, or turn kana into kanji, are always suggestions). They are shown as “Learned corrections” in the list, so you can always undo them. A fix you undid is not used, even if the LLM suggests it again. The right term is also added to the vocabulary hints. Fixes you add here are always applied automatically. They are saved only on this Mac."))
+        VStack(alignment: .leading, spacing: 10) {
+            part(L("What memory is"), [
+                L("Memory is the text a model reads before every request. It is often called a system prompt: it tells the model its role, what to do, and the form of the answer. In this app, each role (chat, translation, audit) has its own.")
+            ])
+            part(L("How to use it"), [
+                L("1. Choose the role you want to adjust."),
+                L("2. Write what you want in one or two short sentences."),
+                L("3. Try it: ask in the chat, translate again, or audit again."),
+                L("4. If the results get worse, clear the field. The app's own behavior comes back.")
+            ], bullets: false)
+            part(L("Tips for writing"), [
+                L("Write one thing per sentence. Say what you want, rather than what you do not want."),
+                L("Keep it short. Every request carries it, so a long memory makes the work slower."),
+                L("For names and terms, use %1$@ and %2$@ instead. They are made for that.", L("Vocabulary hints"), L("Terms")),
+                L("When what you write conflicts with the app's own rules, such as the form of the output, the model is told to keep the app's rules.")
+            ])
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.07)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor.opacity(0.25)))
+        // 確認の最中だけ、出ているかを覚える
+        .onAppear { if UILoadHooks.isActive { UILoadHooks.memoryGuideShown = true } }
+        .onDisappear { if UILoadHooks.isActive { UILoadHooks.memoryGuideShown = false } }
+        .selfTestMark("settings.memory.guideBox")
     }
 
-    static func status(of correction: LearnedCorrection) -> String {
-        if correction.taught { return L("Always fix (added by you)") }
-        if correction.isAutomatic { return L("Fix automatically from now on (applied: %1$d, undone: %2$d)", correction.accepted, correction.rejected) }
-        if correction.isActive { return L("Suggest next time (applied: %1$d, undone: %2$d. Apply it once more to fix it automatically)", correction.accepted, correction.rejected) }
-        if correction.isBlocked { return L("No longer suggested (undone: %1$d, applied: %2$d)", correction.rejected, correction.accepted) }
-        return L("On hold (applied: %1$d, undone: %2$d)", correction.accepted, correction.rejected)
+    /// 見出しと、文の並び (bullets が true なら頭に「•」)
+    private func part(_ title: String, _ lines: [String], bullets: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.callout.weight(.semibold))
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if bullets {
+                        Text(verbatim: "•")
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(line)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(6)
+                }
+            }
+        }
+    }
+}
+
+/// 役目 1 つの箱: 題と「?」・欄・例と字数と「消す」・アプリのシステム・プロンプト (読むだけ)
+struct MemoryRoleSection: View {
+    @Environment(AppModel.self) private var model
+    let role: MemoryRole
+    @Binding var text: String
+    /// アプリのシステム・プロンプトを開いているか
+    @State private var showsBuiltIn = false
+
+    /// 欄の高さ (本文の字で 5 行ほど)
+    static let editorHeight: CGFloat = 92
+    /// アプリのシステム・プロンプトの、スクロールの高さ
+    static let builtInHeight: CGFloat = 160
+
+    var body: some View {
+        let limit = role.key.textRule?.maxLength ?? UserInstructions.maxLength
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(role.title)
+                        .font(.headline)
+                    ExplainButton(title: role.title, text: role.explanation)
+                    Spacer(minLength: 0)
+                }
+                TextEditor(text: $text)
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .padding(4)
+                    .frame(height: Self.editorHeight)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+                    .accessibilityLabel(Text(role.title))
+                    .selfTestMark("settings.memory.editor." + role.rawValue)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(role.example)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(3)
+                    Spacer(minLength: 8)
+                    SettingsCharacterCount(count: text.count, limit: limit)
+                    // 空の時は出さない (押せない形にはしない)
+                    if !text.isEmpty {
+                        Button(L("Clear")) { text = "" }
+                            .fixedSize()
+                            .selfTestMark("settings.memory.clear." + role.rawValue)
+                    }
+                }
+                DisclosureGroup(isExpanded: $showsBuiltIn) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        let builtIn = model.builtInSystemPrompt(for: role)
+                        ScrollView {
+                            Text(builtIn)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(6)
+                        }
+                        .frame(height: Self.builtInHeight)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor).opacity(0.6)))
+                        .onAppear {
+                            if UILoadHooks.isActive { UILoadHooks.builtInSeen[role.rawValue] = builtIn }
+                        }
+                        Text(L("This is what the app sends for this role with the current settings. It is in English and is not translated."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(4)
+                    }
+                    .padding(.top, 4)
+                } label: {
+                    Text(L("Show the app's system prompt (read-only)"))
+                        .font(.callout)
+                }
+            }
+        }
+        .onAppear {
+            if UILoadHooks.isActive {
+                let binding = $showsBuiltIn
+                UILoadHooks.setBuiltInShown[role.rawValue] = { binding.wrappedValue = $0 }
+            }
+        }
+        .onDisappear {
+            if UILoadHooks.isActive {
+                UILoadHooks.setBuiltInShown[role.rawValue] = nil
+                UILoadHooks.builtInSeen[role.rawValue] = nil
+            }
+        }
     }
 }

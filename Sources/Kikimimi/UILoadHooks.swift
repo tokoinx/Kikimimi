@@ -141,17 +141,17 @@ enum UILoadHooks {
     static var setExplainShown: [String: @MainActor (Bool) -> Void] = [:]
     /// 解説の小さな窓を描いた時の文 (題 → 文)
     static var explainSeen: [String: String] = [:]
-    /// 「指示」の解説の箱を開け閉めする口 (InstructionsSettingsForm から)
-    static var setInstructionsGuideShown: (@MainActor (Bool) -> Void)?
-    /// 「指示」の解説の箱を描いたか (確認が false に戻してから見る)
-    static var instructionsGuideDrawn = false
-    /// 「アプリの指示 (読むだけ)」を開け閉めする口 (役目の名前 → 口)
+    /// 「メモリ」の解説の箱を開け閉めする口 (MemorySettingsForm から)
+    static var setMemoryGuideShown: (@MainActor (Bool) -> Void)?
+    /// 「メモリ」の解説の箱が出ているか
+    static var memoryGuideShown = false
+    /// 「アプリのシステム・プロンプト (読むだけ)」を開け閉めする口 (役目の名前 → 口)
     static var setBuiltInShown: [String: @MainActor (Bool) -> Void] = [:]
-    /// 「アプリの指示 (読むだけ)」に描いた文 (役目の名前 → 文)
+    /// 「アプリのシステム・プロンプト (読むだけ)」に描いた文 (役目の名前 → 文)
     static var builtInSeen: [String: String] = [:]
     /// 設定の左の列で、2 行に入り切らずに切れた項目の名前
     static var settingsSidebarClipped: Set<String> = []
-    /// 設定の左の列の名前を測った数 (名前ごとの回数。測られていない時に「切れていない」と取り違えないため)
+    /// 設定の左の列で、測った名前 (測られていない時に「切れていない」と取り違えないため)
     static var settingsSidebarMeasured: Set<String> = []
 
     /// 左の列の項目の名前を測った (SettingsSidebarName から)

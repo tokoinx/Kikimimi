@@ -268,14 +268,15 @@ enum ModelAvailability: Equatable {
     case downloading(Double)
 }
 
-/// 設定のウインドウの項目 (左の列の並び)。`llm` は「監査・翻訳」(チャットの `[[open settings=llm]]` の行き先)
+/// 設定のウインドウの項目 (左の列の並び)。`llm` は「監査・翻訳」(チャットの `[[open settings=llm]]` の行き先)、
+/// `memory` は役目ごとのメモリ (システム・プロンプトに足す文) の欄、`dictionary` は学習した直し・覚えた訳・訳語
 enum SettingsTab: Hashable, CaseIterable {
     case general
     case transcription
     case llm
     case chat
-    case instructions
     case memory
+    case dictionary
     case models
 }
 

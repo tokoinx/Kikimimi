@@ -70,8 +70,8 @@ struct ChatView: View {
         .onChange(of: model.isChatLLMInstalled) { _, _ in chat.prewarm() }
         .onChange(of: chat.researchOn) { _, _ in chat.prewarm() }
         .onChange(of: model.chatAutoApply) { _, _ in chat.prewarm() }
-        // 利用者の指示も、指示の文を変える (先読みが走っている時は、終わった後にもう 1 度だけ走る)
-        .onChange(of: model.chatInstructions) { _, _ in chat.prewarm() }
+        // チャットのメモリ (利用者が書いた文) も指示の文を変えるが、打つたびに走らせないよう、
+        // AppModel.chatInstructions の didSet から ChatController.memoryChanged() が、待ってから 1 回だけ先読みする
         .onChange(of: model.chatPrewarmOtherLLMWork || model.chatPrewarmRecordingOrTranscribing) { _, busy in
             if !busy { chat.prewarm() }
         }

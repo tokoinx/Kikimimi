@@ -9,6 +9,9 @@ struct ExplainButton: View {
     let text: String
     @State private var showing = false
 
+    /// 確認が探す目印の名前 (題ごと)
+    static func mark(_ title: String) -> String { "settings.explain." + title }
+
     var body: some View {
         Button {
             showing.toggle()
@@ -21,6 +24,7 @@ struct ExplainButton: View {
         .popover(isPresented: $showing, arrowEdge: .trailing) {
             ExplainPopover(title: title, text: text)
         }
+        .selfTestMark(ExplainButton.mark(title))
         .onAppear {
             if UILoadHooks.isActive {
                 let binding = $showing
@@ -40,15 +44,22 @@ struct ExplainPopover: View {
     /// 中身がこれより高い時は、スクロールにする (pt)
     static let maxHeight: CGFloat = 420
     static let width: CGFloat = 340
+    /// 中身の高さ (測った値。窓の高さを、中身の高さか上限の低い方にする)
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
-        if UILoadHooks.isActive { UILoadHooks.explainSeen[title] = text }
-        return ViewThatFits(in: .vertical) {
+        // ViewThatFits は、小さな窓の中では高さの上限を渡されず、いつも上限の高さの窓になった (2026-12-15 の絵 77)。
+        // そこで、中身の高さを測って、窓の高さを決める
+        ScrollView {
             content
-            ScrollView { content }
-                .frame(height: Self.maxHeight)
+                .background(GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { contentHeight = proxy.size.height }
+                        .onChange(of: proxy.size.height) { _, height in contentHeight = height }
+                })
         }
-        .frame(width: Self.width)
+        .frame(width: Self.width, height: min(max(contentHeight, 40), Self.maxHeight))
+        .onAppear { if UILoadHooks.isActive { UILoadHooks.explainSeen[title] = text } }
     }
 
     private var content: some View {
@@ -107,8 +118,12 @@ struct SettingsJumpButton: View {
     let title: String
     let tab: SettingsTab
 
+    /// 確認が探す目印の名前 (行き先ごと。1 つの項目に、同じ行き先の行は 1 つだけ)
+    static func mark(to tab: SettingsTab) -> String { "settings.jump." + tab.markName }
+
     var body: some View {
         Button(title) { model.settingsTab = tab }
             .buttonStyle(.link)
+            .selfTestMark(SettingsJumpButton.mark(to: tab))
     }
 }

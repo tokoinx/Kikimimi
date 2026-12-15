@@ -31,6 +31,7 @@ struct TranscriptionSettingsForm: View {
                             Text(choice.listName).tag(choice.id)
                         }
                     }
+                    .selfTestMark("settings.transcription.model")
                     SettingsJumpButton(title: L("Get or delete models…"), tab: .models)
                 }
                 Toggle(L("Prefer accuracy (beam search)"), isOn: $model.preferAccuracy)
@@ -64,6 +65,7 @@ struct TranscriptionSettingsForm: View {
                             let kept = rule.fieldValue(new: new, old: old)
                             if kept != new { model.initialPrompt = kept }
                         }
+                        .selfTestMark("settings.transcription.hints")
                     HStack(alignment: .firstTextBaseline) {
                         Text(L("Write proper nouns and technical terms here, and they are more likely to come out with that spelling. You can leave this empty."))
                             .font(.caption)

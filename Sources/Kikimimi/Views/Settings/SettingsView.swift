@@ -7,7 +7,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
-    /// 窓の大きさ (固定)。いちばん高い項目 (指示) の 3 つの欄が、上下に少しスクロールするだけで見える高さ。
+    /// 窓の大きさ (固定)。いちばん高い項目 (メモリ) の 3 つの欄が、上下に少しスクロールするだけで見える高さ。
     /// 幅は、左の列 (210) と、中身の Form (説明の 1 行が読める幅) の合計
     static let windowSize = CGSize(width: 780, height: 640)
     /// 左の列の幅
@@ -49,12 +49,16 @@ extension SettingsTab {
         case .transcription: return L("Transcription")
         case .llm: return L("Audit & translation")
         case .chat: return L("Chat")
-        case .instructions: return L("Instructions")
-        // アプリが覚えた事 (学習した直し・覚えた訳・訳語)。メモリ (RAM) の事ではない
+        // 役目ごとに、モデルが毎回読む文 (システム・プロンプトに足す文) を書く所。AI のアプリで広く使われる呼び方
         case .memory: return L("Memory")
+        // アプリが覚えた語と直し (学習した直し・覚えた訳・訳語)
+        case .dictionary: return L("Dictionary")
         case .models: return L("Models")
         }
     }
+
+    /// 確認が探す目印に使う名前 (場合の名前)
+    var markName: String { String(describing: self) }
 
     /// 左の列の絵 (SF Symbols。macOS 14 に在る物)
     var symbol: String {
@@ -63,8 +67,8 @@ extension SettingsTab {
         case .transcription: return "waveform"
         case .llm: return "character.bubble"
         case .chat: return "bubble.left.and.bubble.right"
-        case .instructions: return "text.quote"
         case .memory: return "brain"
+        case .dictionary: return "character.book.closed"
         case .models: return "shippingbox"
         }
     }
@@ -91,6 +95,7 @@ struct SettingsSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .selfTestMark("settings.sidebar")
     }
 }
 
@@ -117,6 +122,11 @@ struct SettingsSidebarName: View {
                                 .onChange(of: full.size.height) { _, height in
                                     UILoadHooks.settingsSidebarName(text, clipped: height > shown.size.height + 1)
                                 }
+                                // 言語を変えても行の部品が使い回され、高さも変わらない時 (1 行のまま) は、上の 2 つが来ない事が在った
+                                // (2026-12-15、ja の回)。名前ごとの task でも測る (出た時と、名前が変わった時に走る)
+                                .task(id: text) {
+                                    UILoadHooks.settingsSidebarName(text, clipped: full.size.height > shown.size.height + 1)
+                                }
                             })
                     }
                 }
@@ -129,14 +139,18 @@ struct SettingsDetail: View {
     let tab: SettingsTab
 
     var body: some View {
-        switch tab {
-        case .general: GeneralSettingsForm()
-        case .transcription: TranscriptionSettingsForm()
-        case .llm: LLMSettingsForm()
-        case .chat: ChatSettingsForm()
-        case .instructions: InstructionsSettingsForm()
-        case .memory: MemorySettingsForm()
-        case .models: ModelsSettingsForm()
+        Group {
+            switch tab {
+            case .general: GeneralSettingsForm()
+            case .transcription: TranscriptionSettingsForm()
+            case .llm: LLMSettingsForm()
+            case .chat: ChatSettingsForm()
+            case .memory: MemorySettingsForm()
+            case .dictionary: DictionarySettingsForm()
+            case .models: ModelsSettingsForm()
+            }
         }
+        // 確認が、どの項目の中身が出ているかを見る目印
+        .selfTestMark("settings.pane." + tab.markName)
     }
 }

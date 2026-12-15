@@ -23,6 +23,7 @@ struct LLMSettingsForm: View {
                             Text(TranslationTarget.displayName(for: code)).tag(code)
                         }
                     }
+                    .selfTestMark("settings.llm.target")
                     Text(L("Results that are already translated keep their language. To use another language, translate again on the result screen.")
                          + " " + L("You can choose the language for each result with “Translate into” on the result screen."))
                         .font(.caption)
@@ -42,6 +43,7 @@ struct LLMSettingsForm: View {
                             Text(choice.listName).tag(choice.id)
                         }
                     }
+                    .selfTestMark("settings.llm.auditLLM")
                     Text(L("Summaries, minutes and questions about results also use the audit & translation LLM."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -49,7 +51,7 @@ struct LLMSettingsForm: View {
                         .lineLimit(4)
                     SettingsJumpButton(title: L("Get or delete models…"), tab: .models)
                 }
-                SettingsJumpButton(title: L("Write instructions for this role…"), tab: .instructions)
+                SettingsJumpButton(title: L("Write memory for this role…"), tab: .memory)
             } header: {
                 SettingsSectionHeader(title: L("Audit & translation (local LLM)"),
                                       explanation: MemoryBudget.isTight
@@ -76,6 +78,7 @@ struct ChatSettingsForm: View {
                             Text(choice.listName).tag(choice.id)
                         }
                     }
+                    .selfTestMark("settings.chat.chatLLM")
                     Text(L("If chat uses a different model, chat waits during audit/translation and reloads each time it switches."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -85,7 +88,8 @@ struct ChatSettingsForm: View {
                 }
                 // チャットで頼んだ設定を、押さずにすぐ変える (チャットの窓のスイッチと同じ値。チャットからは変えない)
                 Toggle(L("Do what I ask right away"), isOn: $model.chatAutoApply)
-                SettingsJumpButton(title: L("Write instructions for this role…"), tab: .instructions)
+                    .selfTestMark("settings.chat.autoApply")
+                SettingsJumpButton(title: L("Write memory for this role…"), tab: .memory)
             }
         }
         .formStyle(.grouped)

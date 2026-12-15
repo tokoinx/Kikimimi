@@ -253,9 +253,9 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
         XCTAssertTrue(model.contains("var initialPrompt: String { didSet { save(initialPrompt, .initialPrompt) } }"))
     }
 
-    /// 「指示」の 3 つの欄 (チャット・翻訳・監査) も、語彙のヒントと同じに、設定の定義の決まりを onChange で通す。
+    /// 「メモリ」の 3 つの欄 (チャット・翻訳・監査。設定の鍵は …Instructions) も、語彙のヒントと同じに、設定の定義の決まりを onChange で通す。
     /// 保存の時・読む時には切らない
-    func testInstructionsFieldsUseTheRuleOnChange() throws {
+    func testMemoryFieldsUseTheRuleOnChange() throws {
         let settings = try Self.settingsSources()
         let model = try Self.read("Sources/Kikimimi/AppModel.swift")
         for key in [SettingKey.chatInstructions, .translationInstructions, .auditInstructions] {
@@ -263,7 +263,8 @@ final class ChatSettingsLabelGuardTests: XCTestCase {
             XCTAssertTrue(settings.contains(".onChange(of: model.\(name)) { old, new in"), name)
             XCTAssertTrue(settings.contains("guard let rule = SettingKey.\(name).textRule else { return }"), name)
             XCTAssertTrue(settings.contains("if kept != new { model.\(name) = kept }"), name)
-            XCTAssertTrue(model.contains("var \(name): String { didSet { save(\(name), .\(name)) } }"), name)
+            // 保存は didSet で (チャットのメモリは、その後に、待ってから先読みする)
+            XCTAssertTrue(model.contains("var \(name): String { didSet { save(\(name), .\(name))"), name)
             // 欄は、その値に束ねてある
             XCTAssertTrue(settings.contains("text: $model.\(name))"), name)
             // 決まりは 600 字・改行可

@@ -136,6 +136,10 @@ final class ChatController {
     @ObservationIgnored var primeRuns = 0
     /// 先読みで読んだトークンの数の合計 (確認用。続けて走った先読みは、もう読んである分を 0 と数えるので、合計で見る)
     @ObservationIgnored var primeTokensRead = 0
+    /// チャットのメモリの欄が変わった後の、待ってから先読みする仕事 (次の変化で取り消す)
+    @ObservationIgnored var memoryPrewarmTask: Task<Void, Never>?
+    /// メモリの欄の変化で、待った後に先読みを頼んだ回数 (確認用。SETTINGS CHECK が数える)
+    @ObservationIgnored var memoryPrewarmCalls = 0
     /// 探す札の、裏の探し物 (新しい find・新しい会話・窓を閉じる、で止める)
     @ObservationIgnored private var findTask: Task<Void, Never>?
     /// 窓を閉じた時に答えの途中だった: 答えが止まった所で LLM を外す

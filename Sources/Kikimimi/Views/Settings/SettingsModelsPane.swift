@@ -18,6 +18,7 @@ struct ModelsSettingsForm: View {
                     Button(L("Add a local file…")) { model.importModelFile() }
                     Button(L("Open the models folder")) { model.revealModelsFolder() }
                 }
+                .selfTestMark("settings.models.whisper")
                 // モデルの置き場 (取ったモデルの在りかが分かるように)
                 Text(L("Location: %@", model.modelsFolderPath))
                     .font(.caption)
@@ -45,6 +46,7 @@ struct ModelsSettingsForm: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Button(L("Add a local GGUF…")) { model.importLLMFile() }
+                            .selfTestMark("settings.models.llm")
                             .disabled(model.importingLLM)
                         Button(L("Open the LLM folder")) { model.revealLLMFolder() }
                         if model.importingLLM {
@@ -220,6 +222,7 @@ struct AdapterSection: View {
                 .lineLimit(5)
             HStack {
                 Button(L("Export training data…")) { model.exportTrainingData() }
+                    .selfTestMark("settings.models.adapter")
                 Text(LPlural(model.ledger.corrections.count, one: "%d learned correction", other: "%d learned corrections"))
                     .font(.caption)
                     .foregroundStyle(.secondary)

@@ -14,6 +14,7 @@ struct GeneralSettingsForm: View {
                         Text(language.nativeName).tag(language)
                     }
                 }
+                .selfTestMark("settings.general.language")
                 if model.needsReopenForLanguage {
                     // 言語を変えてから、まだ開き直していない (元の言語に戻すと消える)
                     VStack(alignment: .leading, spacing: 6) {
