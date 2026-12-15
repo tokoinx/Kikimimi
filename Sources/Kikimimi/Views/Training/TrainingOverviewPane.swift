@@ -260,7 +260,8 @@ struct TrainingLastTestSection: View {
         } header: {
             Text(L("Last test"))
         }
-        .task(id: latest?.id) { await load(latest) }
+        // 結果の一覧が変わった時 (1 つ前を消した時など) にも読み直す (比べる相手が変わるため)
+        .task(id: model.training.results.map(\.id)) { await load(latest) }
     }
 
     /// いちばん新しい結果と、同じ問題集 (同じ指紋) の 1 つ前の結果を読み、役目ごとに比べる。

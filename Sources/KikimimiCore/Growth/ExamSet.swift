@@ -138,8 +138,9 @@ public enum BuiltInExams {
         return set
     }
 
-    public static var standardShort: ExamSet { ExamSet(id: shortID, sets: shortFiles.map(set(named:))) }
-    public static var standardFull: ExamSet { ExamSet(id: fullID, sets: fullFiles.map(set(named:))) }
+    /// 1 回だけ読む (画面が描くたびに呼ぶので、埋めた JSON を読み直さない)
+    public static let standardShort = ExamSet(id: shortID, sets: shortFiles.map(set(named:)))
+    public static let standardFull = ExamSet(id: fullID, sets: fullFiles.map(set(named:)))
 
     /// 標準の問題集の id の一覧
     public static let ids = [shortID, fullID]

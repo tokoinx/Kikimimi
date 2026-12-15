@@ -68,6 +68,30 @@ final class ExamNotesTests: XCTestCase {
         XCTAssertEqual(ExamNotes.referenceLines(part), 3)
     }
 
+    /// 判定と数の変化のつながりの添え書き (変わらないのに数が動いた・悪くなったのに良くなった数も在る) と、組に分ける事
+    func testVerdictAndChanges() {
+        let same = ExamRoleComparison(role: .audit, verdict: .same, changes: [change("missed", improved: false)], lines: [])
+        XCTAssertTrue(ExamNotes.changedWithoutVerdict(same))
+        var quiet = same
+        quiet.changes = []
+        XCTAssertFalse(ExamNotes.changedWithoutVerdict(quiet))
+        var worse = same
+        worse.verdict = .worse
+        XCTAssertFalse(ExamNotes.changedWithoutVerdict(worse))
+        XCTAssertFalse(ExamNotes.worseWithSomeBetter(worse))
+        worse.changes.append(change("fixed", improved: true))
+        XCTAssertTrue(ExamNotes.worseWithSomeBetter(worse))
+        var better = worse
+        better.verdict = .better
+        XCTAssertFalse(ExamNotes.worseWithSomeBetter(better))
+
+        let changes = [change("a", improved: true), change("b", improved: false), change("c", improved: true),
+                       change("d", improved: false)]
+        let parts = ExamNotes.split(changes)
+        XCTAssertEqual(parts.worse.map(\.name), ["b", "d"])
+        XCTAssertEqual(parts.better.map(\.name), ["a", "c"])
+    }
+
     func testEstimate() {
         // 実測が在れば、それ
         XCTAssertEqual(ExamEstimate.secondsPerLine(.audit, modelBytes: 5_680_000_000, measured: 4.15), 4.15)

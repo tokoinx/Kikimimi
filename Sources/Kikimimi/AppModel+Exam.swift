@@ -1,6 +1,6 @@
 // 窓「育成」の項目「テスト」のアプリの側の持ち物: 問題集を選ぶ・テストを走らせる (役目ごとに LLM を 1 回)・止める・
 // 結果を残す・前の結果と比べる・消す。走らせる口・判定・置き場は KikimimiCore/Growth に在る (ここでは数えない・決めない)。
-// テストを始める時に、今の状態を「テストの時に自動で保存」で残し、その版の id を結果に入れる (後で、その状態に戻せる)。
+// テストを始める時に、今の状態を「テストのために自動で保存」で残し、その版の id を結果に入れる (後で、その状態に戻せる)。
 
 import Foundation
 import KikimimiCore
@@ -41,6 +41,12 @@ struct TrainingExamProgress: Equatable {
         linesDone = p.linesDone
         linesTotal = p.linesTotal
     }
+}
+
+/// 一覧の行の判定 1 つ (役目と判定。札に役目の名前を添えるため、組で持つ)
+struct TrainingRoleVerdict: Equatable, Sendable {
+    let role: KikimimiCore.ModelRole
+    let verdict: ExamVerdict
 }
 
 /// 「あなたの問題集」を作った物 (作れない時は exam が nil。corrections は今の、効いている直しの数)
@@ -84,9 +90,20 @@ extension AppModel {
         for role in Self.trainingExamRoles {
             if let value = training.measuredSecondsPerLine[name + "\u{1}" + role.rawValue] { measured[role] = value }
         }
-        let bytes = (try? currentLLM.url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
+        // ファイルの大きさは、覚えた物だけを使う (描くたびにディスクを読まない。調べるのは refreshTrainingLLMBytes)
+        let bytes = training.llmFileBytes[currentLLM.url.path]
         return ExamEstimate.seconds(exam, roles: Self.trainingExamRoles.filter { exam.cases(for: $0) > 0 },
                                     modelBytes: bytes, measured: measured)
+    }
+
+    /// 今の LLM のファイルの大きさを、裏で調べて覚える (LLM が変わった時に、画面の .task から呼ぶ)
+    func refreshTrainingLLMBytes() async {
+        let url = currentLLM.url
+        guard training.llmFileBytes[url.path] == nil else { return }
+        let bytes = await Task.detached(priority: .utility) { () -> Int64? in
+            (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
+        }.value
+        if let bytes { training.llmFileBytes[url.path] = bytes }
     }
 
     // MARK: 始める・止める
@@ -102,14 +119,17 @@ extension AppModel {
         return nil
     }
 
-    /// テストの最中に、文字起こし・録音が始まった時の、止めた理由 (測った時間が狂うため)
+    /// テストの最中に、録音・文字起こし・監査や翻訳が始まった時の、止めた理由。
+    /// 利用者の仕事を、テストが待たせないため (LLM は 1 つずつしか動かないので、監査・翻訳はテストが終わるまで待つ事になる。
+    /// 文字起こしと録音は、測った時間も狂う)
     var trainingTestInterruptReason: String? {
         if isRecording || isStartingRecording { return L("Recording started, so the test was stopped.") }
         if jobs.contains(where: { $0.isActive }) { return L("Transcription started, so the test was stopped.") }
+        if jobs.contains(where: { $0.isPostActive }) { return L("Audit or translation started, so the test was stopped.") }
         return nil
     }
 
-    /// テストを止める (「止める」)
+    /// テストを止める (ボタン「中止」)
     func stopTrainingExam() {
         training.examCancel?.set()
     }
@@ -147,7 +167,7 @@ extension AppModel {
         defer { watcher.cancel() }
         training.examInterrupted = nil
 
-        // 1. 今の状態を「テストの時に自動で保存」で残す (同じ状態が在れば、使い回される)
+        // 1. 今の状態を「テストのために自動で保存」で残す (同じ状態が在れば、使い回される)
         let state = await currentModelState()
         let files = adapterFileMap(for: state)
         let versionID: String
@@ -253,7 +273,8 @@ extension AppModel {
         if training.shownResultID == id { training.shownResultID = nil }
         if training.compareResultID == id { training.compareResultID = nil }
         training.missingRoles[id] = nil
-        training.verdicts[id] = nil
+        // 判定の覚えは全部捨てる (消した結果と比べた札が、ほかの行に残らないように。loadTrainingVerdicts が作り直す)
+        training.verdicts = [:]
         training.reload()
         training.revision += 1
     }
@@ -268,8 +289,8 @@ extension AppModel {
             (summary.id, results.first { $0.examFingerprint == summary.examFingerprint && $0.date < summary.date }?.id)
         }
         // 判定と、結果ごとの実測の秒/行 (LLM の名前と役目ごと。見積もりに使う)
-        let made = await Task.detached(priority: .utility) { () -> ([String: [ExamVerdict]], [(String, Date, Double)]) in
-            var verdicts: [String: [ExamVerdict]] = [:]
+        let made = await Task.detached(priority: .utility) { () -> ([String: [TrainingRoleVerdict]], [(String, Date, Double)]) in
+            var verdicts: [String: [TrainingRoleVerdict]] = [:]
             var measured: [(String, Date, Double)] = []
             for (id, previous) in pairs {
                 guard let after = try? store.load(id) else {
@@ -285,7 +306,8 @@ extension AppModel {
                     verdicts[id] = []
                     continue
                 }
-                verdicts[id] = ExamComparison.compare(before: before, after: after).map(\.verdict)
+                verdicts[id] = ExamComparison.compare(before: before, after: after)
+                    .map { TrainingRoleVerdict(role: $0.role, verdict: $0.verdict) }
             }
             return (verdicts, measured)
         }.value

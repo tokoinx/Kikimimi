@@ -28,6 +28,21 @@ public enum ExamNotes {
     public static func hasMixedChanges(_ comparison: ExamRoleComparison) -> Bool {
         comparison.changes.contains { $0.improved } && comparison.changes.contains { !$0.improved }
     }
+
+    /// 判定は「変わらない」なのに、変わった数が在る (判定に数えない数だけが動いた・chrF が幅の内で動いた)
+    public static func changedWithoutVerdict(_ comparison: ExamRoleComparison) -> Bool {
+        comparison.verdict == .same && !comparison.changes.isEmpty
+    }
+
+    /// 判定は「悪くなった」で、良くなった数も在る
+    public static func worseWithSomeBetter(_ comparison: ExamRoleComparison) -> Bool {
+        comparison.verdict == .worse && hasMixedChanges(comparison)
+    }
+
+    /// 数の変化を、悪くなった組と良くなった組に分ける (それぞれ、元の順のまま)
+    public static func split(_ changes: [ExamCountChange]) -> (worse: [ExamCountChange], better: [ExamCountChange]) {
+        (changes.filter { !$0.improved }, changes.filter { $0.improved })
+    }
 }
 
 /// テストにかかる時間の見積もり (純粋な関数)。

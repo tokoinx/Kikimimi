@@ -91,8 +91,10 @@ final class TrainingStore {
     var ownExam: TrainingOwnExam?
     /// この起動で走らせた結果の、結果の無い役目と、その訳 (結果の id → 役目の名前 → 文)
     var missingRoles: [String: [String: String]] = [:]
-    /// 一覧の行の判定 (結果の id → 役目ごとの判定。前の結果が無い時は空)
-    var verdicts: [String: [ExamVerdict]] = [:]
+    /// 一覧の行の判定 (結果の id → 役目ごとの判定。前の結果が無い時は空)。結果を消した時は、全部捨てて作り直す
+    var verdicts: [String: [TrainingRoleVerdict]] = [:]
+    /// LLM のファイルの大きさ (パス → バイト。見積もりに使う。画面が描く時にディスクを読まないため、ここに覚える)
+    var llmFileBytes: [String: Int64] = [:]
     /// 見積もりに使う、実測の秒/行 (LLM の名前 + 役目 → 秒) と、その結果の日付
     @ObservationIgnored var measuredSecondsPerLine: [String: Double] = [:]
     @ObservationIgnored var measuredDates: [String: Date] = [:]
@@ -428,7 +430,8 @@ extension AppModel {
         let files = adapterFileMap(for: current)
         do {
             try await Task.detached(priority: .userInitiated) {
-                try store.save(current, origin: .beforeRestore, adapterFiles: files)
+                // 版の情報は使わない (保存できた事だけを見る)
+                _ = try store.save(current, origin: .beforeRestore, adapterFiles: files)
             }.value
         } catch {
             training.notice = L("Could not save the current state, so nothing was changed: %@", error.localizedDescription)
@@ -677,6 +680,16 @@ extension AppModel {
         if diff.baseBefore.llm != diff.baseAfter.llm {
             lines.append(L("LLM file (not changed by going back): %1$@ → %2$@",
                            diff.baseBefore.llm?.fileName ?? L("None"), diff.baseAfter.llm?.fileName ?? L("None")))
+        }
+        // チャットの LLM と文字起こしのモデルも、戻す事では変えない (違いが残る事を、行で出す)
+        if diff.baseBefore.chatLLM != diff.baseAfter.chatLLM {
+            lines.append(L("Chat LLM file (not changed by going back): %1$@ → %2$@",
+                           diff.baseBefore.chatLLM?.fileName ?? L("Same as audit & translation"),
+                           diff.baseAfter.chatLLM?.fileName ?? L("Same as audit & translation")))
+        }
+        if diff.baseBefore.whisperModelID != diff.baseAfter.whisperModelID {
+            lines.append(L("Transcription model (not changed by going back): %1$@ → %2$@",
+                           diff.baseBefore.whisperModelID ?? L("None"), diff.baseAfter.whisperModelID ?? L("None")))
         }
         return lines
     }

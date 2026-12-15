@@ -151,7 +151,7 @@ public struct SettingTextRule: Sendable, Equatable {
 }
 
 /// 設定の値 1 つ (既定の値・確認用の起動で決まった値に使う)
-public enum SettingValue: Sendable, Equatable {
+@frozen public enum SettingValue: Sendable, Equatable {
     case bool(Bool)
     case string(String)
     case double(Double)

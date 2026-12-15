@@ -1,7 +1,7 @@
 import KikimimiCore
 import SwiftUI
 
-/// 項目「テスト」: 問題集を選ぶ・始める (進み具合と「止める」)・結果 (役目ごとの見出し・前との判定・数の変化・前と違った行)・
+/// 項目「テスト」: 問題集を選ぶ・始める (進み具合と「中止」)・結果 (役目ごとの見出し・前との判定・数の変化・前と違った行)・
 /// 結果の後のボタン (この状態を保存・テストの前の状態に戻す)・前の結果の一覧
 struct TrainingTestPane: View {
     @Environment(AppModel.self) private var model
@@ -36,10 +36,11 @@ struct TrainingTestPane: View {
             await model.rebuildOwnTrainingExam()
         }
         .task(id: model.training.results.map(\.id)) { await model.loadTrainingVerdicts() }
+        .task(id: model.currentLLM.url.path) { await model.refreshTrainingLLMBytes() }
     }
 }
 
-/// 節「問題集」: 3 つの問題集 (行の数・時間の目安・「?」)・「テストを始める」か、走らせている間の進み具合と「止める」
+/// 節「問題集」: 3 つの問題集 (行の数・時間の目安・「?」)・「テストを始める」か、走らせている間の進み具合と「中止」
 struct TrainingExamStartSection: View {
     @Environment(AppModel.self) private var model
 
@@ -51,8 +52,9 @@ struct TrainingExamStartSection: View {
             if model.training.isTesting {
                 TrainingExamProgressView()
             } else {
-                let reason = model.trainingTestBlockedReason
                 let ready = model.trainingExam(model.training.examChoice) != nil
+                // 始められない理由 (「あなたの問題集」が作れない時は、選んだ行の副題と同じ文も)
+                let reason = model.trainingTestBlockedReason ?? (ready ? nil : TrainingExamChoiceRow.unavailableText(model))
                 VStack(alignment: .leading, spacing: 6) {
                     Button(L("Start the test")) {
                         Task { await model.runTrainingExam() }
@@ -67,7 +69,7 @@ struct TrainingExamStartSection: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .lineLimit(3)
                             .selfTestMark("training.test.blocked")
-                        if !model.isLLMInstalled && model.llm.selfTestGenerator == nil {
+                        if model.trainingTestBlockedReason != nil && !model.isLLMInstalled && model.llm.selfTestGenerator == nil {
                             TrainingSettingsJump(title: L("Get or delete models…"), tab: .models, mark: "test.models")
                         }
                     }
@@ -118,13 +120,16 @@ struct TrainingExamChoiceRow: View {
 
     /// 行の数と時間の目安 (作れない「あなたの問題集」は、作れるようになる条件)
     private func detail(_ exam: ExamSet?) -> String {
-        guard let exam else {
-            guard let own = model.training.ownExam else { return L("Making the questions…") }
-            return L("You can make it when there are more corrections (now %d).", own.corrections)
-        }
+        guard let exam else { return Self.unavailableText(model) }
         let minutes = ExamEstimate.minutes(model.trainingEstimateSeconds(exam))
         return L("Audit: %1$d lines, translation: %2$d lines · about %3$d min", exam.lines(for: .audit),
                  exam.lines(for: .translation), minutes)
+    }
+
+    /// 「あなたの問題集」がまだ無い時の文 (作っている途中・直しが足りない)
+    static func unavailableText(_ model: AppModel) -> String {
+        guard let own = model.training.ownExam else { return L("Making the questions…") }
+        return L("You can make it when there are more corrections (now %d).", own.corrections)
     }
 
     private func explanation(_ exam: ExamSet?) -> String {
@@ -138,7 +143,7 @@ struct TrainingExamChoiceRow: View {
     }
 }
 
-/// 走らせている間: 役目・済んだ問題 / 全部・経った秒・「止める」
+/// 走らせている間: 役目・済んだ問題 / 全部・経った秒・「中止」
 struct TrainingExamProgressView: View {
     @Environment(AppModel.self) private var model
 
@@ -171,13 +176,21 @@ struct TrainingExamProgressView: View {
 struct TrainingExamResultSection: View {
     @Environment(AppModel.self) private var model
     let summary: ExamResultSummary
-    /// 読んだ結果と、比べる相手の結果
-    @State private var loaded: Loaded?
+    /// 読んでいる・読めなかった・読めた (読めない結果で、回る印が回り続けないように 3 つに分ける)
+    @State private var state: LoadState = .loading
 
     struct Loaded: Sendable {
         let result: ExamResult
         let before: ExamResult?
         let comparisons: [ExamRoleComparison]
+        /// 比べる相手を選んでいたのに、その結果が読めなかった
+        let beforeUnreadable: Bool
+    }
+
+    enum LoadState: Sendable {
+        case loading
+        case failed
+        case loaded(Loaded)
     }
 
     var body: some View {
@@ -205,12 +218,26 @@ struct TrainingExamResultSection: View {
                     .fixedSize()
                     .selfTestMark("training.test.compare")
                 }
-                if let loaded, loaded.result.id == summary.id {
-                    roles(loaded)
-                    buttons(loaded)
-                } else {
+                switch state {
+                case .loading:
                     ProgressView()
                         .controlSize(.small)
+                case .failed:
+                    Text(L("Could not read this result."))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .selfTestMark("training.test.unreadable")
+                case .loaded(let loaded):
+                    if loaded.beforeUnreadable {
+                        Text(L("Could not read the earlier result, so there is no comparison."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .selfTestMark("training.test.beforeUnreadable")
+                    }
+                    roles(loaded)
+                    buttons(loaded)
                 }
             }
             .selfTestMark("training.test.result")
@@ -222,16 +249,22 @@ struct TrainingExamResultSection: View {
 
     /// 結果と比べる相手を裏で読み、役目ごとに比べる
     private func load(_ compareID: String?) async {
-        guard let store = model.training.resultStore else { return }
+        // 比べる相手を選び直した時も、読み終えるまでは「読んでいる」(前の相手との比べを出したままにしない)
+        state = .loading
+        guard let store = model.training.resultStore else {
+            state = .failed
+            return
+        }
         let id = summary.id
         let made = await Task.detached(priority: .userInitiated) { () -> Loaded? in
             guard let result = try? store.load(id) else { return nil }
             let before = compareID.flatMap { try? store.load($0) }
             return Loaded(result: result, before: before,
-                          comparisons: before.map { ExamComparison.compare(before: $0, after: result) } ?? [])
+                          comparisons: before.map { ExamComparison.compare(before: $0, after: result) } ?? [],
+                          beforeUnreadable: compareID != nil && before == nil)
         }.value
         guard !Task.isCancelled else { return }
-        loaded = made
+        state = made.map { .loaded($0) } ?? .failed
         if UILoadHooks.isActive, let made {
             UILoadHooks.trainingResultSeen = made.comparisons.map { "\($0.role.rawValue): " + TrainingText.verdictName($0.verdict) }
         }
@@ -241,7 +274,11 @@ struct TrainingExamResultSection: View {
     private func roles(_ loaded: Loaded) -> some View {
         let missing = model.training.missingRoles[summary.id] ?? [:]
         ForEach(AppModel.trainingExamRoles, id: \.self) { role in
-            if let text = missing[role.rawValue], !loaded.result.roles.contains(role) {
+            // 理由を覚えていない時 (起動し直した後) も、役目の名前と「結果が無い」を出す。
+            // 標準の問題集は両方の役目を持つ。あなたの問題集は、役目の問題が無い事も在るので、理由を覚えている時だけ
+            if !loaded.result.roles.contains(role)
+                && (missing[role.rawValue] != nil || BuiltInExams.ids.contains(loaded.result.examID)) {
+                let text = missing[role.rawValue] ?? L("This test has no result for this.")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.trainingRoleName(role))
                         .font(.callout.weight(.semibold))
@@ -285,7 +322,7 @@ struct TrainingExamResultSection: View {
             }
             if worse {
                 if beforeInfo == nil {
-                    Text(L("The state from the earlier test is no longer in “History”, so you cannot go back to it."))
+                    Text(L("The state from the earlier test is not in “History”, so you cannot go back to it."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -318,7 +355,12 @@ struct TrainingRoleResult: View {
                     .font(.callout.weight(.semibold))
                     .fixedSize()
                 if let comparison {
-                    TrainingBadge(text: TrainingText.verdictName(comparison.verdict))
+                    HStack(spacing: 4) {
+                        TrainingBadge(text: TrainingText.verdictName(comparison.verdict))
+                        // 判定の決まり (どの数が判定を変えるか)
+                        ExplainButton(title: L("How the verdict is decided"), text: verdictRule)
+                    }
+                    .fixedSize()
                 }
                 if referenceOnly {
                     HStack(spacing: 4) {
@@ -352,20 +394,22 @@ struct TrainingRoleResult: View {
                 .selfTestMark("training.test.detailed")
             }
             if let comparison, !comparison.changes.isEmpty {
-                ForEach(Array(comparison.changes.enumerated()), id: \.offset) { _, change in
-                    Text(changeText(change))
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(change.improved ? Color.primary : Color.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .lineLimit(2)
-                }
+                // 向きで 2 つの組に分け、見出しの文で分ける (色だけで分けない)。悪くなった組が先
+                let parts = ExamNotes.split(comparison.changes)
+                changeGroup(L("Numbers that got worse"), parts.worse, worse: true)
+                changeGroup(L("Numbers that got better"), parts.better, worse: false)
             }
             if let comparison, !comparison.lines.isEmpty {
                 DisclosureGroup(isExpanded: $showsLines) {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(comparison.lines.prefix(50).enumerated()), id: \.offset) { _, line in
+                        ForEach(Array(comparison.lines.prefix(Self.lineLimit).enumerated()), id: \.offset) { _, line in
                             TrainingChangedLine(line: line, expected: expected(line))
+                        }
+                        if comparison.lines.count > Self.lineLimit {
+                            Text(L("Showing the first %1$d of %2$d lines.", Self.lineLimit, comparison.lines.count))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(.top, 4)
@@ -392,6 +436,36 @@ struct TrainingRoleResult: View {
         .selfTestMark("training.test.role." + role.rawValue)
     }
 
+    /// 「前と違った行」で見せる行の数の上限
+    static let lineLimit = 50
+
+    /// 数の変化の組 1 つ (見出しと行。行が無い組は出さない)
+    @ViewBuilder
+    private func changeGroup(_ title: String, _ changes: [ExamCountChange], worse: Bool) -> some View {
+        if !changes.isEmpty {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .padding(.top, 2)
+            ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
+                Text(changeText(change))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(worse ? Color.orange : Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    /// 判定の決まりの文 (ExamComparison と LLMEval.translationRegressions のとおり)
+    private var verdictRule: String {
+        if role == .audit {
+            return L("“Worse” means that more lines were broken or fixed wrongly, or that fewer lines were found (including suggestions). “Better” means the opposite, with nothing worse. The other numbers do not change the verdict.")
+        }
+        return L("“Worse” means that, for any target language, fewer lines were translated or in the target language, fewer numbers or terms were kept, more lines were copies of the original or repeats, or the closeness to the human translation (chrF) went down by more than %@. “Better” means the opposite, with nothing worse.",
+                 String(format: "%.1f", LLMEval.chrFTolerance))
+    }
+
     private var referenceOnly: Bool {
         role == .audit ? result.audit?.referenceOnly == true : result.translation?.referenceOnly == true
     }
@@ -407,6 +481,12 @@ struct TrainingRoleResult: View {
     private var notes: [String] {
         var out: [String] = []
         if let reason = comparison.flatMap({ TrainingText.verdictReason($0.verdict) }) { out.append(reason) }
+        if let comparison, ExamNotes.changedWithoutVerdict(comparison) {
+            out.append(L("Some numbers changed, but not in a way that changes the verdict."))
+        }
+        if let comparison, ExamNotes.worseWithSomeBetter(comparison) {
+            out.append(L("Some numbers got better, but something the verdict counts got worse."))
+        }
         if let comparison, ExamNotes.isSingleLineAuditChange(comparison) {
             out.append(L("Only 1 line is different. It may be chance."))
         }
@@ -479,36 +559,42 @@ struct TrainingEarlierResultsSection: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(model.training.results) { summary in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Button {
-                        model.training.compareResultID = nil
-                        model.training.shownResultID = summary.id
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
+                // 3 段: 題と「削除…」/ 札 (在る時だけ) / 数の文 (幅いっぱい。切らない)。
+                // 題と数の文が札・ボタンと同じ行を分け合うと、長い言語で文が「…」で切れる (12-15 のドイツ語の絵 87)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Button {
+                            model.training.compareResultID = nil
+                            model.training.shownResultID = summary.id
+                        } label: {
                             Text(L("%1$@ · %2$@", HistorySheet.dateText(summary.date), TrainingText.examName(summary.examID)))
                                 .fontWeight(model.training.shownResultID == summary.id ? .semibold : .regular)
-                            Text(TrainingText.shortHeadline(summary.headline))
-                                .font(.caption)
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        Button(L("Delete…")) { deleteTarget = summary }
+                            .fixedSize()
+                            .disabled(model.training.isTesting)
                     }
-                    .buttonStyle(.plain)
-                    // 役目ごとの判定 (役目の名前を添える。結果の在る役目の順 = 監査・翻訳)
+                    // 役目ごとの判定 (役目の名前を添える)
                     let verdicts = model.training.verdicts[summary.id] ?? []
-                    let roles = AppModel.trainingExamRoles.filter { summary.roles.contains($0) || verdicts.count == 2 }
-                    ForEach(Array(verdicts.enumerated()), id: \.offset) { index, verdict in
-                        TrainingBadge(text: index < roles.count
-                                      ? L("%1$@: %2$@", model.trainingRoleName(roles[index]), TrainingText.verdictName(verdict))
-                                      : TrainingText.verdictName(verdict))
+                    if !verdicts.isEmpty {
+                        WrappingRow(spacing: 6, lineSpacing: 4) {
+                            ForEach(Array(verdicts.enumerated()), id: \.offset) { _, item in
+                                TrainingBadge(text: L("%1$@: %2$@", model.trainingRoleName(item.role),
+                                                      TrainingText.verdictName(item.verdict)))
+                                    .fixedSize()
+                            }
+                        }
                     }
-                    Button(L("Delete…")) { deleteTarget = summary }
-                        .fixedSize()
-                        .disabled(model.training.isTesting)
+                    Text(TrainingText.shortHeadline(summary.headline))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } header: {
