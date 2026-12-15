@@ -54,6 +54,12 @@ extension LoadRun {
             model.importingAdapter = importingBefore
             model.training.notice = noticeBefore
             model.training.sheet = nil
+            model.training.shownResultID = nil
+            model.training.compareResultID = nil
+            model.training.examNotice = nil
+            model.training.missingRoles = [:]
+            model.training.verdicts = [:]
+            model.training.ownExam = nil
             model.training.use(root: nil)
             try? FileManager.default.removeItem(at: temp)
         }
@@ -100,12 +106,20 @@ extension LoadRun {
 
         // 2. 概要: 部品の値・解説の箱・跳ぶ行
         await overviewSteps(step: step, note: { lines.append($0) }, screenshots: screenshots)
+        // 状態に入る設定は、どれも値を読めて、同じ値を書ける。入らない設定は、読めず・書けない
+        stateKeysStep(step: step)
 
         // 3〜6. 履歴
         await historySteps(step: step, note: { lines.append($0) }, screenshots: screenshots, busyJobs: busyJobs,
                            problems: &problems, tally: &tally, leaves: &leaves)
 
-        // 7. 13 の画面の言語で、3 つの項目を見る。絵 83 は言語ごとの「概要」
+        // 9〜12. テスト (偽の LLM で 4 回。UILoadTrainingTestCheck.swift)
+        let testStarted = UILoadSelfTest.now()
+        await trainingTestSteps(step: step, note: { lines.append($0) }, screenshots: screenshots)
+        lines.append(String(format: "TRAINING:   the test steps took %.1f s",
+                            UILoadSelfTest.seconds(from: testStarted, to: UILoadSelfTest.now())))
+
+        // 7. 13 の画面の言語で、3 つの項目を見る。絵 83 は言語ごとの「概要」、絵 87 は言語ごとの「テスト」(悪くなった結果)
         let languagesStarted = UILoadSelfTest.now()
         var missingInLanguages: [String] = []
         var unmeasured: [String] = []
@@ -126,6 +140,11 @@ extension LoadRun {
                 if section == .overview, let screenshots {
                     await scrollForm(in: window, toBottom: false)
                     lines.append(shot("83-training-overview-\(code)", in: window, to: screenshots))
+                }
+                if section == .test, let screenshots {
+                    await scrollForm(in: window, toBottom: true)
+                    lines.append(shot("87-training-test-\(code)", in: window, to: screenshots))
+                    await scrollForm(in: window, toBottom: false)
                 }
             }
             let titles = TrainingSection.allCases.map(\.title)
@@ -156,21 +175,30 @@ extension LoadRun {
             step("the Overview pane opens", false, "no Training window")
             return
         }
-        // (a) 部品の値: 上から下まで動かして、全部の行を作らせる
+        // (a) 部品の値: 前の値を消し、項目を開き直して、行を作り直させる (前の段の値を読まないため)。
+        // 上から下まで動かして、全部の行を作らせ、行の文を丸ごと比べる
+        UILoadHooks.trainingPartsSeen = [:]
+        _ = await openTraining(.history)
+        guard let window = await openTraining(.overview) else {
+            step("the Overview pane opens again", false, "no Training window")
+            return
+        }
         await scrollForm(in: window, toBottom: true)
         await scrollForm(in: window, toBottom: false)
+        _ = await SelfTestUI.wait(seconds: 5) { UILoadHooks.trainingPartsSeen.count == 6 }
         let seen = UILoadHooks.trainingPartsSeen
         let memory = seen["memory"] ?? []
         let dictionary = seen["dictionary"] ?? []
-        let translationChars = "\(model.translationInstructions.count)"
         let translationLine = memory.first { $0.hasPrefix(MemoryRole.translation.title) } ?? ""
-        let corrections = "\(model.ledger.corrections.count)"
-        let memoryOK = translationLine.contains(translationChars)
-        let dictionaryOK = dictionary.first?.contains(corrections) == true
+        let expectedTranslation = L("%1$@: %2$@", MemoryRole.translation.title,
+                                    LPlural(model.translationInstructions.count, one: "%d character", other: "%d characters"))
+        let expectedCorrections = LPlural(model.ledger.corrections.count, one: "%d learned correction", other: "%d learned corrections")
+        let memoryOK = translationLine == expectedTranslation
+        let dictionaryOK = dictionary.first == expectedCorrections
         let switchesOK = (seen["switches"] ?? []).count == 3
         step("the parts show the current values", memoryOK && dictionaryOK && switchesOK && seen.count == 6,
-             "\(seen.count) rows seen; translation memory “\(translationLine)” (expected \(translationChars) characters), "
-                + "corrections “\(dictionary.first ?? "-")” (expected \(corrections)), \((seen["switches"] ?? []).count) switches")
+             "\(seen.count) rows seen; translation memory “\(translationLine)” (expected “\(expectedTranslation)”), "
+                + "corrections “\(dictionary.first ?? "-")” (expected “\(expectedCorrections)”), \((seen["switches"] ?? []).count) switches")
 
         // (b) 解説の箱を開け閉めする
         let openHow = await pressOrHook(mark: "training.overview.guide", in: window) {
@@ -203,16 +231,41 @@ extension LoadRun {
             var pressed = false
             if let button { pressed = SelfTestUI.press(button) }
             _ = await SelfTestUI.wait(seconds: 5) { !settingsWindows().isEmpty }
+            // 設定の窓が、その項目を本当に出している (項目の目印が窓に在る)。AppModel の値だけでは見ない
+            let paneMark = "settings.pane." + tab.markName
+            _ = await SelfTestUI.wait(seconds: 5) {
+                settingsWindows().contains { SelfTestMark.frame(of: paneMark, in: $0) != nil }
+            }
             await settle()
-            let ok = pressed && !settingsWindows().isEmpty && model.settingsTab == tab
+            let shown = settingsWindows().contains { SelfTestMark.frame(of: paneMark, in: $0) != nil }
+            let ok = pressed && shown
             if !ok { jumpsOK = false }
             jumps.append("\(mark): \(button == nil ? "no button" : pressed ? "pressed" : "not pressed"), "
-                         + "Settings \(settingsWindows().isEmpty ? "not open" : "open") on \(model.settingsTab.markName)")
+                         + "Settings \(settingsWindows().isEmpty ? "not open" : "open"), \(paneMark) \(shown ? "shown" : "not shown")")
             await scrollForm(in: window, toBottom: false)
         }
         for window in settingsWindows() { window.close() }
         await settle()
         step("the jump links open the right Settings pane", jumpsOK, jumps.joined(separator: "; "))
+    }
+
+    /// 状態に入る設定 (`SettingKey.modelStateKeys`) の読み書きが揃っている事
+    private func stateKeysStep(step: (String, Bool, String) -> Void) {
+        var broken: [String] = []
+        for key in SettingKey.allCases {
+            let value = model.modelStateValue(key)
+            if SettingKey.modelStateKeys.contains(key) {
+                guard let value else { broken.append("\(key.rawValue): no value"); continue }
+                if !model.applyModelStateValue(key, value) { broken.append("\(key.rawValue): not written") }
+                if model.modelStateValue(key) != value { broken.append("\(key.rawValue): changed by writing the same value") }
+            } else {
+                if value != nil { broken.append("\(key.rawValue): has a value") }
+                if model.applyModelStateValue(key, .bool(true)) { broken.append("\(key.rawValue): written") }
+            }
+        }
+        step("the settings in the model state can be read and written back", broken.isEmpty,
+             "\(SettingKey.modelStateKeys.count) state keys of \(SettingKey.allCases.count)"
+                + (broken.isEmpty ? "" : "; " + broken.prefix(6).joined(separator: ", ")))
     }
 
     // MARK: 履歴
@@ -254,6 +307,17 @@ extension LoadRun {
         // 4. 戻す: 確かめの紙 → 「戻す」→ 値が戻る・「戻す前」の版が 1 つ出来る・設定の窓の欄も戻る
         // 確認用の「文字起こし中」の結果が在る間は戻せない事を先に見て、その結果を「中止」にしてから戻す
         let blockedByJob = model.trainingBlockedReason
+        let transcribing = L("You cannot go back during transcription.")
+        if !busyJobs.isEmpty {
+            _ = await SelfTestUI.wait(seconds: 5) { UILoadHooks.trainingBlockedSeen == transcribing }
+            await settle()
+            let button = trainingWindow().flatMap { SelfTestMark.button("training.history.restore", in: $0) }
+            let reasonShown = trainingWindow().map { SelfTestMark.frame(of: "training.history.blocked", in: $0) != nil } ?? false
+            step("during transcription, the go-back button is disabled and says why",
+                 button?.isEnabled == false && reasonShown && UILoadHooks.trainingBlockedSeen == transcribing,
+                 "button \(button.map { $0.isEnabled ? "enabled" : "disabled" } ?? "not found"), "
+                    + "reason \(reasonShown ? "shown" : "not shown"): “\(UILoadHooks.trainingBlockedSeen ?? "-")”")
+        }
         for job in busyJobs { job.status = .cancelled }
         await settle()
         note("TRAINING:   before going back: \(busyJobs.count) running self-test jobs blocked it (“\(blockedByJob ?? "-")”), "
@@ -309,6 +373,19 @@ extension LoadRun {
                     && fieldText == firstText,
                  "\(goHow); memory \(valueBack ? "restored" : "not restored"), \(versionsBefore) → \(model.training.versions.count) states, "
                     + "newest origin \(made?.origin.rawValue ?? "-"), Settings field \(fieldText == firstText ? "restored" : "“\(fieldText)”")")
+            // 戻した後: 戻した版を選ぶと「今の状態と同じです。」、知らせに「まだ違う所」が無い
+            let notice = model.training.notice ?? ""
+            let expectedNotice = savedInfo.map { L("Went back to “%@”.", model.trainingTitle(of: $0)) } ?? "-"
+            let stillDifferent = savedInfo.map { L("Went back to “%@”, but some parts are still different:", model.trainingTitle(of: $0)) } ?? "-"
+            UILoadHooks.trainingDiffSeen = nil
+            if let id = savedInfo?.id { UILoadHooks.setTrainingSelection?(id) }
+            _ = await SelfTestUI.wait(seconds: 5) { UILoadHooks.trainingDiffSeen != nil }
+            await settle()
+            let after = UILoadHooks.trainingDiffSeen
+            step("after going back, the restored state is the same as now",
+                 after == [] && notice.hasPrefix(expectedNotice) && !notice.contains(stillDifferent),
+                 "differences \(after.map { $0.isEmpty ? "none" : "\($0.count) lines: " + $0.prefix(2).joined(separator: " / ") } ?? "not shown"), "
+                    + "notice “\(notice.replacingOccurrences(of: "\n", with: " / "))”")
         } else {
             step("“Go back” restores the memory and keeps the state before going back", false, "no confirm sheet")
         }
@@ -344,7 +421,7 @@ extension LoadRun {
            SelfTestUI.press(button) {
             let alert = await SelfTestUI.wait(seconds: 5) { trainingWindow()?.attachedSheet != nil }
             if alert, let sheet = trainingWindow()?.attachedSheet,
-               let confirmButton = SelfTestUI.button(titled: L("Delete version"), in: sheet) {
+               let confirmButton = SelfTestUI.button(titled: L("Delete"), in: sheet) {
                 deleteHow = SelfTestUI.press(confirmButton) ? "confirmed" : "not confirmed"
             } else {
                 deleteHow = alert ? "no delete button on the alert" : "no alert"
@@ -367,14 +444,14 @@ extension LoadRun {
     }
 
     /// 項目を開いて、その窓を返す
-    private func openTraining(_ section: TrainingSection) async -> NSWindow? {
+    func openTraining(_ section: TrainingSection) async -> NSWindow? {
         guard let window = trainingWindow() else { return nil }
         _ = await selectTraining(section, index: TrainingSection.allCases.firstIndex(of: section) ?? 0, in: window)
         return trainingWindow()
     }
 
     /// 左の列の表の行を選ぶ。選べなければ、AppModel の値で開く。どちらで行ったかの文を返す
-    private func selectTraining(_ section: TrainingSection, index: Int, in window: NSWindow) async -> String {
+    func selectTraining(_ section: TrainingSection, index: Int, in window: NSWindow) async -> String {
         if model.training.section == section {
             await settle()
             return "sidebar (already \(section.markName))"
@@ -406,7 +483,7 @@ extension LoadRun {
             out += absent(["training.part.switches", "training.overview.save"])
             await scrollForm(in: window, toBottom: false)
         case .test:
-            out += absent(["training.test.intro"])
+            out += absent(["training.test.intro", "training.test.choice.short"])
         case .history:
             out += absent(["training.history.save"])
             out += absent([model.training.versions.isEmpty ? "training.history.empty" : "training.history.list"])

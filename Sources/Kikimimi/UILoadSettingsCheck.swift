@@ -432,7 +432,8 @@ extension LoadRun {
         let visible = scroll.contentView.bounds.height
         let y: CGFloat
         if document.isFlipped {
-            y = toBottom ? max(0, document.frame.height - visible) : 0
+            // いちばん上は、窓の題の帯の下の余白 (contentInsets.top) の分だけ上。0 へ動かすと、頭の箱の上の縁が帯に隠れる
+            y = toBottom ? max(0, document.frame.height - visible) : -scroll.contentInsets.top
         } else {
             y = toBottom ? 0 : max(0, document.frame.height - visible)
         }
