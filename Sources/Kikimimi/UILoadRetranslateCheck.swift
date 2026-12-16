@@ -518,7 +518,7 @@ final class RetranslateStandIn: TextGenerating, @unchecked Sendable {
         sinceConfigure += 1
         count += 1
         let answers = self.answers
-        let kind = prompt.user.contains("Lines to translate:\n") ? "translate"
+        let kind = StandInRequest.linesToTranslate(in: prompt.user) != nil ? "translate"
             : prompt.user.contains("Lines to check:\n") ? "audit"
             : prompt.user.hasPrefix("Transcript:\n") ? "topic"
             : prompt.grammar == GBNF.choice ? "judge" : "other"
@@ -532,9 +532,9 @@ final class RetranslateStandIn: TextGenerating, @unchecked Sendable {
         case "other": return ""
         default: break
         }
-        guard let range = prompt.user.range(of: "Lines to translate:\n") else { return "" }
+        guard let lines = StandInRequest.linesToTranslate(in: prompt.user) else { return "" }
         var out: [String] = []
-        for line in prompt.user[range.upperBound...].split(separator: "\n") {
+        for line in lines.split(separator: "\n") {
             guard line.hasPrefix("["), let close = line.firstIndex(of: "]") else { continue }
             let number = line[line.index(after: line.startIndex)..<close]
             let source = line[line.index(after: close)...].trimmingCharacters(in: .whitespaces)
@@ -542,5 +542,18 @@ final class RetranslateStandIn: TextGenerating, @unchecked Sendable {
         }
         // 最後の行も改行で終える (答えを読む所は、改行で終わっていない最後の行を、書きかけとして捨てる)
         return out.map { $0 + "\n" }.joined()
+    }
+}
+
+/// LLM の代わりが、翻訳の依頼の文から「訳す行」の並びを取り出す所 (代わりの LLM の全部で使う)。
+/// 見出しは、指示や覚えた決まりが在る時だけ、訳す先の名前が入る
+/// (「Lines to translate:」か「Lines to translate into Japanese:」。作る所は Translator.swift の PromptFrame)。
+/// 見出しは依頼の最後の部分に在るので、後ろから探す。翻訳の依頼でなければ nil
+enum StandInRequest {
+    static func linesToTranslate(in user: String) -> Substring? {
+        guard let heading = user.range(of: "Lines to translate", options: .backwards),
+              let end = user.range(of: ":\n", range: heading.upperBound..<user.endIndex),
+              !user[heading.upperBound..<end.lowerBound].contains("\n") else { return nil }
+        return user[end.upperBound...]
     }
 }

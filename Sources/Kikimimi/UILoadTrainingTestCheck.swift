@@ -525,7 +525,7 @@ final class TrainingExamStandIn: TextGenerating, @unchecked Sendable {
         Thread.sleep(forTimeInterval: 0.02)
         if prompt.user.contains("Lines to check:\n") { return "END\n" }
         if prompt.grammar == GBNF.choice { return "1" }
-        guard let range = prompt.user.range(of: "Lines to translate:\n") else { return "" }
+        guard let lines = StandInRequest.linesToTranslate(in: prompt.user) else { return "" }
         // 止める確認: 止める印か release() まで待つ
         while true {
             lock.lock()
@@ -543,7 +543,7 @@ final class TrainingExamStandIn: TextGenerating, @unchecked Sendable {
         }
         let copy = prompt.system.contains(Self.marker) || prompt.user.contains(Self.marker)
         var out: [String] = []
-        for line in prompt.user[range.upperBound...].split(separator: "\n") {
+        for line in lines.split(separator: "\n") {
             guard line.hasPrefix("["), let close = line.firstIndex(of: "]") else { continue }
             let number = line[line.index(after: line.startIndex)..<close]
             let source = line[line.index(after: close)...].trimmingCharacters(in: .whitespaces)
