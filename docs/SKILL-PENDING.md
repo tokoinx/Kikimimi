@@ -383,3 +383,11 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 | `88-training-test-real.png` | (`--exam-model` の時だけ) 本物の LLM で走らせた「標準・短い」の結果。見出しの数・時間の目安が実測に変わった形 |
 | `89-training-test-real-lines.png` | (`--exam-model` の時で、同じ状態の 2 回で違う行があった時だけ) 前と違った行を開いた形 |
 ```
+
+## 置き換え 15 (続き 56 の分。2026-12-17。1 つの命令で確かめる道具)
+
+2 章の 4 つの命令の後 (「- 4 が走らせる命令は `Makefile` の `check-ui` に在る。」の行の前) に、行を足す:
+
+```
+- 2〜4 を続けて行い、結果を数行にまとめる命令: `make verify` (画面を変えていない時は `tools/verify/verify.py run --tests-only`、worktree は `--repo <場所>`)。15 分ほどかかるので run_in_background で走らせる。ほかの重い仕事とは、`tools/heavy/heavy.py` の順番待ちで分かれる。落ちた時は、落ちた行とアプリの終了コードが出る。出来ている出力のまとめは `tools/verify/verify.py summary <ファイル>`。絵は、この命令では見ないので、5 の通りに目で見る。
+```

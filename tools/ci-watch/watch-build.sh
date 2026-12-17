@@ -14,7 +14,8 @@
 #     2026-11-26 の 12:35〜15:45 (UTC) に 3 回起きた。その間、始まるまで 5〜10 分待った列も在った (ふだんは 3 秒ほど)。
 # 失敗 (failure) の列が在る時は、走らせ直しを勧めない (コードの失敗かもしれないので、ログを読む)。
 #
-# 出す物: 列の結果と時刻、終わりの結果、試験の件数の行、アプリの確認の OK・FAILED・SLOW の行、
+# 出す物: 列の結果と時刻、終わりの結果、列ごとの短いまとめ (試験の件数・アプリの確認の OK の数・落ちた行・片方の列にしか無い確認。
+# 読み方は、手元の確かめと同じ tools/verify/verify.py が決める)、
 # 道具 (tools/monkey) の MONKEY OK・FAILED・0 で終わらなかった場面と種・REAL SETTINGS DIFF の行、
 # 飛ばした場面と種 (SKIPPED・NOT TRIED)・時間で打ち切られた段 (has timed out)・残っていたアプリ (LEFTOVER APP) の行。
 # 終わりの「ATTENTION」の 1 行は、結果が success でも、試していない物・打ち切られた物が在る時に出る。
@@ -77,7 +78,7 @@ if [ "$CONCLUSION" != "success" ]; then
   fi
 fi
 
-# 試験の件数 (全体の行だけ。100 件より少ない組の行は出さない) と、アプリの確認の行。
+# 列ごとのまとめは、verify.py が出す。その後に、まとめに入らない行を、そのまま出す:
 # 道具 (tools/monkey) の段からは、MONKEY OK・FAILED の行、終了コードが 0 でない場面・種の行 (「名前: exit N |」)、
 # 安全な起動の場面の行 (run_safe_launch.sh の「A: ok |」「B: FAILED (…) |」)、本物の設定の違いの行 (REAL SETTINGS DIFF) を拾う
 # ログは、1 度だけ取る (一時のファイル。終わりに消す)
@@ -95,7 +96,8 @@ if [ ! -s "$LOG" ]; then
     echo "log: nothing to read (no job ran a step, or the log could not be fetched)"
   fi
 fi
-grep -a -E "Executed [0-9]{3,} tests, with|UI LOAD OK|CHECK OK|CHECK FAILED|UI LOAD: SLOW|UI LOAD FAILED|UI LOAD RETRY: |narrow window|screenshot failed|MONKEY (OK|FAILED)|: exit [1-9][0-9]* \|| [A-Z]: (ok|FAILED|SKIPPED)|REAL SETTINGS DIFF|: SKIPPED \(|NOT TRIED:|has timed out|LEFTOVER APP" "$LOG" \
+/usr/bin/python3 "$(cd "$(dirname "$0")/.." && pwd)/verify/verify.py" summary "$LOG"
+grep -a -E "narrow window|screenshot failed|MONKEY (OK|FAILED)|: exit [1-9][0-9]* \|| [A-Z]: (ok|FAILED|SKIPPED)|REAL SETTINGS DIFF|: SKIPPED \(|NOT TRIED:|has timed out|LEFTOVER APP" "$LOG" \
   | grep -a -v -E 'echo|ui-load-3000-run1\.log' | cut -f1,3-| sed -E 's/[0-9T:.-]+Z //' | cut -c1-200 | sort | uniq -c
 
 # 結果が success でも、試していない物・打ち切られた物が在る事が在る (2026-12-07 の run 47740096686: 8000 行の段が

@@ -838,6 +838,8 @@ tools/llm-eval/          本物の聞き取りで監査を測る問題集を作�
   make_memory.py         WMT24++ の、評価の問題に入っていない行から、見立ての訳の記憶を作る (似た文の手本の実験用)
   baselines/             比べの元にする基準 (今の基準は、30 行が qwen3.5-4b-20261116、100 行が qwen3.5-4b-100-20261116)
 tools/check-links/       リンク切れと依存の版の検査 (make check-links。アプリが実行時に使う URL は Sources/KikimimiCore/Catalog/models.json から作る)
+tools/verify/            全部の試験・アプリ作り・アプリの確認を 1 つの命令で行い、数行にまとめる (make verify)。出来ている出力と GitHub の記録も、同じ形でまとめる
+tools/heavy/             重い仕事 (組み立て・試験・LLM の測り) を、来た順に 1 つずつ走らせる道具 (ほかのプロジェクトでも使える 1 つのファイル)
 tools/language-clips/    言語の判定の測りに使う音声を、読み上げ (say) で作り直す道具 (音声はリポジトリに入れない)
 Tests/KikimimiLLMTests/  本物のモデルで、エンジンの頭の覚えの使い回しと先読みを見る試験 (KIKIMIMI_LLM_TEST_MODEL が在る時だけ中身が走る)
 Tests/Fixtures/          英日交互の短い録音 (CI の --selftest-whisper 用)、評価の場面 (llm-eval/。translation-mini.json は人の訳つきの翻訳の小さな問題、translation-terms.json は訳語の対つきの問題、context.json・context-long.json は、文の流れだけが頼りの聞き取りミスの問題)

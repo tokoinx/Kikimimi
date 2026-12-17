@@ -1,6 +1,6 @@
 # CI の build を待つ道具
 
-`watch-build.sh` は、GitHub Actions の build の run が終わるまで待ち、列 (Xcode 16.2・26.3) ごとの結果と、試験の件数、アプリの確認の行を短く出します。
+`watch-build.sh` は、GitHub Actions の build の run が終わるまで待ち、列 (Xcode 16.2・26.3) ごとの結果と、短いまとめ (試験の件数・アプリの確認の OK の数・落ちた行・片方の列にしか無い確認) を出します。まとめは、手元の確かめと同じ `tools/verify/verify.py` が作ります。
 
 ```bash
 tools/ci-watch/watch-build.sh <run の ID>
