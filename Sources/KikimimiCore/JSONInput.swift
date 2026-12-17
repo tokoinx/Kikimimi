@@ -28,9 +28,9 @@ public enum JSONInput {
     /// UTF-8 として読めるか、文字列の外の制御文字 (空白のタブ・改行・復帰を除く)、
     /// 文字列の中の制御文字・逃がし (`\` の後ろ)・`\u` の 16 進とサロゲートの対
     public static func problemOffset(in data: Data) -> Int? {
-        guard String(data: data, encoding: .utf8) != nil else { return -1 }
-        return data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Int? in
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Int? in
             let bytes = raw.bindMemory(to: UInt8.self)
+            guard isUTF8(bytes) else { return -1 }
             let count = bytes.count
             var i = 0
             var inString = false
@@ -91,5 +91,37 @@ public enum JSONInput {
             // 文字列の途中で終わっている (閉じる `"` が無い) 物も、JSON ではないので断る
             return inString ? count : nil
         }
+    }
+
+    /// UTF-8 として正しいか (Unicode の表 3-7 のとおり)。
+    /// `String(data:encoding: .utf8) != nil` は使わない: macOS 14 では、ほかのバイトに付いていない 0xA9 だけを、
+    /// U+FFFD に置き換えて「読めた」と言う。そのまま JSONDecoder に渡ると、名前の中なら落ちる (2026-12-16 に、1 バイトの全部の値で確かめた)
+    private static func isUTF8(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        let count = bytes.count
+        var i = 0
+        while i < count {
+            let lead = bytes[i]
+            if lead < 0x80 {
+                i += 1
+                continue
+            }
+            // 続くバイトの数と、2 バイト目の範囲 (長すぎる書き方・サロゲート・U+10FFFF より後を断るため)
+            let more: Int
+            let second: ClosedRange<UInt8>
+            switch lead {
+            case 0xC2...0xDF: (more, second) = (1, 0x80...0xBF)
+            case 0xE0: (more, second) = (2, 0xA0...0xBF)
+            case 0xED: (more, second) = (2, 0x80...0x9F)
+            case 0xE1...0xEF: (more, second) = (2, 0x80...0xBF)
+            case 0xF0: (more, second) = (3, 0x90...0xBF)
+            case 0xF1...0xF3: (more, second) = (3, 0x80...0xBF)
+            case 0xF4: (more, second) = (3, 0x80...0x8F)
+            default: return false
+            }
+            guard i + more < count, second.contains(bytes[i + 1]) else { return false }
+            for k in stride(from: 2, through: more, by: 1) where bytes[i + k] & 0xC0 != 0x80 { return false }
+            i += more + 1
+        }
+        return true
     }
 }
