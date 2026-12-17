@@ -157,7 +157,7 @@ extension LoadRun {
         model.requestTranslationTarget("fr", for: job)
         let asked = model.retranslateRequest == RetranslateRequest(jobID: job.id, target: "fr")
         let alertShown = await SelfTestUI.wait(seconds: 3) { window.attachedSheet != nil }
-        let cancel = window.attachedSheet.flatMap { SelfTestUI.button(titled: L("Cancel"), in: $0) }
+        let cancel = await SelfTestUI.sheetButton(in: { window }, find: { SelfTestUI.button(titled: L("Cancel"), in: $0) })
         let cancelPressed = cancel.map { SelfTestUI.press($0) } ?? false
         if !cancelPressed { model.retranslateRequest = nil }
         let closed = await SelfTestUI.wait(seconds: 3) { window.attachedSheet == nil }
@@ -179,7 +179,7 @@ extension LoadRun {
         standIn.configure(answers: Dictionary(uniqueKeysWithValues: zip(sources, french).map { ($0.0, $0.1) }))
         model.requestTranslationTarget("fr", for: job)
         let alertAgain = await SelfTestUI.wait(seconds: 3) { window.attachedSheet != nil }
-        let proceed = window.attachedSheet.flatMap { SelfTestUI.button(titled: L("Translate again"), in: $0) }
+        let proceed = await SelfTestUI.sheetButton(in: { window }, find: { SelfTestUI.button(titled: L("Translate again"), in: $0) })
         let proceedPressed = proceed.map { SelfTestUI.press($0) } ?? false
         if !proceedPressed {
             model.retranslateRequest = nil

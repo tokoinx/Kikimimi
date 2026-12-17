@@ -362,7 +362,9 @@ extension LoadRun {
             look(sheet, scene: "training ja restore confirm", problems: &problems, tally: &tally, leaves: &leaves)
             if let screenshots { note(compositeShot("82-training-restore-confirm", main: window, overlay: sheet, to: screenshots)) }
             var goHow = "no default button"
-            if let button = SelfTestUI.defaultButton(in: sheet) { goHow = SelfTestUI.press(button) ? "pressed" : "not pressed" }
+            if let button = await SelfTestUI.sheetButton(in: { trainingWindow() }, find: { SelfTestUI.defaultButton(in: $0) }) {
+                goHow = SelfTestUI.press(button) ? "pressed" : "not pressed"
+            }
             _ = await SelfTestUI.wait(seconds: 10) {
                 !model.training.isRestoring && model.training.versions.count == versionsBefore + 1
             }
@@ -431,8 +433,8 @@ extension LoadRun {
         if let window = trainingWindow(), let button = SelfTestMark.button("training.history.delete", in: window),
            SelfTestUI.press(button) {
             let alert = await SelfTestUI.wait(seconds: 5) { trainingWindow()?.attachedSheet != nil }
-            if alert, let sheet = trainingWindow()?.attachedSheet,
-               let confirmButton = SelfTestUI.button(titled: L("Delete"), in: sheet) {
+            if alert, let confirmButton = await SelfTestUI.sheetButton(in: { trainingWindow() },
+                                                                       find: { SelfTestUI.button(titled: L("Delete"), in: $0) }) {
                 deleteHow = SelfTestUI.press(confirmButton) ? "confirmed" : "not confirmed"
             } else {
                 deleteHow = alert ? "no delete button on the alert" : "no alert"

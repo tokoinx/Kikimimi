@@ -191,6 +191,31 @@ enum SelfTestUI {
         }
         return true
     }
+
+    /// 窓に付いた紙 (確かめの窓・知らせの窓) の中のボタンが見つかるまで待つ。無いままなら、seconds の後に nil。
+    /// 2026-12-17 の CI で、紙は付いているのに、中のボタンが見つからずに 2 か所が落ちた (同じ版が、もう 1 つの列では通った)。
+    /// 紙が付いた直後に 1 度だけ見ていたので、ボタンが遅れて出たと見て、待つ形にした。遅れて見つかったら、下の 1 行に出る
+    static func sheetButton(seconds: Double = 5, in window: () -> NSWindow?, find: (NSWindow) -> NSButton?) async -> NSButton? {
+        if let button = window()?.attachedSheet.flatMap(find) { return button }
+        let started = Date()
+        var found: NSButton?
+        _ = await wait(seconds: seconds) {
+            found = window()?.attachedSheet.flatMap(find)
+            return found != nil
+        }
+        if found != nil { lateSheetButtons.append(Date().timeIntervalSince(started)) }
+        return found
+    }
+
+    /// 初めに見た時はまだ無く、待って見つかった紙のボタンの、待った秒
+    private static var lateSheetButtons: [Double] = []
+
+    /// 上の数の 1 行 (無ければ nil)。確認の終わりに出す (合否・終了コードは変えない)
+    static var lateSheetButtonsLine: String? {
+        guard !lateSheetButtons.isEmpty else { return nil }
+        let waits = lateSheetButtons.map { String(format: "%.1f s", $0) }.joined(separator: ", ")
+        return "UI LOAD: sheet buttons that were not there at the first look: \(lateSheetButtons.count) (found after \(waits))"
+    }
 }
 
 // MARK: 安全な起動の窓のボタン

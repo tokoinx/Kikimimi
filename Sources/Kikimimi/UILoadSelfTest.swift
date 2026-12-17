@@ -309,6 +309,8 @@ enum UILoadSelfTest {
         if UILoadExit.isSlowOnly(failed: failed) { lines.append(UILoadExit.slowOnlyLine) }
         // 確認の間に、人の本物の入力がアプリに届いていたら、その数を 1 行出す (合否・終了コードは変えない)
         if let note = SelfTestInput.shared.summaryLine { lines.append(note) }
+        // 確かめの窓のボタンが遅れて出ていたら、その数を 1 行出す (合否・終了コードは変えない)
+        if let note = SelfTestUI.lateSheetButtonsLine { lines.append(note) }
         if code == .ok { lines.append("UI LOAD OK") }
         // 書きかけを待ってから、確認用のライブラリの一時フォルダを消す
         model.flushLibrary()

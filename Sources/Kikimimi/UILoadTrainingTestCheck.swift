@@ -89,8 +89,7 @@ extension LoadRun {
         let sheet = await SelfTestUI.wait(seconds: 5) {
             trainingWindow()?.attachedSheet != nil && UILoadHooks.trainingConfirmSeen != nil
         }
-        if sheet, let window = trainingWindow(), let attached = window.attachedSheet,
-           let button = SelfTestUI.defaultButton(in: attached) {
+        if sheet, let button = await SelfTestUI.sheetButton(in: { trainingWindow() }, find: { SelfTestUI.defaultButton(in: $0) }) {
             restoreHow += SelfTestUI.press(button) ? ", confirmed" : ", not confirmed"
         } else {
             restoreHow += sheet ? ", no default button" : ", no confirm sheet"
@@ -409,8 +408,8 @@ extension LoadRun {
         await scrollForm(in: window, toBottom: true)
         if let button = SelfTestMark.button("training.test.delete." + id, in: window), SelfTestUI.press(button) {
             let alert = await SelfTestUI.wait(seconds: 5) { trainingWindow()?.attachedSheet != nil }
-            if alert, let sheet = trainingWindow()?.attachedSheet,
-               let confirm = SelfTestUI.button(titled: L("Delete"), in: sheet) {
+            if alert, let confirm = await SelfTestUI.sheetButton(in: { trainingWindow() },
+                                                                 find: { SelfTestUI.button(titled: L("Delete"), in: $0) }) {
                 deleteHow = SelfTestUI.press(confirm) ? "deleted from the list" : "not confirmed"
             } else {
                 deleteHow = alert ? "no delete button on the alert" : "no alert"
