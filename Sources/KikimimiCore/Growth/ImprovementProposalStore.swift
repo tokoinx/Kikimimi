@@ -66,7 +66,7 @@ public struct ImprovementProposalStore: Sendable {
     /// 案を読む
     public func load(_ id: String) throws -> ImprovementProposal {
         guard ModelVersionStore.isSafeID(id), id != "dismissed" else { throw StoreError.notFound(id) }
-        return try ImprovementProposal.decoder().decode(ImprovementProposal.self, from: Data(contentsOf: proposalURL(id)))
+        return try JSONInput.decode(ImprovementProposal.self, from: Data(contentsOf: proposalURL(id)), with: ImprovementProposal.decoder())
     }
 
     /// 案の一覧 (新しい順)。読めないファイルは数えて飛ばす (よけた見送りの控えも、読めないファイルに数える)
@@ -120,7 +120,7 @@ public struct ImprovementProposalStore: Sendable {
     private func readDismissed() -> [DismissedHash] {
         guard FileManager.default.fileExists(atPath: dismissedURL.path) else { return [] }
         if let data = try? Data(contentsOf: dismissedURL),
-           let file = try? ImprovementProposal.decoder().decode(DismissedFile.self, from: data) {
+           let file = try? JSONInput.decode(DismissedFile.self, from: data, with: ImprovementProposal.decoder()) {
             return file.entries
         }
         // 同じ秒に 2 回よける時も、前によけたファイルを上書きしない

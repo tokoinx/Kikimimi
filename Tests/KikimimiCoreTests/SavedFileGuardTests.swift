@@ -4,9 +4,9 @@ import XCTest
 
 /// 保存したファイルの 1 バイトが壊れていても、アプリが落ちない事。
 /// macOS 14 の JSONDecoder は、名前 (鍵) の文字列が JSON として正しくないと、投げずに落ちる (`JSONInput` の説明)。
-/// 見る事: (1) 見張りが、UTF-8 として正しくない並びを、漏れなく断る。(2) 見張りを通して読む置き場が、名前の壊れたファイルを
-/// 「読めない」として扱う。
-/// (2026-12-17 より前は、0xA9 だけが見張りを抜けていた。見張りを通さずに読む「育成」の置き場は、ここでは見ていない)
+/// 見る事: (1) 見張りが、UTF-8 として正しくない並びを、漏れなく断る。(2) アプリの置き場の全部が、名前の壊れたファイルを
+/// 「読めない」として扱う。(3) 見張りを通さずに読む所が、知らないうちに増えない。
+/// (2026-12-17 より前は、0xA9 だけが見張りを抜け、「育成」の置き場 3 つは、見張りを通していなかった。そのうち版とテストの結果の一覧は、起動のたびに読む)
 final class SavedFileGuardTests: XCTestCase {
     private var root: URL!
 
@@ -88,6 +88,82 @@ final class SavedFileGuardTests: XCTestCase {
 
     // MARK: (2) 置き場
 
+    /// 版の置き場 (起動のたびに一覧を読む): 一覧・見出し・状態・差分の掃除
+    func testModelVersions() throws {
+        for byte in Self.badBytes {
+            let store = ModelVersionStore(directory: folder("versions", byte))
+            var state = ModelStateTests.state()
+            state.adapters = []
+            let saved = try store.save(state, label: "kept", origin: .manual, date: ModelStateTests.date).info
+            // 一覧が壊れている: よけて、版のフォルダーの見出しから作り直す
+            try breakFirstName(store.indexURL, byte)
+            let listing = store.list()
+            XCTAssertEqual(listing.versions, [saved])
+            XCTAssertNotNil(listing.setAside)
+            // 見出しも壊れている: 状態から作り直す (札は空)
+            try breakFirstName(store.infoURL(saved.id), byte)
+            XCTAssertEqual(store.list().versions.map(\.id), [saved.id])
+            XCTAssertEqual(store.list().versions.map(\.label), [""])
+            // 状態も壊れている: 読めないの印
+            try breakFirstName(store.stateURL(saved.id), byte)
+            XCTAssertThrowsError(try store.load(saved.id))
+            XCTAssertEqual(store.list().versions.map(\.isUnreadable), [true])
+            // 別の版を消す時の、差分の掃除 (残っている状態を全部読む)
+            state.settings[SettingKey.useVAD.rawValue] = .bool(false)
+            let other = try store.save(state, origin: .manual).info
+            try store.delete(other.id)
+            XCTAssertEqual(store.list().versions.map(\.id), [saved.id])
+        }
+    }
+
+    /// テストの結果の置き場 (起動のたびに一覧を読む): 一覧・結果・前の結果を探す所
+    func testExamResults() throws {
+        let exam = BuiltInExams.standardShort
+        let audit = try ExamRunner.runAudit(ExamSet(id: exam.id, audit: Array(exam.audit.prefix(1))), conditions: .evalDefaults,
+                                            generator: nil, modelName: nil)
+        for byte in Self.badBytes {
+            let store = ExamResultStore(directory: folder("results", byte))
+            let good = ExamResult(date: ModelStateTests.date, exam: exam, conditions: .evalDefaults, model: "good", audit: audit,
+                                  translation: nil)
+            let bad = ExamResult(date: ModelStateTests.date.addingTimeInterval(1), exam: exam, conditions: .evalDefaults,
+                                 model: "bad", audit: audit, translation: nil)
+            try store.save(good)
+            try store.save(bad)
+            // 一覧が壊れている: よけて、結果のファイルから作り直す
+            try breakFirstName(store.indexURL, byte)
+            let listing = store.list()
+            XCTAssertEqual(listing.results.map(\.id), [bad.id, good.id])
+            XCTAssertNotNil(listing.setAside)
+            // 結果が壊れている: 一覧に入れず、ファイルは残す
+            try breakFirstName(store.resultURL(bad.id), byte)
+            XCTAssertThrowsError(try store.load(bad.id))
+            XCTAssertEqual(store.list().results.map(\.id), [good.id])
+            XCTAssertTrue(FileManager.default.fileExists(atPath: store.resultURL(bad.id).path))
+            // 自己改善が、前の結果を探す所 (置き場の .json を全部読む。よけた一覧も、壊れた結果も在る)
+            XCTAssertNil(ImprovementRunner.findBaseline(exam: exam, role: .audit, state: ModelStateTests.state(), model: "bad",
+                                                        stores: [store]))
+        }
+    }
+
+    /// 自己改善の案の置き場: 案・見送りの控え
+    func testProposals() throws {
+        for byte in Self.badBytes {
+            let store = ImprovementProposalStore(directory: folder("proposals", byte))
+            let good = ImprovementProposalTests.sample("Rule good.")
+            let bad = ImprovementProposalTests.sample("Rule bad.")
+            try store.save(good)
+            try store.save(bad)
+            try breakFirstName(store.proposalURL(bad.id), byte)
+            XCTAssertThrowsError(try store.load(bad.id))
+            let listing = store.list()
+            XCTAssertEqual(listing.proposals.map(\.id), [good.id])
+            XCTAssertEqual(listing.setAside, 1)
+            try store.recordDismissed("abc")
+            try breakFirstName(store.dismissedURL, byte)
+            XCTAssertEqual(store.dismissedHashes(), [])
+        }
+    }
+
     /// 結果のライブラリ・学習した直し・覚えた訳 (どれも起動の時に読む)
     func testLibraryAndLearnedFiles() throws {
         for byte in Self.badBytes {
@@ -117,5 +193,50 @@ final class SavedFileGuardTests: XCTestCase {
             try breakFirstName(memory, byte)
             XCTAssertNotNil(TranslationMemory.loadKeepingUnreadable(from: memory).setAside)
         }
+    }
+
+    // MARK: (3) 読む所
+
+    /// 保存した物・外から来た物を JSON として読む所は、見張り (`JSONInput.decode`) を通す。
+    /// 直に JSONDecoder で読んでよいのは、下の所だけ (数も見る)。新しく読む所を足す時は、`JSONInput.decode` を使う
+    func testJSONIsReadThroughTheGuard() throws {
+        let allowed: [String: Int] = [
+            // アプリに入っている物
+            "KikimimiCore/Catalog/ModelCatalogData.swift": 1,
+            "KikimimiCore/Growth/ExamSet.swift": 1,
+            // 話者を分ける別のプロセスが、その場で書いて渡す物 (保存しない)
+            "KikimimiCore/Speakers/DiarizationOutput.swift": 1,
+            // 命令の道具と確認用の起動に、人が渡すファイル
+            "KikimimiCore/Growth/ImprovementSamples.swift": 1,
+            "Kikimimi/AskTool.swift": 1,
+            "Kikimimi/ExamTool.swift": 1,
+            "Kikimimi/LLMEvalRunner.swift": 6,
+            "Kikimimi/LanguageSelfTest.swift": 1,
+            "Kikimimi/MinutesTool.swift": 1,
+            "Kikimimi/OutlineTool.swift": 1,
+            "Kikimimi/TrainingExport.swift": 1,
+            "Kikimimi/WhisperSelfTest.swift": 1
+        ]
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources", isDirectory: true)
+        let walker = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        // `<受け手>.decode(<型>.self, from:` (行をまたぐ形も)。受け手が JSONInput の物は数えない
+        let call = try NSRegularExpression(pattern: #"([A-Za-z_]+|\))\s*\.decode\(\s*[^()]*?\.self\s*,\s*from:"#)
+        var found: [String: Int] = [:]
+        var guarded = 0
+        for case let url as URL in walker where url.pathExtension == "swift" {
+            let text = try String(contentsOf: url, encoding: .utf8) as NSString
+            for match in call.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
+                if text.substring(with: match.range(at: 1)) == "JSONInput" {
+                    guarded += 1
+                } else {
+                    found[String(url.path.dropFirst(sources.path.count + 1)), default: 0] += 1
+                }
+            }
+        }
+        XCTAssertEqual(found, allowed)
+        // 探す形が古くなって、何も見ていない事が無いように
+        XCTAssertGreaterThan(guarded, 10)
     }
 }

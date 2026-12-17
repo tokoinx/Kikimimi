@@ -182,7 +182,7 @@ public struct ModelVersionStore: Sendable {
         var index = Index(format: Self.currentFormat, versions: [])
         var aside: URL?
         if let data = try? Data(contentsOf: indexURL), !data.isEmpty {
-            if let read = try? ModelState.decoder().decode(Index.self, from: data) {
+            if let read = try? JSONInput.decode(Index.self, from: data, with: ModelState.decoder()) {
                 index = read
             } else {
                 let url = directory.appendingPathComponent("index.unreadable-\(Self.stamp(date)).json")
@@ -215,7 +215,7 @@ public struct ModelVersionStore: Sendable {
     /// state.json も読めなければ、空の要約で入れる (一覧では「読めない」の印が付く)
     private func recoveredInfo(_ id: String) -> ModelVersionInfo {
         if let data = try? Data(contentsOf: infoURL(id)),
-           var info = try? ModelState.decoder().decode(ModelVersionInfo.self, from: data) {
+           var info = try? JSONInput.decode(ModelVersionInfo.self, from: data, with: ModelState.decoder()) {
             info.id = id
             return info
         }
@@ -265,7 +265,7 @@ public struct ModelVersionStore: Sendable {
     public func load(_ id: String) throws -> ModelState {
         guard Self.isSafeID(id) else { throw StoreError.notFound(id) }
         let data = try Data(contentsOf: stateURL(id))
-        return try ModelState.decoder().decode(ModelState.self, from: data)
+        return try JSONInput.decode(ModelState.self, from: data, with: ModelState.decoder())
     }
 
     /// 状態を保存する。adapterFiles は、差分の SHA-256 → 今のファイルの道 (blobs に無い物だけを写す。写す前に中身を確かめる)。
@@ -365,7 +365,7 @@ public struct ModelVersionStore: Sendable {
             let state = entry.appendingPathComponent("state.json")
             guard fm.fileExists(atPath: state.path) else { continue }
             guard let data = try? Data(contentsOf: state),
-                  let decoded = try? ModelState.decoder().decode(ModelState.self, from: data) else { return }
+                  let decoded = try? JSONInput.decode(ModelState.self, from: data, with: ModelState.decoder()) else { return }
             used.formUnion(decoded.adapters.map(\.sha256))
         }
         for blob in blobs where blob.pathExtension == "gguf" {

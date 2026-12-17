@@ -773,7 +773,7 @@ public enum ImprovementRunner {
             let urls = (try? FileManager.default.contentsOfDirectory(at: store.directory, includingPropertiesForKeys: nil)) ?? []
             for url in urls where url.pathExtension == "json" && url.lastPathComponent != "index.json" {
                 guard let data = try? Data(contentsOf: url),
-                      let r = try? ExamResult.decoder().decode(ExamResult.self, from: data) else { continue }
+                      let r = try? JSONInput.decode(ExamResult.self, from: data, with: ExamResult.decoder()) else { continue }
                 guard r.examFingerprint == exam.fingerprint, r.model == model, r.conditions.kind == .modelState,
                       r.stateFingerprints[role.rawValue] == fingerprint, r.roles.contains(role) else { continue }
                 if let b = best, b.date >= r.date { continue }

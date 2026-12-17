@@ -263,7 +263,7 @@ public struct ExamResultStore: Sendable {
 
     private func readIndex(date: Date = Date()) -> (Index, URL?) {
         if let data = try? Data(contentsOf: indexURL), !data.isEmpty,
-           let index = try? ExamResult.decoder().decode(Index.self, from: data) {
+           let index = try? JSONInput.decode(Index.self, from: data, with: ExamResult.decoder()) {
             return (index, nil)
         }
         var aside: URL?
@@ -317,7 +317,7 @@ public struct ExamResultStore: Sendable {
     /// 結果を読む
     public func load(_ id: String) throws -> ExamResult {
         guard ModelVersionStore.isSafeID(id) else { throw StoreError.notFound(id) }
-        return try ExamResult.decoder().decode(ExamResult.self, from: Data(contentsOf: resultURL(id)))
+        return try JSONInput.decode(ExamResult.self, from: Data(contentsOf: resultURL(id)), with: ExamResult.decoder())
     }
 
     /// 結果を消す
