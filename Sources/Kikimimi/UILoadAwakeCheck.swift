@@ -134,49 +134,86 @@ extension LoadRun {
         // 5. 仕事が終わった後も、linger の間は、同じ知らせを持ったままで、その後に終わる
         let testLinger = 2.0
         activity.linger = testLinger
-        let endsBeforeStay = activity.endCount
-        chat.selfTestSetPhase(.answering)
-        let stayHeld = await poll(upTo: 2) { model.isBusy && activity.isHeld && listMatches(held: true) }
-        chat.selfTestSetPhase(.idle)
-        // 長さは、仕事を終えた時から測る。初めの見直しの様子も控える
-        var firstLook: (ok: Bool, state: String)?
-        let stay = await poll(upTo: testLinger + 5) {
-            if firstLook == nil {
-                firstLook = (!model.isBusy && activity.isHeld && activity.isLingering && listMatches(held: true), state())
+        // 仕事を終えた後の見直しが、これより遅れた回は、数えずにやり直す (maxTries 回まで)。
+        // Mac が一時止まって見直しが遅れると、知らせが、決めた長さだけ残ってから終わったのか、すぐ終わっていたのかを、
+        // 見分けられない (誤って落とさない・見ていないのに通さない為)
+        let lateLimit = testLinger - 0.5
+        let maxTries = 3
+        /// 数えなかった回が在る時に、行の終わりに足す文
+        func lateNote(_ late: Int) -> String {
+            if late == 0 { return "" }
+            if late >= maxTries {
+                return "; could not tell: the look came \(text(lateLimit)) or more after the work ended in all \(maxTries) tries"
             }
-            return !activity.isHeld
+            return "; \(late) earlier \(late == 1 ? "try was" : "tries were") not counted (the look came too late to tell)"
         }
-        let stayGone = await poll(upTo: 2) { listMatches(held: false) }
-        step("the hold stays for a while after the work ends",
-             stayHeld.ok && firstLook?.ok == true && stay.ok && stay.seconds >= testLinger - 0.1
-                && activity.endCount == endsBeforeStay + 1 && stayGone.ok,
-             "linger \(text(testLinger)), just after the work ended: \(firstLook?.state ?? "not seen"); "
+
+        var stayOK = false
+        var stayDetail = ""
+        var stayLate = 0
+        for _ in 1...maxTries {
+            let endsBeforeStay = activity.endCount
+            chat.selfTestSetPhase(.answering)
+            let stayHeld = await poll(upTo: 2) { model.isBusy && activity.isHeld && listMatches(held: true) }
+            chat.selfTestSetPhase(.idle)
+            // 長さは、仕事を終えた時から測る。初めの見直しの様子と、それが何秒後だったかも控える
+            let workEnded = UILoadSelfTest.now()
+            var firstLook: (ok: Bool, state: String, after: Double)?
+            let stay = await poll(upTo: testLinger + 5) {
+                if firstLook == nil {
+                    let after = UILoadSelfTest.seconds(from: workEnded, to: UILoadSelfTest.now())
+                    firstLook = (!model.isBusy && activity.isHeld && activity.isLingering && listMatches(held: true), state(), after)
+                }
+                return !activity.isHeld
+            }
+            let stayGone = await poll(upTo: 2) { listMatches(held: false) }
+            let lookedAfter = firstLook?.after ?? 0
+            let late = lookedAfter >= lateLimit
+            if late { stayLate += 1 }
+            stayOK = !late && stayHeld.ok && firstLook?.ok == true && stay.ok && stay.seconds >= testLinger - 0.1
+                && activity.endCount == endsBeforeStay + 1 && stayGone.ok
+            stayDetail = "linger \(text(testLinger)), \(text(lookedAfter)) after the work ended: \(firstLook?.state ?? "not seen"); "
                 + (stay.ok ? "held for \(text(stay.seconds))" : "still held after \(text(stay.seconds))")
-                + ", then: \(state()), ends before \(endsBeforeStay)")
+                + ", then: \(state()), ends before \(endsBeforeStay)"
+            if !late { break }
+        }
+        step("the hold stays for a while after the work ends", stayOK, stayDetail + lateNote(stayLate))
 
         // 6. その間に仕事が戻れば、同じ知らせのまま続ける (始め直さない・前の待ちで終わらない)
-        chat.selfTestSetPhase(.answering)
-        let backHeld = await poll(upTo: 2) { model.isBusy && activity.isHeld && listMatches(held: true) }
-        let beginsBack = activity.beginCount
-        let endsBack = activity.endCount
-        chat.selfTestSetPhase(.idle)
-        await UILoadSelfTest.sleep(0.5)
-        let pauseOK = !model.isBusy && activity.isLingering && listMatches(held: true)
-        let pauseState = state()
-        chat.selfTestSetPhase(.answering)
-        // linger より長く待っても、終わらない
-        await UILoadSelfTest.sleep(testLinger + 1)
-        let backOK = model.isBusy && activity.isHeld && !activity.isLingering && activity.beginCount == beginsBack
-            && activity.endCount == endsBack && listMatches(held: true)
-        let backState = state()
-        chat.selfTestSetPhase(.idle)
-        let backEnded = await poll(upTo: testLinger + 5) {
-            !activity.isHeld && activity.endCount == endsBack + 1 && listMatches(held: false)
-        }
-        step("work that comes back in that time keeps the same hold", backHeld.ok && pauseOK && backOK && backEnded.ok,
-             "linger \(text(testLinger)), 0.50 s after the work ended: \(pauseState); \(text(testLinger + 1)) after it came back: \(backState); "
+        var backAllOK = false
+        var backDetail = ""
+        var backLate = 0
+        for _ in 1...maxTries {
+            chat.selfTestSetPhase(.answering)
+            let backHeld = await poll(upTo: 2) { model.isBusy && activity.isHeld && listMatches(held: true) }
+            let beginsBack = activity.beginCount
+            let endsBack = activity.endCount
+            chat.selfTestSetPhase(.idle)
+            let paused = UILoadSelfTest.now()
+            await UILoadSelfTest.sleep(0.5)
+            // 0.5 秒のつもりの待ちが、実際に何秒だったか (長すぎた回は、知らせが正しく終わった後かもしれないので、数えない)
+            let pause = UILoadSelfTest.seconds(from: paused, to: UILoadSelfTest.now())
+            let late = pause >= lateLimit
+            let pauseOK = !model.isBusy && activity.isLingering && listMatches(held: true)
+            let pauseState = state()
+            chat.selfTestSetPhase(.answering)
+            // linger より長く待っても、終わらない
+            await UILoadSelfTest.sleep(testLinger + 1)
+            let backOK = model.isBusy && activity.isHeld && !activity.isLingering && activity.beginCount == beginsBack
+                && activity.endCount == endsBack && listMatches(held: true)
+            let backState = state()
+            chat.selfTestSetPhase(.idle)
+            // 終わった回数は、待ちの条件に入れず、後で見る (遅れた回は、回数が合わないので、待ちきるまで回ってしまう)
+            let backEnded = await poll(upTo: testLinger + 5) { !activity.isHeld && listMatches(held: false) }
+            if late { backLate += 1 }
+            backAllOK = !late && backHeld.ok && pauseOK && backOK && backEnded.ok && activity.endCount == endsBack + 1
+            backDetail = "linger \(text(testLinger)), \(text(pause)) after the work ended: \(pauseState); "
+                + "\(text(testLinger + 1)) after it came back: \(backState); "
                 + "\(backEnded.ok ? "ended" : "NOT ended") \(text(backEnded.seconds)) after the last work: \(state()), "
-                + "begins before \(beginsBack), ends before \(endsBack)")
+                + "begins before \(beginsBack), ends before \(endsBack)"
+            if !late { break }
+        }
+        step("work that comes back in that time keeps the same hold", backAllOK, backDetail + lateNote(backLate))
 
         // 7. 変えた物を、始める前と同じに戻す。在り無しがそろうのは、すぐ終える形で見て、その後に linger を戻す
         // (先に戻すと、始める前に仕事が無かった時は、知らせが 15 秒残るので)

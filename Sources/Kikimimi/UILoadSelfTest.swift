@@ -150,8 +150,8 @@ enum UILoadSelfTest {
         let target = 40.0
         // モデルの名前と役目の確認の段 (MODELS CHECK。ツールバー・チャットの窓・設定の窓を開いて、ピッカーを 4 回ほど選ぶ。絵 50・52。十数秒) のぶんも足す (models)
         let models = 40.0
-        // 仕事の間 Mac 本体を眠らせない仕組みの確認の段 (AWAKE CHECK。仕事の在り無しを切り替えて待つ。十数秒) のぶんも足す (awake)
-        let awake = 45.0
+        // 仕事の間 Mac 本体を眠らせない仕組みの確認の段 (AWAKE CHECK。仕事の在り無しを切り替えて待つ。十数秒。見直しが遅れた回のやり直しも入れる) のぶんも足す (awake)
+        let awake = 60.0
         // 頼んだ事をすぐ行う確認の段 (AGENT CHECK。LLM の代わりの答えで 9 回ほど送る。絵 51。十数秒) のぶんも足す (agent)
         let agent = 40.0
         // チャットの動作の確認の段 (ACTIONS CHECK。LLM の代わりの答えで 20 回ほど送り、要約・翻訳・質問を LLM の代わりで。絵 53〜55。十数秒) のぶんも足す (actions)

@@ -402,8 +402,9 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
   - `work starts one hold`: 仕事が 1 つ始まると、知らせが 1 つ始まる。
   - `more work does not start a second hold`: 仕事が 2 つになっても、先の 1 つが終わっても、知らせは同じ 1 つのまま。
   - `the hold ends with the work`: 最後の仕事が終わると、知らせも終わり、一覧から消える。
-  - `the hold stays for a while after the work ends`: 仕事が終わっても、`linger` の間は同じ知らせを持ったままで、その後に消える (`held for 2.09 s` のように、持っていた長さが出る)。
+  - `the hold stays for a while after the work ends`: 仕事が終わっても、`linger` の間は同じ知らせを持ったままで、その後に消える (`held for 2.09 s` のように、持っていた長さが出る。`0.05 s after the work ended:` は、仕事を終えてから初めに見た時刻)。
   - `work that comes back in that time keeps the same hold`: その間に仕事が戻ると、始め直さずに同じ知らせのまま続き、前の待ちでは終わらない。
+  - 上の 2 つの段は、仕事を終えた後の見直しが 1.5 秒以上遅れた回 (Mac が一時止まった回) を、数えずに、3 回までやり直す (遅れて見ると、知らせが決めた長さだけ残ったのか、すぐ終わったのかを見分けられない為)。やり直して通った時は、行の終わりに `1 earlier try was not counted (the look came too late to tell)` が付くので、その行を報告する。3 回とも遅れた時は、`could not tell: …` と出て FAILED になる。これはアプリの不具合ではなく、見られなかった印なので、もう一度走らせる。
   - `the state is the same as before the check`: 確認が変えた物が、始める前に戻っている。
   段の前に、物差しの 1 行 `AWAKE: the system's list shows one activity as: 1 x PreventUserIdleSystemSleep` が出る (その場で知らせを 1 つ直に始めて測った形。後の段は、これと同じ形かを見る)。一覧が使えない環境では、代わりに `AWAKE: note: the system's list is not usable here (<訳>); only the app's own state was checked` が出て、アプリ自身の状態だけで合否を決める。この行が出た時は、「macOS の一覧は見ていない」と報告する。落ちると `AWAKE CHECK FAILED: <段の名前>` で、終了コード 7。
 ```
