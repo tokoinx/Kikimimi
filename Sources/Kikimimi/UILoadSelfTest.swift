@@ -55,6 +55,8 @@ import KikimimiCore
 /// 「訳す先」で英語を選んで訳せる事 (設定は変えない)・訳の在る結果で別の言語を選ぶと確かめる事・最中は選べない事を見る。
 /// そのあと、モデルの名前と役目の確認 (MODELS CHECK。UILoadModelsCheck.swift) も行う: ツールバーの 2 つのピッカー・
 /// チャットの窓のピッカー・設定の画面のピッカーが同じ名前を出し、それぞれの設定だけを変える事を見る。
+/// そのあと、仕事の間 Mac 本体が自動で眠らないようにする仕組みの確認 (AWAKE CHECK。UILoadAwakeCheck.swift) も行う:
+/// 仕事の在り無しを切り替えて、知らせが 1 つだけ始まり、仕事と一緒に終わる事を、アプリの状態と macOS の一覧で見る。
 /// チャットの確認のあとに、頼んだ事をすぐ行う確認 (AGENT CHECK。UILoadAgentCheck.swift) も行う。
 /// 終わりに、チャットの答えの動作の確認 (ACTIONS CHECK。UILoadActionsCheck.swift) も行う: 要約・訳・質問・ダウンロード・
 /// 開く・探す・書き出す・名前を変える札が、頼み方と危うさのとおりに走るか待つかを、LLM・ネットワーク・保存の窓を使わずに見る。
@@ -104,7 +106,7 @@ enum UILoadSelfTest {
         let chatModel = value(after: "--chat-model", in: arguments)
         // `--exam-model <gguf>`: 本物の LLM で、窓「育成」のテストの道を通す (UILoadRealExamCheck.swift。無ければ飛ばす)
         let examModel = value(after: "--exam-model", in: arguments)
-        // `--only <段>`: その段だけを走らせる (今は training だけ)。重さを測らず、ほかの確認も行わない。
+        // `--only <段>`: その段だけを走らせる (今は training と awake)。重さを測らず、ほかの確認も行わない。
         // 途中の確かめ用で、「完了」の証拠には使わない (成功しても UI LOAD OK を出さない)
         let only = value(after: "--only", in: arguments)
         let header = [
@@ -148,6 +150,8 @@ enum UILoadSelfTest {
         let target = 40.0
         // モデルの名前と役目の確認の段 (MODELS CHECK。ツールバー・チャットの窓・設定の窓を開いて、ピッカーを 4 回ほど選ぶ。絵 50・52。十数秒) のぶんも足す (models)
         let models = 40.0
+        // 仕事の間 Mac 本体を眠らせない仕組みの確認の段 (AWAKE CHECK。仕事の在り無しを 6 回切り替えて待つ。数秒) のぶんも足す (awake)
+        let awake = 30.0
         // 頼んだ事をすぐ行う確認の段 (AGENT CHECK。LLM の代わりの答えで 9 回ほど送る。絵 51。十数秒) のぶんも足す (agent)
         let agent = 40.0
         // チャットの動作の確認の段 (ACTIONS CHECK。LLM の代わりの答えで 20 回ほど送り、要約・翻訳・質問を LLM の代わりで。絵 53〜55。十数秒) のぶんも足す (actions)
@@ -173,7 +177,7 @@ enum UILoadSelfTest {
         // 本物の LLM のテストの段 (REAL EXAM CHECK。始めて中止 300 + 60 秒、短いテスト 2 回、それぞれ 900 秒まで) のぶんも足す (realExam)
         let realExam = examModel != nil && !loadOnly ? 2400.0 : 0.0
         let hangLimit = base + llmFailure + experiment + catchUp + outline + editTools + organize + ask + minutes + speakers + meeting + voice + target + models + agent
-            + actions + realChat + realExam + language + untranscribed + layout + settings + training
+            + actions + realChat + realExam + language + untranscribed + layout + settings + training + awake
         DispatchQueue.global().asyncAfter(deadline: .now() + hangLimit) {
             finish(header + ["UI LOAD FAILED: the self-test did not finish in \(Int(hangLimit)) s"
                              + " (the main thread may be stuck)"], code: .hang, reportPath: reportPath)
@@ -335,8 +339,13 @@ enum UILoadSelfTest {
             let realExam = await load.realExamCheck(modelPath: examModel, screenshots: screenshots)
             lines += realExam.lines
             if realExam.failed { code = .library }
+        case "awake":
+            await load.settle()
+            let check = await load.awakeCheck()
+            lines += check.lines
+            if check.failed { code = .library }
         default:
-            lines.append("PARTIAL CHECK FAILED: unknown part “\(only)” (known: training)")
+            lines.append("PARTIAL CHECK FAILED: unknown part “\(only)” (known: training, awake)")
             code = .library
         }
         if let note = SelfTestInput.shared.summaryLine { lines.append(note) }
@@ -374,6 +383,10 @@ enum UILoadSelfTest {
         // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library。終了コードの表は変えていない)
         let modelsCheck = await load.modelsCheck(screenshots: screenshots)
         lines += modelsCheck.lines
+        // 仕事の間 Mac 本体を眠らせない仕組みの確認 (AWAKE CHECK。UILoadAwakeCheck.swift。絵なし): 知らせが 1 つだけ始まり、
+        // 仕事と一緒に終わる事を見る。失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library。終了コードの表は変えていない)
+        let awakeCheck = await load.awakeCheck()
+        lines += awakeCheck.lines
         // 横断検索の確認 (LIBRARY SEARCH CHECK。絵 30) と、フィラーを隠す確認 (FILLER CHECK)。
         // 失敗した時の終了コードは、保存の確認と同じ (UILoadExit.library。終了コードの表は変えていない)
         let librarySearch = await load.librarySearchCheck(screenshots: screenshots)
@@ -458,7 +471,7 @@ enum UILoadSelfTest {
             || librarySearch.failed || filler.failed
             || outline.failed || editTools.failed || organize.failed || ask.failed
             || minutesCheck.failed || speakersCheck.failed || meetingCheck.failed || languageCheck.failed
-            || untranscribedCheck.failed {
+            || untranscribedCheck.failed || awakeCheck.failed {
             failed.insert(.library)
         }
         if practiceFailed { failed.insert(.practice) }

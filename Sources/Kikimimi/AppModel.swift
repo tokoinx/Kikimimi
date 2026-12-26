@@ -370,6 +370,8 @@ final class AppModel {
             startLibraryOnLaunch()
         }
         chat.model = self
+        // 仕事の在り無しを見張り始める (isBusy が読む物が、全部そろった後に)
+        followWorkActivity()
     }
 
     private func save(_ value: Any, _ key: SettingKey) {
@@ -391,6 +393,21 @@ final class AppModel {
         isRecording || importingLLM || importingAdapter || !downloads.isEmpty || !llmDownloads.isEmpty
             || chat.isAnswering || training.isWorking || training.isTesting
             || jobs.contains { $0.isActive || $0.isPostActive }
+    }
+
+    /// 仕事が在る間だけ、仕事中である事を macOS に知らせる (isBusy に従う)
+    let workActivity = WorkActivity(host: SystemWorkActivityHost())
+
+    /// isBusy を見張り、変わるたびに、知らせを始める・終える。
+    /// isBusy が読む値 (自分の変数・chat・training・jobs と、その 1 つ 1 つ) は、どれも @Observable なので、追える。
+    /// onChange は、値が変わる前に 1 度だけ呼ばれる。次のメインの番で読み直し、見張りを掛け直す。
+    private func followWorkActivity() {
+        let busy = withObservationTracking {
+            isBusy
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followWorkActivity() }
+        }
+        workActivity.update(busy: busy)
     }
 
     var currentModel: WhisperModelSpec {
