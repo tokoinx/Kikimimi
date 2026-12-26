@@ -397,8 +397,10 @@ final class AppModel {
 
     /// 仕事が在る間だけ、仕事中である事を macOS に知らせる (isBusy に従う)
     let workActivity = WorkActivity(host: SystemWorkActivityHost())
+    /// 仕事が終わった後の、知らせを終える時刻を待つ番 (1 つだけ)
+    @ObservationIgnored private var workActivityRecheck: Task<Void, Never>?
 
-    /// isBusy を見張り、変わるたびに、知らせを始める・終える。
+    /// isBusy を見張り、変わるたびに、知らせを合わせる。
     /// isBusy が読む値 (自分の変数・chat・training・jobs と、その 1 つ 1 つ) は、どれも @Observable なので、追える。
     /// onChange は、値が変わる前に 1 度だけ呼ばれる。次のメインの番で読み直し、見張りを掛け直す。
     private func followWorkActivity() {
@@ -407,7 +409,25 @@ final class AppModel {
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.followWorkActivity() }
         }
-        workActivity.update(busy: busy)
+        applyWorkActivity(busy: busy)
+    }
+
+    /// 知らせを、仕事の在り無しに合わせる。仕事が終わった後は、少しの間 (WorkActivity.linger) 持ったままにして、
+    /// その時刻に、もう一度だけ見直す。ここでは、見張りを掛け直さない (掛け直すと、見張りが 2 重になる)
+    private func applyWorkActivity(busy: Bool) {
+        workActivityRecheck?.cancel()
+        workActivityRecheck = nil
+        guard let wait = workActivity.update(busy: busy, now: ProcessInfo.processInfo.systemUptime) else { return }
+        workActivityRecheck = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(max(0.01, wait) * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
+            self.applyWorkActivity(busy: self.isBusy)
+        }
+    }
+
+    /// 知らせを、今の仕事の在り無しで、もう一度合わせる (確認用: linger を変えた後に呼ぶ)
+    func refreshWorkActivity() {
+        applyWorkActivity(busy: isBusy)
     }
 
     var currentModel: WhisperModelSpec {

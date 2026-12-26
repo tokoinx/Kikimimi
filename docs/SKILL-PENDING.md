@@ -397,11 +397,13 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 ### 16a (3 章。置き換え 14a で足した段落の後に、段落を足す)
 
 ```
-2026-12-26 から、仕事の間 Mac 本体を眠らせない仕組みの確認 `AWAKE CHECK OK` が足された (`UILoadAwakeCheck.swift`。`MODELS CHECK` のすぐ後。音も絵も無く、窓も足さない)。出る OK の行は `CHECK OK` 27 行と `UI LOAD OK` で、合わせて 28 個になる。仕事が在る間 (`AppModel.isBusy`) だけ、アプリが macOS への知らせを 1 つ持つ事を、アプリ自身の状態 (`held`・`begins`・`ends`) と、macOS の一覧 (`pmset -g assertions` に出る物と同じ) の両方で見る。`AWAKE:` の段は 5 つ:
+2026-12-26 から、仕事の間 Mac 本体を眠らせない仕組みの確認 `AWAKE CHECK OK` が足された (`UILoadAwakeCheck.swift`。`MODELS CHECK` のすぐ後。音も絵も無く、窓も足さない)。出る OK の行は `CHECK OK` 27 行と `UI LOAD OK` で、合わせて 28 個になる。仕事が在る間 (`AppModel.isBusy`) だけ、アプリが macOS への知らせを 1 つ持つ事を、アプリ自身の状態 (`held`・`begins`・`ends`) と、macOS の一覧 (`pmset -g assertions` に出る物と同じ) の両方で見る。`AWAKE:` の段は 7 つ。仕事が終わった後も、アプリは 15 秒 (`WorkActivity.linger`) だけ知らせを持ったままにする (結果の保存は、仕事が終わった 1 秒ほど後に走る為)。確認は、初めに `linger` を 0 (すぐ終える) にして段 1〜4 を見て、段 5・6 は 2 秒で見て、段 7 で元に戻す:
   - `nothing is held when no work is left`: 仕事が無い時は、知らせを持たず、一覧にも無い。
   - `work starts one hold`: 仕事が 1 つ始まると、知らせが 1 つ始まる。
   - `more work does not start a second hold`: 仕事が 2 つになっても、先の 1 つが終わっても、知らせは同じ 1 つのまま。
   - `the hold ends with the work`: 最後の仕事が終わると、知らせも終わり、一覧から消える。
+  - `the hold stays for a while after the work ends`: 仕事が終わっても、`linger` の間は同じ知らせを持ったままで、その後に消える (`held for 2.09 s` のように、持っていた長さが出る)。
+  - `work that comes back in that time keeps the same hold`: その間に仕事が戻ると、始め直さずに同じ知らせのまま続き、前の待ちでは終わらない。
   - `the state is the same as before the check`: 確認が変えた物が、始める前に戻っている。
   段の前に、物差しの 1 行 `AWAKE: the system's list shows one activity as: 1 x PreventUserIdleSystemSleep` が出る (その場で知らせを 1 つ直に始めて測った形。後の段は、これと同じ形かを見る)。一覧が使えない環境では、代わりに `AWAKE: note: the system's list is not usable here (<訳>); only the app's own state was checked` が出て、アプリ自身の状態だけで合否を決める。この行が出た時は、「macOS の一覧は見ていない」と報告する。落ちると `AWAKE CHECK FAILED: <段の名前>` で、終了コード 7。
 ```
@@ -409,7 +411,7 @@ Mac の画面が眠っている間は、文字起こし中の結果に行を足�
 ### 16b (2 章。置き換え 12a で足した「1 つの段だけを見る時」の項目の後に、項目を足す)
 
 ```
-- `--only` の段は、`training` と `awake` の 2 つ。`awake` は音声も絵も要らない: `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 300 --only awake` (数秒。音は出ない。成功の終わりは `PARTIAL CHECK OK (awake)` と終了コード 0、失敗は 7)。いつ使うか: `AppModel.isBusy`・`followWorkActivity`・`WorkActivity` を変えた時。
+- `--only` の段は、`training` と `awake` の 2 つ。`awake` は音声も絵も要らない: `build/Kikimimi.app/Contents/MacOS/Kikimimi --selftest-ui-load 300 --only awake` (段だけなら十数秒。音は出ない。成功の終わりは `PARTIAL CHECK OK (awake)` と終了コード 0、失敗は 7)。いつ使うか: `AppModel.isBusy`・`followWorkActivity`・`WorkActivity` を変えた時。
 ```
 
 ### 16c (3 章の終了コードの表の 7 の行。置き換え 12d で直した行)

@@ -19,7 +19,7 @@ func ownSleepAssertions() -> [(type: String, name: String)]? {
 }
 
 extension LoadRun {
-    /// 確かめて、出力の行と失敗したかを返す。変えた物 (結果の状態・チャットの相) は、段 5 で元に戻す
+    /// 確かめて、出力の行と失敗したかを返す。変えた物 (結果の状態・チャットの相・linger) は、段 7 で元に戻す
     /// (途中の段が落ちても、終わりまで進むので、必ず戻る)
     func awakeCheck() async -> (lines: [String], failed: Bool) {
         Self.live("awake check")
@@ -51,7 +51,7 @@ extension LoadRun {
         func state() -> String {
             let list = yardstick == nil ? "not checked"
                 : Self.assertionTypes(named: WorkActivity.reason).map(Self.describeAssertions) ?? "could not be read"
-            return "busy \(model.isBusy), held \(activity.isHeld), begins \(activity.beginCount), ends \(activity.endCount), "
+            return "busy \(model.isBusy), held \(activity.isHeld), lingering \(activity.isLingering), begins \(activity.beginCount), ends \(activity.endCount), "
                 + "system's list: \(list)"
         }
         /// 落ち着くのを待ってから見る。まだ求める形でなければ、2 秒まで見直す。合ったかと、待った長さの文を返す
@@ -68,7 +68,20 @@ extension LoadRun {
             return (ok, "waited " + String(format: "%.2f", waited) + " s")
         }
 
+        /// 0.05 秒おきに、合うまで見る (settle() を使わない。長さを測る段の為)。合ったかと、かかった秒を返す
+        func poll(upTo limit: Double, _ condition: () -> Bool) async -> (ok: Bool, seconds: Double) {
+            let start = UILoadSelfTest.now()
+            while true {
+                await UILoadSelfTest.sleep(0.05)
+                let took = UILoadSelfTest.seconds(from: start, to: UILoadSelfTest.now())
+                if condition() { return (true, took) }
+                if took >= limit { return (false, took) }
+            }
+        }
+        func text(_ seconds: Double) -> String { String(format: "%.2f", seconds) + " s" }
+
         // 確認の間だけ変える物の、始める前の値
+        let lingerBefore = activity.linger
         let busyBefore = model.isBusy
         let phaseBefore = chat.phase
         let postBefore = donePlain.postState
@@ -76,6 +89,10 @@ extension LoadRun {
         // (「終わった」にすると、ライブラリに保存されるので、中止にする。TRAINING CHECK と同じ)
         let busyJobs = model.jobs.filter { $0.isActive }
         let busyStatus = busyJobs.map(\.status)
+
+        // 段 1〜4 は、仕事が終わったらすぐ知らせを終える形 (linger 0) で見る。持ったままにする長さは、段 5・6 で見る
+        activity.linger = 0
+        model.refreshWorkActivity()
 
         // 1. 仕事を無しにする
         for job in busyJobs { job.status = .cancelled }
@@ -114,7 +131,57 @@ extension LoadRun {
         }
         step("the hold ends with the work", ended.ok, "\(state()), ends before \(endsHeld), \(ended.waited)")
 
-        // 5. 変えた物を、始める前と同じに戻す
+        // 5. 仕事が終わった後も、linger の間は、同じ知らせを持ったままで、その後に終わる
+        let testLinger = 2.0
+        activity.linger = testLinger
+        let endsBeforeStay = activity.endCount
+        chat.selfTestSetPhase(.answering)
+        let stayHeld = await poll(upTo: 2) { model.isBusy && activity.isHeld && listMatches(held: true) }
+        chat.selfTestSetPhase(.idle)
+        // 長さは、仕事を終えた時から測る。初めの見直しの様子も控える
+        var firstLook: (ok: Bool, state: String)?
+        let stay = await poll(upTo: testLinger + 5) {
+            if firstLook == nil {
+                firstLook = (!model.isBusy && activity.isHeld && activity.isLingering && listMatches(held: true), state())
+            }
+            return !activity.isHeld
+        }
+        let stayGone = await poll(upTo: 2) { listMatches(held: false) }
+        step("the hold stays for a while after the work ends",
+             stayHeld.ok && firstLook?.ok == true && stay.ok && stay.seconds >= testLinger - 0.1
+                && activity.endCount == endsBeforeStay + 1 && stayGone.ok,
+             "linger \(text(testLinger)), just after the work ended: \(firstLook?.state ?? "not seen"); "
+                + (stay.ok ? "held for \(text(stay.seconds))" : "still held after \(text(stay.seconds))")
+                + ", then: \(state()), ends before \(endsBeforeStay)")
+
+        // 6. その間に仕事が戻れば、同じ知らせのまま続ける (始め直さない・前の待ちで終わらない)
+        chat.selfTestSetPhase(.answering)
+        let backHeld = await poll(upTo: 2) { model.isBusy && activity.isHeld && listMatches(held: true) }
+        let beginsBack = activity.beginCount
+        let endsBack = activity.endCount
+        chat.selfTestSetPhase(.idle)
+        await UILoadSelfTest.sleep(0.5)
+        let pauseOK = !model.isBusy && activity.isLingering && listMatches(held: true)
+        let pauseState = state()
+        chat.selfTestSetPhase(.answering)
+        // linger より長く待っても、終わらない
+        await UILoadSelfTest.sleep(testLinger + 1)
+        let backOK = model.isBusy && activity.isHeld && !activity.isLingering && activity.beginCount == beginsBack
+            && activity.endCount == endsBack && listMatches(held: true)
+        let backState = state()
+        chat.selfTestSetPhase(.idle)
+        let backEnded = await poll(upTo: testLinger + 5) {
+            !activity.isHeld && activity.endCount == endsBack + 1 && listMatches(held: false)
+        }
+        step("work that comes back in that time keeps the same hold", backHeld.ok && pauseOK && backOK && backEnded.ok,
+             "linger \(text(testLinger)), 0.50 s after the work ended: \(pauseState); \(text(testLinger + 1)) after it came back: \(backState); "
+                + "\(backEnded.ok ? "ended" : "NOT ended") \(text(backEnded.seconds)) after the last work: \(state()), "
+                + "begins before \(beginsBack), ends before \(endsBack)")
+
+        // 7. 変えた物を、始める前と同じに戻す。在り無しがそろうのは、すぐ終える形で見て、その後に linger を戻す
+        // (先に戻すと、始める前に仕事が無かった時は、知らせが 15 秒残るので)
+        activity.linger = 0
+        model.refreshWorkActivity()
         for (job, status) in zip(busyJobs, busyStatus) { job.status = status }
         chat.selfTestSetPhase(phaseBefore)
         donePlain.postState = postBefore
@@ -122,8 +189,11 @@ extension LoadRun {
             model.isBusy == busyBefore && activity.isHeld == model.isBusy && listMatches(held: model.isBusy)
                 && busyJobs.map(\.status) == busyStatus && chat.phase == phaseBefore && donePlain.postState == postBefore
         }
-        step("the state is the same as before the check", restored.ok,
-             "\(state()), busy before \(busyBefore), \(busyJobs.count) running self-test results put back, \(restored.waited)")
+        activity.linger = lingerBefore
+        model.refreshWorkActivity()
+        step("the state is the same as before the check",
+             restored.ok && activity.linger == lingerBefore && activity.isHeld == model.isBusy,
+             "\(state()), linger \(text(activity.linger)) (before \(text(lingerBefore))), busy before \(busyBefore), \(busyJobs.count) running self-test results put back, \(restored.waited)")
 
         lines.append(failure.map { "AWAKE CHECK FAILED: \($0)" } ?? "AWAKE CHECK OK")
         return (lines, failure != nil)
